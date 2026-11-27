@@ -104,7 +104,7 @@ function getPickupMarkers(state, setSelected) {
                 );
                 if(search && (name.toLowerCase().includes(search) || base_name.toLowerCase().includes(search)))
                     icon = get_icon(pick, "green");
-                markers.push({key: x+","+y, position: [y, x], inner: inner, icon: icon, onClick: () => setSelected({label: name, value: pick}) });
+                markers.push({key: x+","+y, position: [y, x], inner: inner, icon: icon, onClick: () => setSelected(pick) });
             }
         });
     });
