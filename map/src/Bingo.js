@@ -211,13 +211,17 @@ class BingoBoard extends Component {
     }
 }
 
+// what they reached for last time, and the setting only until they have
+const seedLinkIsPlay = (paramId) => {
+    let pref = seed_link_pref()
+    return paramId > 0 && (pref ? pref === "play" : get_param("hideplay") !== "True")
+}
+
 // Play or Download for one player; gone once used or dismissed (the dropdown keeps Redownload)
 const GetSeedButton = ({gameId, paramId, pid, name, taken, onTaken}) => {
     if(taken)
         return null
-    // what they reached for last time, and the setting only until they have
-    let pref = seed_link_pref()
-    let play = paramId && (pref ? pref === "play" : get_param("hideplay") !== "True")
+    let play = seedLinkIsPlay(paramId)
     let endpoint = get_param("endpoint")
     let href = play
         ? `bfr:/play/params/${paramId}?game_id=${gameId}&player_id=${pid}` + (endpoint ? `&endpoint=${endpoint}` : "")
@@ -698,7 +702,8 @@ export default class Bingo extends React.Component {
                 newState.offset = res.offset
             if(res.player_seed)
             {
-                if(!dev)
+                // a Play button in the sidebar replaces the download
+                if(!dev && !seedLinkIsPlay(this.state.paramId))
                     download("randomizer.bfr", res.player_seed);
                 newState.buildingPlayer = false;
             }
@@ -933,14 +938,15 @@ export default class Bingo extends React.Component {
         // a player marks from their own board page; spectators and userboards just show them
         let markProps = {marks: this.markBits(activePlayer), onMark: (haveGame && !viewOnly && !userBoard && this.canMark(activePlayer)) ? this.toggleMark : null}
 
+        let noPlayers = Object.keys(teams || {}).length === 0
         // no clock on a per-world game, so nothing to start
         let startButton = isOwner && !startTime && !Object.keys(this.state.boardsByWorld || {}).length ? (
             <Col xs="auto">
-                <Button block onClick={() => doNetRequest(`/bingo/game/${gameId}/start?time=${(new Date()).getTime()}`, this.tickCallback)} color="success" disabled={!!startTime}>Start game</Button>
+                <Button block onClick={() => doNetRequest(`/bingo/game/${gameId}/start?time=${(new Date()).getTime()}`, this.tickCallback)} color="success" disabled={!!startTime || noPlayers}>Start game</Button>
             </Col>
         ) : null
         // a joined player is holding a seed file with this board's goals in it
-        let rerollBoardButton = isOwner && Object.keys(teams || {}).length === 0 ? (
+        let rerollBoardButton = isOwner && noPlayers ? (
             <Col xs="auto">
                 <Button block onClick={this.openRerollBoard} color="info">Reroll Board</Button>
             </Col>
@@ -1078,12 +1084,11 @@ export default class Bingo extends React.Component {
          ] : null
          if(paramId > 0 && gameId > 0 && haveGame)
             links.push((<Row className="justify-content-center" key="gameLink"><Col xs="auto"><small><a href={`/?param_id=${paramId}&game_id=${gameId}`}>base seed</a></small></Col></Row>))
-        // only a vanilla+ board, or no board at all, still opens the options modal cold
         let newGameButton = (haveGame && paramId > 0 && !apWorlds) ? (
-            <Button block onClick={this.rerollSeed}>Reroll Seed</Button>
-        ) : (
-            <Button block onClick={this.toggleCreate}>Create New Game</Button>
-        )
+            <Col xs="auto">
+                <Button block onClick={this.rerollSeed}>Reroll Seed</Button>
+            </Col>
+        ) : null
         // a per-world board's seats come from its seeds; all held = nothing to join
         let bbw = this.state.boardsByWorld || {}
         let allSeated = false
@@ -1119,9 +1124,8 @@ export default class Bingo extends React.Component {
                 {subheader}
                 {creatorControls}
                 <Row className="flex-nowrap justify-content-center align-items-center px-1">
+                    {newGameButton}
                     <Col xs="auto">
-                        {newGameButton}
-                    </Col><Col xs="auto">
                         {joinGameButton}
                     </Col><Col xs="auto">
                         <Row className="flex-nowrap align-items-left pt-0 pb-2 px-1 m-0">
