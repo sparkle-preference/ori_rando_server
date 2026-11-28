@@ -158,6 +158,12 @@ lines_by_index = {
     'E1-A5': [4, 8, 12, 16, 20]
 }
 
+# the square pairs each symmetry card needs to match: VertSym mirrors A/B onto E/D, HorizSym rows 1/2 onto 5/4
+SYMMETRY_PAIRS = {
+    "VertSym": [(row + a, row + b) for row in range(0, 25, 5) for a, b in [(0, 4), (1, 3)]],
+    "HorizSym": [(col + a, col + b) for col in range(5) for a, b in [(0, 20), (5, 15)]],
+}
+
 
 class BingoCardProgress(ndb.Model):
     square = ndb.IntegerProperty()
@@ -1552,10 +1558,10 @@ class BingoGameData(ndb.Model):
             return res
         return None
 
-    def update(self, bingo_data, player_id, game_id, meta_init = False):
+    def update(self, bingo_data, player_id, game_id):
         # caller holds bingo_lock(game_id); every writer of this entity does, so plain puts are safe
         self.archive_evlog(game_id)
-        return self._update_inner(bingo_data, player_id, game_id, meta_init)
+        return self._update_inner(bingo_data, player_id, game_id)
 
     def evlog_overflow(self):
         """(kept, archived): kept is the newest EVLOG_KEEP plus every misc marker.
@@ -1592,14 +1598,14 @@ class BingoGameData(ndb.Model):
         res.sort(key=lambda e: e.timestamp or datetime.min)
         return res
 
-    def _update_inner(self, bingo_data, player_id, game_id, meta_init = False):
-        if not bingo_data and not meta_init:
+    def _update_inner(self, bingo_data, player_id, game_id):
+        if not bingo_data:
             log.error("no bingo data????")
             return
         player_id = int(player_id)
         now = utcnow()
         clock_started = False
-        if not self.start_time and not meta_init:
+        if not self.start_time:
             if not self.auto_start and not self.boards:
                 return
             self.start_time = now
@@ -1608,7 +1614,7 @@ class BingoGameData(ndb.Model):
                 self.event_log.append(BingoEvent(event_type="miscThe clock starts with the first report!", timestamp=now))
         change_squares = set()
         win_players = False
-        round_now = round_time(now - self.start_time) if not meta_init else "00:00"
+        round_now = round_time(now - self.start_time)
         place = ""
         win_sig = "win:$Finished in %s place at %s!"
         team = self.team(player_id, cap_only=False)
@@ -1658,38 +1664,32 @@ class BingoGameData(ndb.Model):
                     need_write = True
                     handle_event(ev)
 
-            elif not meta_init:
+            else:
                 log.warning("card %s was not in bingo data for team/player %s", card.name if card else card, team.captain if team else team)
             if (cpid == card.owner) if self.lockout else (cpid in card.completed_by):
                 team.score += 1
         if meta_cards:
             meta_data={}
-            square_update = False
             cards_data = {str(i) : {"value":  (cpid == card.owner) if self.lockout else (cpid in self.board_for(cpid)[i].completed_by)} for i in range(25)}
             meta_data["Activate Squares"] = {"value": cards_data, "total": len([0 for p in cards_data.values() if p["value"]])}
             for card in meta_cards:
                 if card.name in meta_data:
                     ev = card.update(meta_data[card.name], player, teammates, team.captain)
                     if ev:
-                        need_write = square_update = True
+                        need_write = True
                         handle_event(ev)
                     if (cpid == card.owner) if self.lockout else (cpid in card.completed_by):
                         team.score += 1
-            if square_update:
-                cards_data = {str(i) : {"value":  (cpid == card.owner) if self.lockout else (cpid in self.board_for(cpid)[i].completed_by)} for i in range(25)}
-            meta_data={}
-            meta_data["VertSym"] = {"value": all([cards_data[str(i + left)]["value"] == cards_data[str(i + right)]["value"]
-                                     for i in range(0, 25, 5) for (left, right) in [(0, 4), (1,3)]])}
-            meta_data["HorizSym"] = {"value": all([cards_data[str(i + top)]["value"] == cards_data[str(i + bot)]["value"]
-                                     for i in range(5) for (top, bot) in [(0, 20), (5,15)]])}
-            for card in meta_cards:
-                if card.name in meta_data:
-                    ev = card.update(meta_data[card.name], player, teammates, team.captain)
-                    if ev:
-                        need_write = square_update = True
-                        handle_event(ev)
-                    if (cpid == card.owner) if self.lockout else (cpid in card.completed_by):
-                        team.score += 1
+            # the center square breaks neither symmetry, so with both rolled it goes last
+            for card in sorted((c for c in meta_cards if c.name in SYMMETRY_PAIRS), key=lambda c: c.square == 12):
+                held = [cpid in c.completed_by for c in self.board_for(cpid)]
+                value = all(held[a] == held[b] for a, b in SYMMETRY_PAIRS[card.name])
+                ev = card.update({"value": value}, player, teammates, team.captain)
+                if ev:
+                    need_write = True
+                    handle_event(ev)
+                if cpid in card.completed_by:
+                    team.score += 1
         if self.square_count:
             if team.score >= self.square_count and not team.place:
                 self.event_log.append(BingoEvent(event_type = "win", loss = False, player = team.captain, timestamp = now))

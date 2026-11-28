@@ -282,16 +282,9 @@ def _bingo_add_player_inner(game_id, player_id):
             Cache.set_latest_game(user.name, int(game_id), True)
             user.put()
     res = bingo.get_json()
-    if bingo.meta:
-        bingo.update({}, player_id, game_id, True)  # lock held by caller
-        board = getattr(bingo, "_board_json", None)
-        if board is not None:
-            Cache.set_board(game_id, board)  # NB: strips is_owner from board
-            res = dict(board)
-    else:
-        # refresh the cache now or viewers see the pre-join board for a TTL;
-        # a copy keeps player_seed per-response
-        Cache.set_board(game_id, dict(res))
+    # refresh the cache now or viewers see the pre-join board for a TTL;
+    # a copy keeps player_seed per-response
+    Cache.set_board(game_id, dict(res))
     res['player_seed'] = seed
     bingo.put()
     return json_resp(res)
