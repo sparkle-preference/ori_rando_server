@@ -184,6 +184,18 @@ class UploadTestCase(_PlandoRoutes):
         text = SeedGenParams.from_plando(seed, False).get_seed(1)
         self.assertEqual(text.rstrip("\n").split("\n")[-len(lines):], lines)
 
+    def test_ids_and_box_lines_past_1500_bytes_upload_and_download(self):
+        user = self.author()
+        give = "SH/s=true," + "x" * 3000
+        line = "BX|ritem|1,2,3,4|none|MU|" + give
+        plc = [{"loc": "2", "zone": "Glades", "stuff": [{"player": "1", "code": "MU", "id": give}]}]
+        box = {"player": "1", "line": line, "locked": False}
+        self.assertEqual(self._post(placements=plc, boxes=[box]).status_code, 200)
+        self.assertEqual(self._post(placements=plc, boxes=[box], desc="again").status_code, 200)
+        text = SeedGenParams.from_plando(self.named(user, "alpha"), False).get_seed(1).split("\n")
+        self.assertIn(line, text)
+        self.assertTrue(any(l.startswith("2|MU|" + give + "|") for l in text))
+
 
     def test_a_fills_enemy_rolls_survive_upload_and_reach_the_download(self):
         from seedbuilder import enemyroll

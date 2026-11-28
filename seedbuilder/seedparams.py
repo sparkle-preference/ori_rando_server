@@ -154,7 +154,8 @@ PBC = picks_by_coord(extras=True)
 
 class Stuff(ndb.Model):
     code = ndb.StringProperty()
-    id = ndb.StringProperty()
+    # unindexed: an indexed string caps at 1500 bytes, and a plando's ids run longer
+    id = ndb.TextProperty()
     player = ndb.StringProperty()
     # whose item this is when not the holding world (player)
     owner = ndb.StringProperty()
@@ -167,7 +168,8 @@ class Placement(ndb.Model):
 # a box seed line (BX|...), per world, kept as written; the client reads it
 class BoxLine(ndb.Model):
     player = ndb.StringProperty()
-    line = ndb.StringProperty()
+    # unindexed, like Stuff.id: box lines run past 1500 bytes
+    line = ndb.TextProperty()
     # editor-only: a locked box is read-only in the plando builder
     locked = ndb.BooleanProperty(default=False)
 
