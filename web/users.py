@@ -15,23 +15,17 @@ from uuid import uuid4
 
 from urllib.parse import unquote, urlsplit
 
-from flask import Blueprint, current_app, g, redirect, request, session, url_for
+from flask import Blueprint, g, redirect, request, session, url_for
 
 import util
 from models import (MAX_SETTING_LEN, SITE_THEMES, URL_UNSAFE_NAME_CHARS, USER_SETTINGS,
                     AccountLink, SavedSeedParams, User)
-from util import debug, param_true, param_val
+from util import param_true, param_val
 from web.plando import export_files_for
 from web.presets import export_doc_for
 from web.responses import json_resp, make_resp, text_resp, zip_download
 
 bp = Blueprint("users", __name__)
-
-
-def _guest_seat_live():
-    """Guest seats need GUEST_USERS, a dev revision, and OIDC off; prod fails the last two."""
-    return bool(util.GUEST_USERS and debug()
-                and not current_app.config.get("OIDC_ENABLED"))
 
 
 class _GuestUser(object):
@@ -47,7 +41,7 @@ class _GuestUser(object):
 @bp.before_app_request
 def _seat_guest():
     # util.GUEST_USERS is read live: tests flip it per case
-    if not _guest_seat_live():
+    if not util.guest_seats():
         return
     # a cross-site read never keeps our cookie, so its seat would be a new user every request
     origin = request.headers.get("Origin")
@@ -65,7 +59,7 @@ def _seat_guest():
 def beta_claim(secret):
     """Seat this browser on the shared testing account; same latches as the guest seat."""
     want = os.getenv("GUEST_CLAIM_SECRET")
-    if not (want and _guest_seat_live()):
+    if not (want and util.guest_seats()):
         return text_resp("Nothing here", 404)
     if not hmac.compare_digest(secret, want):
         return text_resp("Nothing here", 404)
@@ -80,8 +74,8 @@ def _zip_safe(name):
 
 @bp.route('/user/export')
 def user_export():
-    """Everything this user made, in one zip: a beta account is only a cookie."""
-    if not util.BETA_OF:
+    """Everything this user made, in one zip: a guest account is only a cookie."""
+    if not util.guest_seats():
         return text_resp("Nothing here", 404)
     user = User.get()
     if not user:
@@ -118,7 +112,7 @@ document.getElementById("copyLink").onclick = function() {
 @bp.route('/user/link/new')
 def user_link_new():
     """Mint a one-shot URL that seats another browser on this account."""
-    if not (util.BETA_OF and _guest_seat_live()):
+    if not util.guest_seats():
         return text_resp("Nothing here", 404)
     sub = session.get("guest_sub")
     if not sub:
@@ -139,7 +133,7 @@ def user_link_new():
 @bp.route('/user/link/<nonce>')
 def user_link_claim(nonce):
     """First browser through the door becomes the creator's account."""
-    if not (util.BETA_OF and _guest_seat_live()):
+    if not util.guest_seats():
         return text_resp("Nothing here", 404)
     sub = AccountLink.claim(nonce)
     if not sub:

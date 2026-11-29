@@ -55,7 +55,7 @@ pieces = st.lists(piece, max_size=6)
 raw_multi = st.one_of(slashy_text, st.text(st.sampled_from("SHK0/"), max_size=14))
 
 versions = st.lists(st.integers(0, 30), min_size=1, max_size=5)
-# a dll version, maybe with a site revision: 4.9.x is the 5.0 beta
+# a dll version, maybe with a site revision
 release = st.builds(lambda dll, rev: ".".join(map(str, dll + rev)),
                     st.tuples(st.sampled_from([4, 5]), st.sampled_from([0, 8, 9]), st.integers(0, 20)).map(list),
                     st.lists(st.integers(0, 9), max_size=2))

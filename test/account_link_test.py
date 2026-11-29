@@ -1,4 +1,4 @@
-"""The two beta account conveniences: take your things off the box, or take
+"""The two guest account conveniences: take your things off the box, or take
 the account itself to another browser.
 
 The link is a bearer token in a URL, so the properties that matter are that it
@@ -14,16 +14,7 @@ from test.guest_users_test import _GuestHarness
 
 
 class _BetaHarness(_GuestHarness):
-    """Stubs only -- no tests. A beta build, with the guest seat live."""
-
-    def setUp(self):
-        super(_BetaHarness, self).setUp()
-        self._beta = self.util.BETA_OF
-        self.util.BETA_OF = [5, 0, 0]
-
-    def tearDown(self):
-        self.util.BETA_OF = self._beta
-        super(_BetaHarness, self).tearDown()
+    """Stubs only -- no tests. The guest seat live."""
 
     def _req(self, client, path):
         # same dance as _whoami: the middleware opens its own ndb context
@@ -81,12 +72,12 @@ class AccountLinkTestCase(_BetaHarness):
         res = self._req(b, "/user/link/not-a-real-nonce")
         self.assertEqual(res.status_code, 404, res.data)
 
-    def test_a_release_build_has_neither_route(self):
-        self.util.BETA_OF = None
+    def test_a_box_without_guest_seats_has_neither_route(self):
+        self.util.GUEST_USERS = False
         c = self.main.app.test_client()
         for path in ("/user/link/new", "/user/link/whatever", "/user/export"):
             self.assertEqual(self._req(c, path).status_code, 404,
-                             "%s answered on a release build" % path)
+                             "%s answered without guest seats" % path)
 
 
 class UserExportTestCase(_BetaHarness):

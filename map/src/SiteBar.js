@@ -274,8 +274,8 @@ class SiteBar extends Component {
                 <FaMoon/>
             </NavItem>
         ) : null
-        // a beta account is a cookie: taking it elsewhere, or off the box entirely
-        let betaAccount = get_flag("beta") ? [
+        // a guest account is a cookie: taking it elsewhere, or off the box entirely
+        let guestAccount = get_flag("guests") ? [
             (<DropdownItem key="export" href={"/user/export"}> Download my stuff </DropdownItem>),
             (<DropdownItem key="link" href={"/user/link/new"}> Use this account elsewhere </DropdownItem>),
         ] : []
@@ -283,7 +283,7 @@ class SiteBar extends Component {
             (<DropdownItem key="name" disabled><i>Logged in as {user}</i></DropdownItem>),
             (<DropdownItem key="settings" onClick={() => this.setState({settingsOpen: true})}> Settings </DropdownItem>),
             (<DropdownItem key="my games" href={"/myGames"}>  My Games </DropdownItem>),
-            ...betaAccount,
+            ...guestAccount,
             (<DropdownItem key="logout" href={loginLogoutUrl(false)}>  Logout </DropdownItem>),
         ] : [
             (<DropdownItem key="login" href={loginLogoutUrl(true)}> Login </DropdownItem>)

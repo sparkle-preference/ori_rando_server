@@ -184,8 +184,8 @@ class OpenBugRepros(R.RouteCase):
         self.build_fixture()
         self.requester = R.OWNER
         before = self.snapshot()
-        # the route only answers on a beta build
-        with mock.patch.object(R.util, "BETA_OF", [5, 0, 0]):
+        # the route only answers on a box with guest seats
+        with mock.patch.object(R.util, "guest_seats", lambda: True):
             self.get("/user/export")
         self.assertEqual(sorted(self.snapshot().keys() - before.keys(), key=str), [])
 

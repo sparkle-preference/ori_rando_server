@@ -62,7 +62,7 @@ class ClientErrorTestCase(unittest.TestCase):
         self.assertEqual(self._post({"message": "three"}).status_code, 429)
 
     def test_a_release_build_on_prod_logs_them_too(self):
-        with mock.patch.object(util, "BETA_OF", None), mock.patch.object(util, "is_debug", False):
+        with mock.patch.object(util, "is_debug", False):
             with self.assertLogs(level="WARNING") as logs:
                 self.assertEqual(self._post({"kind": "window", "message": "prod broke"}).status_code, 204)
         self.assertIn("prod broke", "\n".join(logs.output))

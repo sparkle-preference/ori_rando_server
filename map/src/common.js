@@ -858,25 +858,6 @@ function save_dark(dark) {
     } catch(e) { /* storage disabled: the choice lasts this page load */ }
 }
 
-// Storing the version rather than a bool: bumping this shows the welcome again.
-const BETA_WELCOME_VERSION = "1"
-
-function beta_welcome_pending() {
-    if(!get_flag("beta"))
-        return false
-    try {
-        return localStorage.getItem("beta_welcome") !== BETA_WELCOME_VERSION
-    } catch(e) {
-        return true  // storage off: a disclaimer is better repeated than unseen
-    }
-}
-
-function save_beta_welcome() {
-    try {
-        localStorage.setItem("beta_welcome", BETA_WELCOME_VERSION)
-    } catch(e) { /* storage disabled: it comes back next load */ }
-}
-
 // colors picked for boxes, newest first, offered to the native picker via a datalist
 const BOX_COLOR_KEY = "box_colors"
 const BOX_COLOR_MAX = 12
@@ -1194,7 +1175,7 @@ const prng = (strIn) => sfc32(...cyrb128(strIn));
 
 export {
     report_error,
-    player_icons, doNetRequest, prng, get_param, get_flag, resolve_dark, save_dark, beta_welcome_pending, save_beta_welcome, theme_href, postNetForm, ap_enabled, get_int, get_list, get_preset, presets, GOAL_VARS, get_seed, logic_paths, get_random_loader, Blabel, MousePos,
+    player_icons, doNetRequest, prng, get_param, get_flag, resolve_dark, save_dark, theme_href, postNetForm, ap_enabled, get_int, get_list, get_preset, presets, GOAL_VARS, get_seed, logic_paths, get_random_loader, Blabel, MousePos,
     pickup_name, stuff_by_type, logic_events, name_from_str, PickupSelect, Cent, ordinal_suffix, dev, gotoUrl, loginLogoutUrl, select_theme, randInt, spawn_defaults, spawnKitFor, decompose_pickup,
     box_label, box_color_history, remember_box_color, seed_link_pref, remember_seed_link,
     box_panel_width, remember_box_panel_width, share_types_of

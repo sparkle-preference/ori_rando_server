@@ -15,7 +15,7 @@ import util
 from cache import Cache
 from models import Game, User
 from pickups import Pickup
-from util import BETA_VER, MIN_VER, NETPERF_TAG, VER, param_flag, picks_by_type_generator
+from util import MIN_VER, NETPERF_TAG, VER, param_flag, picks_by_type_generator
 from web.responses import json_resp, make_resp, text_resp
 
 bp = Blueprint("meta", __name__)
@@ -71,7 +71,7 @@ def min_version_txt():
 
 @bp.route('/version/beta')
 def beta_version_txt():
-    return text_resp("%s.%s.%s" % tuple(BETA_VER))
+    return text_resp("%s.%s.%s" % tuple(VER))
 
 
 @bp.route('/version')
@@ -80,7 +80,7 @@ def version_json():
     return json_resp({
         "latest": "%s.%s.%s" % tuple(VER),
         "minimum": "%s.%s.%s" % tuple(MIN_VER),
-        "beta": "%s.%s.%s" % tuple(BETA_VER),
+        "beta": "%s.%s.%s" % tuple(VER),
     })
 
 

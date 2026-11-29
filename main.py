@@ -22,7 +22,7 @@ if util.ARCHIPELAGO:
 @app.route('/quickstart')
 @app.route('/')
 def main_page():
-    template_values = template_vals("MainPage", "Ori DE Randomizer %s" % util.DISPLAY_VERSION, User.get())
+    template_values = template_vals("MainPage", "Ori DE Randomizer %s" % util.VERSION, User.get())
     # the newest note, not VERSION: a site-only release moves only this
     template_values['notes_anchor'] = latest_note_version()
     return render_template(INDEX_TEMPLATE, **template_values)

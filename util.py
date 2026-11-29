@@ -27,23 +27,14 @@ def utcnow():
 
 
 VER = [5, 0, 3]
-# while 4.9.x is the beta, all three move together: an older beta build is not supported
 MIN_VER = [5, 0, 1]
-BETA_VER = [5, 0, 3]
 VERSION = "%s.%s.%s" % tuple(VER)
 
-# 4.9.x is the 5.0 beta: numeric on the wire, "5.0 beta vN" on the page. Each
-# beta build gets its own 4.9.N note; they collapse into 5.0.0 at release.
-BETA_OF = [5, 0, 0] if VER[:2] == [4, 9] else None
 def display_version(v):
     """What a release is called to a person; mirrors displayVersion in PatchNotes.js."""
     parts = v.split(".")
     dll, rev = (".".join(parts[:3]), parts[3]) if len(parts) > 3 else (v, None)
-    named = "5.0 beta v%s" % dll.split(".")[2] if dll.startswith("4.9.") else dll
-    return "%s — Web Update %s" % (named, rev) if rev else named
-
-
-DISPLAY_VERSION = display_version(VERSION)
+    return "%s — Web Update %s" % (dll, rev) if rev else dll
 
 # which branch's committed Assembly-CSharp.dll the dll routes hand out
 DLL_BRANCH = os.environ.get("DLL_BRANCH", "master")
@@ -441,9 +432,9 @@ def ap_versions():
 
 # request helpers
 def template_vals(app, title, user):
-    template_values = {'app': app, 'title': title, 'version': DISPLAY_VERSION, 'race_wl': whitelist_ok(), 'admin': user.is_admin() if user else False,
+    template_values = {'app': app, 'title': title, 'version': VERSION, 'race_wl': whitelist_ok(), 'admin': user.is_admin() if user else False,
                        'ap_flag': ARCHIPELAGO,
-                       'beta': bool(BETA_OF),
+                       'guests': guest_seats(),
                        # play links tell the launcher which server rolled the seed
                        'endpoint': play_endpoint()
 }
@@ -486,6 +477,10 @@ def game_flags(params_key):
 
 
 is_debug = "K_REVISION" not in os.environ or os.environ["K_REVISION"].startswith('dev')
+def guest_seats():
+    """Every visitor gets a cookie account: GUEST_USERS on a dev revision with OIDC off; prod fails the last two."""
+    from flask import current_app
+    return bool(GUEST_USERS and debug() and not current_app.config.get("OIDC_ENABLED"))
 def debug():
     return is_debug
 

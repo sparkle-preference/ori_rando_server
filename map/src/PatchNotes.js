@@ -74,17 +74,13 @@ const siteRev = (v) => {
     let parts = v.split(".")
     return parts.length > 3 ? [parts.slice(0, 3).join("."), parts[3]] : [v, null]
 };
-// 4.9.x is the 5.0 beta: numbered on the wire, named on the page
-const isBeta = (dll) => dll.startsWith("4.9.")
-const betaName = (dll) => isBeta(dll) ? `5.0 beta v${dll.split(".")[2]}` : dll
 const displayVersion = (v) => {
     let [dll, rev] = siteRev(v)
-    return rev ? `${betaName(dll)} — Web Update ${rev}` : betaName(dll)
+    return rev ? `${dll} — Web Update ${rev}` : dll
 };
 const shortVersion = (v) => {
     let [dll, rev] = siteRev(v)
-    let short = isBeta(dll) ? `v${dll.split(".")[2]}` : dll
-    return rev ? `${short}+${rev}` : short
+    return rev ? `${dll}+${rev}` : dll
 };
 
 // Within a category: Features, then Bugfixes, then the rest; Archipelago entries
@@ -195,8 +191,6 @@ const versionLines = () => {
     let lines = []
     RELEASES.forEach(r => {
         let line = r.version.split(".").slice(0, 2).join(".")
-        if(line === "4.9")
-            line = "5.0 beta"
         let last = lines[lines.length - 1]
         if(!last || last.line !== line)
             lines.push({line, versions: [r.version]})

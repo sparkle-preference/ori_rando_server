@@ -69,18 +69,12 @@ class PatchNotesDataTestCase(unittest.TestCase):
                 self.assertGreater(int(parts[3]), 0, r["version"])
 
     def test_the_newest_release_is_the_running_version(self):
-        # equal to it, or a site revision sitting on top of it; a beta build
-        # ships with its own 4.9.N note
+        # equal to it, or a site revision sitting on top of it
         newest = version_tuple(DOC["releases"][0]["version"])
         self.assertEqual(newest[:3], tuple(util.VER))
 
-    def test_a_beta_build_drags_the_floor_up_with_it(self):
-        """No 4.9.x build supports an older one, so a bump that moves VER alone
-        leaves clients on a beta nobody is testing against."""
-        if util.VER[:2] != [4, 9]:
-            self.skipTest("not a beta build")
-        self.assertEqual(util.MIN_VER, util.VER)
-        self.assertEqual(util.BETA_VER, util.VER)
+    def test_the_floor_is_not_above_the_running_version(self):
+        self.assertLessEqual(util.MIN_VER, util.VER)
 
 
 class PendingNotesTestCase(unittest.TestCase):
@@ -494,23 +488,17 @@ class _FakeNdbClient(object):
 class DisplayVersionTestCase(unittest.TestCase):
     """A release is named the same in the Discord post as on the page it links to."""
 
-    def test_the_beta_line_is_named_not_numbered(self):
-        self.assertEqual(util.display_version("4.9.2"), "5.0 beta v2")
-        self.assertEqual(util.display_version("4.9.11"), "5.0 beta v11")
-
-    def test_anything_else_is_itself(self):
-        for v in ("4.2.17", "5.0.0", "3.0"):
+    def test_a_version_is_itself(self):
+        for v in ("4.2.17", "4.9.2", "5.0.0", "3.0"):
             self.assertEqual(util.display_version(v), v)
 
     def test_a_site_only_rev_rides_on_top(self):
-        self.assertEqual(util.display_version("4.9.2.1"), "5.0 beta v2 %s Web Update 1" % chr(8212))
         self.assertEqual(util.display_version("4.2.17.2"), "4.2.17 %s Web Update 2" % chr(8212))
 
     def test_the_page_and_the_server_agree(self):
         """PatchNotes.js names releases too; if one moves the other must."""
         js = io.open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                                   "map", "src", "PatchNotes.js"), encoding="utf-8").read()
-        self.assertIn('5.0 beta v', js)
         self.assertIn('Web Update', js)
 
 
