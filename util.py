@@ -26,7 +26,7 @@ def utcnow():
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
-VER = [5, 0, 3]
+VER = [5, 0, 4]
 MIN_VER = [5, 0, 1]
 VERSION = "%s.%s.%s" % tuple(VER)
 
