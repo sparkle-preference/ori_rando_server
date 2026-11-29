@@ -13,6 +13,57 @@
   "pending": [],
   "releases": [
       {
+        "version": "5.0.3",
+        "date": "2026-11-28",
+        "announce": "dev",
+        "changes": [
+          {
+            "text": "Fixed clicking a pickup on the logic helper map crashing the page.",
+            "category": "Website",
+            "type": "fix",
+            "importance": "minor"
+          },
+          {
+            "text": "Joining a bingo game no longer auto-downloads your seed when you don't have the Hide Play Button setting enabled (Click Join and then Play)",
+            "category": "Bingo",
+            "type": "feature",
+            "importance": "minor"
+          },
+          {
+            "text": "Symmetry squares no longer complete before the game starts, and boards with both now mark them correctly.",
+            "category": "Bingo",
+            "type": "fix",
+            "importance": "minor"
+          },
+          {
+            "text": "The Start game button stays disabled until a player has joined.",
+            "category": "Bingo",
+            "type": "fix",
+            "importance": "minor"
+          },
+          {
+            "text": "Fixed rhino kills not counting toward Defeat squares.",
+            "category": "Bingo",
+            "type": "fix",
+            "importance": "minor"
+          },
+          {
+            "text": "Removed the Create New Game button from bingo games.",
+            "category": "Bingo",
+            "importance": "minor",
+            "sub": [
+              "Vanilla+ boards can still be made from Misc > Vanilla+ Bingo in the site menu."
+            ]
+          },
+          {
+            "text": "Boxes now have smoother, antialiased edges (thanks :AsmPrgmC3!).",
+            "category": "Plando",
+            "type": "feature",
+            "importance": "minor"
+          }
+        ]
+      },
+      {
         "version": "5.0.2",
         "date": "2026-11-26",
         "announce": "all",
