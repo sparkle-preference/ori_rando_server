@@ -291,7 +291,7 @@ const PlayerList = ({activePlayer, teams, viewOnly, isOwner, timerTime, onPlayer
                             <DropdownItem onClick={onPlayerListAction("hidePlayer", cap.pid)}>
                                 Hide Player
                             </DropdownItem>
-                            <DropdownItem href={`/bingo/game/${gameId}/seed/${cap.pid}`} target="_blank">
+                            <DropdownItem href={`/bingo/game/${gameId}/seed/${cap.pid}`} target="_blank" onClick={() => remember_seed_link("download")}>
                                 Redownload seed
                             </DropdownItem>
                         </DropdownMenu>
@@ -318,7 +318,7 @@ const PlayerList = ({activePlayer, teams, viewOnly, isOwner, timerTime, onPlayer
                                 <DropdownToggle caret color="secondary" />
                                 <DropdownMenu right>
                                     {removePlayer}
-                                    <DropdownItem  href={`/bingo/game/${gameId}/seed/${pid}`} target="_blank">
+                                    <DropdownItem  href={`/bingo/game/${gameId}/seed/${pid}`} target="_blank" onClick={() => remember_seed_link("download")}>
                                         Redownload seed
                                     </DropdownItem>
                                 </DropdownMenu>
@@ -506,7 +506,8 @@ export default class Bingo extends React.Component {
             while(players.includes(nextPlayer))
                 nextPlayer++;
         }
-        this.setState({activePlayer: nextPlayer})
+        // a seat taken before is fresh again, so its Play button comes back
+        this.setState(prev => ({activePlayer: nextPlayer, seedsTaken: prev.seedsTaken.filter(p => p !== nextPlayer)}))
         let url = `/bingo/game/${gameId}/add/${nextPlayer}`
         if(joinTeam)
             url += `?joinTeam=${joinTeam}`
