@@ -13,6 +13,24 @@
   "pending": [],
   "releases": [
       {
+        "version": "5.0.4",
+        "date": "2026-11-29",
+        "announce": "dev",
+        "changes": [
+          {
+            "text": "Fixed some bugs in the practice editor page (dragged chips land where you drop them, clicking a chip edits it in place, and the page tells you when it stops being able to communicate with the game).",
+            "category": "Game",
+            "type": "fix",
+            "importance": "minor"
+          },
+          {
+            "text": "It is once again possible to set Skill Velocity or Jump Upgrade values to below zero.",
+            "category": "Plando",
+            "importance": "minor"
+          }
+        ]
+      },
+      {
         "version": "5.0.3",
         "date": "2026-11-28",
         "announce": "dev",
