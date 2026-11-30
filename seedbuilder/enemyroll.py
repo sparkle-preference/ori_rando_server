@@ -104,7 +104,9 @@ def pick(p, pool, keep, logic_on, pools_on, flying_fish, walkers, arena_kind, sh
     for kind in kinds.values():
         name, flags = kind["name"], kind["flags"]
         hangs = name == "DropSlugs" and spot not in kind["spots"] and p.get("ceiling")
-        if spot not in kind["spots"] and not (spot == "rhino" and "floor" in kind["spots"]) and not hangs:
+        # swarms don't fly: they take a floor, never another flier's spot
+        walks = name == "Swarms" and spot in ("floor", "rhino")
+        if spot not in kind["spots"] and not (spot == "rhino" and "floor" in kind["spots"]) and not hangs and not walks:
             continue
         # a drop slime hangs well above its spot, out of reach of the bash or lure a role asks for there
         if hangs and role:
@@ -115,9 +117,9 @@ def pick(p, pool, keep, logic_on, pools_on, flying_fish, walkers, arena_kind, sh
             continue
         if ((not pools_on and spot == "water" and name != "Fish")
                 or (not flying_fish and name == "Fish" and spot != "water")
-                # a walker on a wall or ceiling, or a swarm in the air, needs a floor within reach below: swarms fall
+                # a walker on a wall or ceiling needs a floor within reach below
                 or ("clings" not in flags and spot in ("roof", "wall") and name != own and (not walkers or not p["floor"]))
-                or (name == "Swarms" and spot == "air" and not p["floor"])):
+                or (name == "Swarms" and own != "Swarms" and not walks)):
             continue
         if only_kinds is not None and name not in only_kinds:
             continue

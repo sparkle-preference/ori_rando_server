@@ -363,7 +363,7 @@
   {"scene": "mistyWoodsMortarBash", "x": -771.2, "y": -120.4, "kind": "Slimes", "spot": "roof", "floor": true, "flat": false, "arena": false, "ceiling": null},
   {"scene": "mistyWoodsMortarBash", "x": -814.0, "y": -152.5, "kind": "Worms", "spot": "floor", "floor": true, "flat": true, "arena": false, "ceiling": null},
   {"scene": "mistyWoodsNarrowPassage", "x": -978.1, "y": -6.6, "kind": "Frogs", "spot": "floor", "floor": true, "flat": true, "arena": false, "ceiling": 5.98},
-  {"scene": "mistyWoodsNarrowPassage", "x": -1003.8, "y": 37.5, "kind": "Birds", "spot": "air", "floor": true, "flat": true, "arena": false, "ceiling": null},
+  {"scene": "mistyWoodsNarrowPassage", "x": -1003.8, "y": 37.5, "kind": "Birds", "spot": "air", "floor": false, "flat": true, "arena": false, "ceiling": null},
   {"scene": "mistyWoodsProjectileBashing", "x": -612.2, "y": -75.4, "kind": "Fronkeys", "spot": "floor", "floor": true, "flat": true, "arena": false, "ceiling": null},
   {"scene": "mistyWoodsProjectileBashing", "x": -672.9, "y": -27.2, "kind": "Swarms", "spot": "air", "floor": true, "flat": true, "arena": false, "ceiling": null},
   {"scene": "mistyWoodsProjectileBashing", "x": -692.5, "y": -19.7, "kind": "Banelings", "spot": "floor", "floor": true, "flat": true, "arena": false, "ceiling": 6.52},

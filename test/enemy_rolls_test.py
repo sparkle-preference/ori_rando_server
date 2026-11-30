@@ -96,6 +96,18 @@ class TheRoll(unittest.TestCase):
                 if r is not None and p["spot"] in ("roof", "wall", "air") and not p["floor"]:
                     self.assertNotIn(t["variants"][r]["kind"], ("Fronkeys", "Frogs", "Swarms"), (seed, p["scene"]))
 
+    def test_swarms_take_floors_and_never_another_fliers_spot(self):
+        t = enemyroll.table()
+        spots = Counter()
+        for seed in range(40):
+            for opts in (None, {"logic": "off"}):
+                for p, r in zip(t["placements"], enemyroll.roll(str(seed), 1, opts)):
+                    if r is not None and t["variants"][r]["kind"] == "Swarms":
+                        self.assertTrue(p["kind"] == "Swarms" or p["spot"] in ("floor", "rhino"), (seed, p["scene"]))
+                        spots[p["spot"]] += 1
+        self.assertGreater(spots["floor"], 0)
+        self.assertGreater(spots["air"], 0)
+
     def test_drop_slimes_leave_the_roof_only_for_a_ceiling_without_a_role(self):
         t = enemyroll.table()
         hung = Counter()
