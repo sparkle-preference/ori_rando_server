@@ -33,6 +33,9 @@ const NET_BACKOFF_MAX = 30000;
 const MARK_DEBOUNCE = 400;
 const MARK_RETRY = 2000;
 const MARK_RETRIES = 5;
+// a line mark's bit, in models.py lines_by_index order
+const LINE_NAMES = ["Row 1", "Row 2", "Row 3", "Row 4", "Row 5", "Col A", "Col B", "Col C", "Col D", "Col E", "A1-E5", "E1-A5"]
+const markKey = ({bits, lines}) => `${bits}/${lines}`
 
 // display only: bingo.py's bump_board_seed decides the seed a reroll really uses
 const bumpBoardSeed = (seed) => {
@@ -102,7 +105,8 @@ const BingoCard = ({card, progress, players, locked, help, marked, onMark, hide}
         classes.push(altComplete ? "is-complete-alt" : "is-complete")
     else if(progress.count > 0 || (progress.subgoals || []).length > 0)
         classes.push("is-partial")
-    if(marked)
+    // finishing a square outranks marking it
+    if(marked && !progress.completed)
         classes.push("is-marked")
     if(locked)
         classes.push("is-taken")
@@ -134,7 +138,7 @@ class BingoBoard extends Component {
         return {helpOpen: prev.helpOpen}
     })
     render() {
-        let {cards, bingos, hiddenPlayers, activePlayer, activeTeam, dark, discovery, marks, onMark} = this.props
+        let {cards, bingos, hiddenPlayers, activePlayer, activeTeam, dark, discovery, marks, onMark, lineMarks, onMarkLine} = this.props
         if(!cards || cards.length < 25) {
             return null
         }
@@ -164,9 +168,12 @@ class BingoBoard extends Component {
             }
         }
         let rows = [], i = 0;
-        let label = (b) => "rounded bingo-label" + (bingos.includes(b) ? " is-bingo" : "")
+        // a finished line outranks a marked one, as a square does
+        let label = (b) => "rounded bingo-label" + (bingos.includes(b) ? " is-bingo" : (lineMarks & (1 << LINE_NAMES.indexOf(b))) ? " is-marked" : "")
+        let markLine = (b) => onMarkLine ? () => onMarkLine(LINE_NAMES.indexOf(b)) : undefined
         let colStyle = {height: "22px", textAlign: 'center'}
         let rowStyle = {textAlign: 'center', visibility: hideLabels ? 'hidden' : 'inherit', width: "22px"}
+        let colLabel = (b, text) => (<td><div className={label(b)} style={colStyle} onClick={markLine(b)}>{text}</div></td>)
         while(rows.length < 5) {
             let row = []
             while(row.length < 5) {
@@ -181,30 +188,30 @@ class BingoBoard extends Component {
                 i++
             }
             let rowNum = rows.length + 1
-            let rowLabel = (<td className={label(`Row ${rowNum}`)} style={rowStyle}><div>{rowNum}</div></td>)
+            let rowLabel = (<td className={label(`Row ${rowNum}`)} style={rowStyle} onClick={markLine(`Row ${rowNum}`)}><div>{rowNum}</div></td>)
             rows.push((<tr key={`row-${rowNum}`}>{rowLabel}{row}{rowLabel}</tr>))
         }
 
         return (<table className={"bingo-board" + (dark ? " bingo-dark" : "")}>
                     <tbody>
                         <tr style={{visibility: hideLabels ? 'hidden' : 'inherit'}}>
-                            <td><div className={label("A1-E5")} style={colStyle}>X</div></td>
-                            <td><div className={label("Col A")} style={colStyle}>A</div></td>
-                            <td><div className={label("Col B")} style={colStyle}>B</div></td>
-                            <td><div className={label("Col C")} style={colStyle}>C</div></td>
-                            <td><div className={label("Col D")} style={colStyle}>D</div></td>
-                            <td><div className={label("Col E")} style={colStyle}>E</div></td>
-                            <td><div className={label("E1-A5")} style={colStyle}>Y</div></td>
+                            {colLabel("A1-E5", "X")}
+                            {colLabel("Col A", "A")}
+                            {colLabel("Col B", "B")}
+                            {colLabel("Col C", "C")}
+                            {colLabel("Col D", "D")}
+                            {colLabel("Col E", "E")}
+                            {colLabel("E1-A5", "Y")}
                         </tr>
                         {rows}
                         <tr style={{visibility: hideLabels ? 'hidden' : 'inherit', textAlign: 'center'}}>
-                            <td><div className={label("E1-A5")} style={colStyle}>Y</div></td>
-                            <td><div className={label("Col A")} style={colStyle}>A</div></td>
-                            <td><div className={label("Col B")} style={colStyle}>B</div></td>
-                            <td><div className={label("Col C")} style={colStyle}>C</div></td>
-                            <td><div className={label("Col D")} style={colStyle}>D</div></td>
-                            <td><div className={label("Col E")} style={colStyle}>E</div></td>
-                            <td><div className={label("A1-E5")} style={colStyle}>X</div></td>
+                            {colLabel("E1-A5", "Y")}
+                            {colLabel("Col A", "A")}
+                            {colLabel("Col B", "B")}
+                            {colLabel("Col C", "C")}
+                            {colLabel("Col D", "D")}
+                            {colLabel("Col E", "E")}
+                            {colLabel("A1-E5", "X")}
                         </tr>
                     </tbody>
                 </table>);
@@ -421,7 +428,7 @@ export default class Bingo extends React.Component {
                       events: [], startTime: (new Date()), countdownActive: false, isOwner: false, targetCount: targetCount, userBoard: userBoard,
                       teamsDisabled: perWorldSeed || (teamMax === -1), fromGen: fromGen, teamMax: teamMax, ticksSinceLastSquare: 0, userBoardParams: userBoardParams,
                       ticking: false, netFails: 0, netRetryAt: 0, rerollingBoard: false, seedsTaken: [],
-                      marks: {}, pendingMarks: {}, noMarks: []
+                      marks: {}, lineMarks: {}, pendingMarks: {}, noMarks: []
                     };
         if(gameId > 0) {
             if(fromGen) {
@@ -578,16 +585,25 @@ export default class Bingo extends React.Component {
         return pending ? pending.bits : (this.state.marks[pid] || 0)
     }
 
+    lineBits = (pid) => {
+        let pending = this.state.pendingMarks[pid]
+        return pending ? pending.lines : (this.state.lineMarks[pid] || 0)
+    }
+
     // a seated player whose seat isn't claimed by another account
     canMark = (pid) => !this.state.noMarks.includes(pid) &&
         Object.values(this.state.teams || {}).some(t => t.cap.pid === pid || t.teammates.some(tm => tm.pid === pid))
 
-    toggleMark = (square) => {
+    toggleMark = (square) => this.queueMarks((bits, lines) => [bits ^ (1 << square), lines])
+
+    toggleLine = (line) => this.queueMarks((bits, lines) => [bits, lines ^ (1 << line)])
+
+    queueMarks = (change) => {
         let pid = this.state.activePlayer
         if(!(pid > 0))
             return
-        let bits = this.markBits(pid) ^ (1 << square)
-        this.setState(prev => ({pendingMarks: {...prev.pendingMarks, [pid]: {...prev.pendingMarks[pid], bits: bits}}}))
+        let [bits, lines] = change(this.markBits(pid), this.lineBits(pid))
+        this.setState(prev => ({pendingMarks: {...prev.pendingMarks, [pid]: {...prev.pendingMarks[pid], bits: bits, lines: lines}}}))
         clearTimeout(this.markTimer)
         this.markTimer = setTimeout(this.sendMarks, MARK_DEBOUNCE)
     }
@@ -595,18 +611,18 @@ export default class Bingo extends React.Component {
     // one write in flight; whatever changed meanwhile goes out when it lands
     sendMarks = () => {
         let {pendingMarks, gameId} = this.state
-        let pid = Object.keys(pendingMarks).find(p => pendingMarks[p].sent !== pendingMarks[p].bits)
+        let pid = Object.keys(pendingMarks).find(p => pendingMarks[p].sent !== markKey(pendingMarks[p]))
         if(this.markInFlight || pid === undefined)
             return
-        let bits = pendingMarks[pid].bits
+        let {bits, lines} = pendingMarks[pid]
         this.markInFlight = true
-        doNetRequest(`/bingo/game/${gameId}/marks/${pid}?squares=${bits}&time=${Date.now()}`, ({status, responseText}) => {
+        doNetRequest(`/bingo/game/${gameId}/marks/${pid}?squares=${bits}&lines=${lines}&time=${Date.now()}`, ({status, responseText}) => {
             this.markInFlight = false
             if(status === 0 || status >= 500) {
                 this.markFails = (this.markFails || 0) + 1
                 if(this.markFails < MARK_RETRIES)
                     return setTimeout(this.sendMarks, MARK_RETRY)
-                NotificationManager.warning("Failed to send marked squares to the server.", "Marks", 5000)
+                NotificationManager.warning("Failed to send your marks to the server.", "Marks", 5000)
             } else if(status === 403 || status === 404) {
                 // claimed or left since the page loaded: clicks on that board stop doing anything
                 let p = parseInt(pid, 10)
@@ -619,7 +635,7 @@ export default class Bingo extends React.Component {
                 if(status !== 200)
                     delete pending[pid]
                 else if(pending[pid])
-                    pending[pid] = {...pending[pid], sent: bits, ackedAt: Date.now()}
+                    pending[pid] = {...pending[pid], sent: markKey({bits, lines}), ackedAt: Date.now()}
                 return {pendingMarks: pending}
             }, this.sendMarks)
         })
@@ -629,7 +645,7 @@ export default class Bingo extends React.Component {
     settleMarks = (started) => this.setState(prev => {
         let settled = Object.keys(prev.pendingMarks).filter(p => {
             let m = prev.pendingMarks[p]
-            return m.sent === m.bits && m.ackedAt < started
+            return m.sent === markKey(m) && m.ackedAt < started
         })
         if(!settled.length)
             return null
@@ -655,6 +671,8 @@ export default class Bingo extends React.Component {
             let newState = {events: res.events, startTime: res.start_time_posix, countdownActive: res.countdown, isOwner: res.hasOwnProperty('is_owner') ? res.is_owner : this.state.isOwner, ticking: false, netFails: 0, netRetryAt: 0}
             if(res.marks)
                 newState.marks = res.marks
+            if(res.line_marks)
+                newState.lineMarks = res.line_marks
             if(res.gameId !== this.state.gameId)
             {
                 if(this.state.userBoard && this.state.user)
@@ -839,7 +857,7 @@ export default class Bingo extends React.Component {
                               targetCount: (mine && mine.bingo_count) || res.bingo_count, fromGen: false, teamMax: res.teamMax || -1,
                               discSquares: (mine && mine.discovery) || res.discovery || [],
                               lockout: res.lockout || false, startTime: res.start_time_posix, isOwner: res.is_owner, countdownActive: res.countdown, teamsDisabled: !res.teams_allowed,
-                              apWorlds: res.ap_worlds || 0, rerollingBoard: false, marks: res.marks || {}, pendingMarks: {}, noMarks: res.no_marks || [],
+                              apWorlds: res.ap_worlds || 0, rerollingBoard: false, marks: res.marks || {}, lineMarks: res.line_marks || {}, pendingMarks: {}, noMarks: res.no_marks || [],
                               // the settings the modal reopens on, so a reroll only changes what was asked for
                               difficulty: res.difficulty || this.state.difficulty, seed: res.board_seed || this.state.seed,
                               meta: (mine ? mine.meta : res.meta) || false,
@@ -937,7 +955,9 @@ export default class Bingo extends React.Component {
         let s = getComputedStyle(document.body);
         let inputStyle = {'borderColor': s.getPropertyValue('--dark'), 'backgroundColor': s.getPropertyValue("background-color"), 'color': s.getPropertyValue("color")}
         // a player marks from their own board page; spectators and userboards just show them
-        let markProps = {marks: this.markBits(activePlayer), onMark: (haveGame && !viewOnly && !userBoard && this.canMark(activePlayer)) ? this.toggleMark : null}
+        let canMark = haveGame && !viewOnly && !userBoard && this.canMark(activePlayer)
+        let markProps = {marks: this.markBits(activePlayer), onMark: canMark ? this.toggleMark : null,
+                         lineMarks: this.lineBits(activePlayer), onMarkLine: canMark ? this.toggleLine : null}
 
         let noPlayers = Object.keys(teams || {}).length === 0
         // no clock on a per-world game, so nothing to start
@@ -1010,8 +1030,10 @@ export default class Bingo extends React.Component {
                     hiddenPlayers.push(t)
                 hiddenPlayers = hiddenPlayers.concat(teams[t].teammates.map(t => t.pid))
             })
-            if(teams[activePlayer])
-                bingos = teams[activePlayer].bingos
+            // lines belong to the team, which is keyed by its captain
+            let cap = this.getCap(activePlayer)
+            if(teams[cap])
+                bingos = teams[cap].bingos || []
         }
 
         let bingoContent = haveGame ? (

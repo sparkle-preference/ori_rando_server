@@ -8,4 +8,5 @@
 .bingo-subgoal.is-done { background-color: var(--bingo-complete, var(--teal)); }
 .bingo-square.is-complete .bingo-subgoal.is-done,
 .bingo-square.is-complete-alt .bingo-subgoal.is-done { background-color: transparent; }
+.bingo-label.is-marked { background-color: var(--bingo-marked, var(--cyan)); }
 .bingo-label.is-bingo { background-color: var(--bingo-complete, var(--teal)); }

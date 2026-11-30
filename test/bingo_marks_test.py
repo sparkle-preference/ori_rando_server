@@ -81,13 +81,14 @@ class MarksTestCase(unittest.TestCase):
         bingo.remove_player = remove
         return bingo
 
-    def mark(self, pid, squares):
-        return self.client.get("/bingo/game/%s/marks/%s?squares=%s" % (GID, pid, squares))
+    def mark(self, pid, squares, lines=None):
+        tail = "" if lines is None else "&lines=%s" % lines
+        return self.client.get("/bingo/game/%s/marks/%s?squares=%s%s" % (GID, pid, squares, tail))
 
-    def fetch(self, first=False):
+    def fetch(self, first=False, key="marks"):
         res = self.client.get("/bingo/game/%s/fetch%s" % (GID, "?first=1" if first else ""))
         self.assertEqual(res.status_code, 200)
-        return json.loads(res.get_data(as_text=True))["marks"]
+        return json.loads(res.get_data(as_text=True))[key]
 
     def test_an_unclaimed_seat_takes_marks_from_anyone(self):
         self.assertEqual(self.mark(1, 5).status_code, 200)
@@ -111,6 +112,24 @@ class MarksTestCase(unittest.TestCase):
         self.assertEqual(self.mark(3, 1).status_code, 404)
         self.assertEqual(self.mark(1, (1 << 25) - 1).status_code, 200)
 
+    def test_lines_ride_above_the_squares(self):
+        self.assertEqual(self.mark(1, 5, lines=3).status_code, 200)
+        self.assertEqual(Cache.get_marks(GID), {1: 5 | 3 << 25})
+        self.assertEqual(self.fetch(), {"1": 5})
+        self.assertEqual(self.fetch(key="line_marks"), {"1": 3})
+
+    def test_a_line_alone_keeps_the_player(self):
+        self.mark(1, 0, lines=1 << 11)
+        self.assertEqual(self.fetch(), {})
+        self.assertEqual(self.fetch(key="line_marks"), {"1": 1 << 11})
+        self.mark(1, 0)
+        self.assertEqual(Cache.get_marks(GID), {})
+
+    def test_only_a_12_bit_line_mask(self):
+        for bad in ["-1", str(1 << 12), "lots"]:
+            self.assertEqual(self.mark(1, 0, lines=bad).status_code, 400, bad)
+        self.assertEqual(self.mark(1, 0, lines=(1 << 12) - 1).status_code, 200)
+
     def test_zero_drops_the_player(self):
         self.mark(1, 5)
         self.user = _FakeUser(ndb.Key("User2", "claimed"))
@@ -128,10 +147,11 @@ class MarksTestCase(unittest.TestCase):
 
     def test_the_userboard_carries_them(self):
         Cache.set_latest_bingo_game("streamer", GID)
-        self.mark(1, 5)
+        self.mark(1, 5, lines=2)
         res = self.client.get("/bingo/userboard/streamer/fetch/%s" % GID)
         self.assertEqual(res.status_code, 200)
         self.assertEqual(json.loads(res.get_data(as_text=True))["marks"], {"1": 5})
+        self.assertEqual(json.loads(res.get_data(as_text=True))["line_marks"], {"1": 2})
 
     def test_a_reroll_clears_them(self):
         self.bingo.board = bingo_routes.bingo_board_cards(None, "normal", "12345", 0, False, False)

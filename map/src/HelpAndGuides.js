@@ -24,7 +24,7 @@ const USERBOARD_PARAMS = [
 // the variables and classes bingo.css styles the board with
 const BINGO_CSS_VARS = `:root {
   --bingo-complete: #8e44ad; /* finished squares, subgoals, and lines */
-  --bingo-marked: #34495e;   /* squares you clicked */
+  --bingo-marked: #34495e;   /* squares and lines you clicked */
   --bingo-taken: #c0392b;    /* lockout squares taken by an opponent */
   --bingo-border: #000;
 }`;
@@ -32,9 +32,10 @@ const BINGO_CLASSES = [
   [".bingo-square", "Every square."],
   [".bingo-square.is-complete", "A finished square."],
   [".bingo-square.is-partial", "A square with some progress."],
-  [".bingo-square.is-marked", "A square you clicked."],
+  [".bingo-square.is-marked", "An unfinished square you clicked."],
   [".bingo-square.is-taken", "Lockout square held by another player."],
   [".bingo-subgoal.is-done", "A finished subgoal of an unfinished square."],
+  [".bingo-label.is-marked", "The label of an unfinished row, column, or diagonal you clicked."],
   [".bingo-label.is-bingo", "The label of a finished row, column, or diagonal."]
 ];
 const counts = {

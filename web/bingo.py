@@ -69,12 +69,22 @@ def bingo_get_game(game_id):
             # a copy, since set_board strips is_owner and the offset lands on res
             Cache.set_board(game_id, dict(res))
         add_client_offset(res, now)
-    res["marks"] = marks
+    res["marks"], res["line_marks"] = split_marks(marks)
     return json_resp(res)
 
 
 # a mark is the player's "going for this one", shown wherever their board is
 MARKS_ALL = (1 << 25) - 1
+# line marks ride above the squares in the stored int, in lines_by_index order
+LINES_ALL = (1 << 12) - 1
+LINE_SHIFT = 25
+
+
+def split_marks(marks):
+    """The stored ints as pages read them: squares, then lines, each per player."""
+    squares = {pid: bits & MARKS_ALL for pid, bits in marks.items() if bits & MARKS_ALL}
+    lines = {pid: bits >> LINE_SHIFT for pid, bits in marks.items() if bits >> LINE_SHIFT}
+    return squares, lines
 
 
 @bp.route('/bingo/game/<int:game_id>/marks/<int:player_id>') #BingoSetMarks =
@@ -82,6 +92,9 @@ def bingo_set_marks(game_id, player_id):
     bits = param_int("squares")
     if bits is None or not 0 <= bits <= MARKS_ALL:
         return text_resp("?squares= wants a 25-bit mask", 400)
+    lines = param_int("lines", 0)
+    if not 0 <= lines <= LINES_ALL:
+        return text_resp("?lines= wants a 12-bit mask", 400)
     bingo = BingoGameData.with_id(game_id)
     if not bingo:
         return text_resp("Bingo game %s not found" % game_id, 404)
@@ -90,7 +103,7 @@ def bingo_set_marks(game_id, player_id):
     player = bingo.player(player_id)
     if player and not player.takes_marks_from(User.get()):
         return text_resp("Only this player's account can mark their board", 403)
-    if not Cache.set_marks(game_id, player_id, bits):
+    if not Cache.set_marks(game_id, player_id, bits | lines << LINE_SHIFT):
         return text_resp("Couldn't save the marks, try again", 503)
     return text_resp("ok")
 
@@ -636,7 +649,7 @@ def bingo_userboard_tick(name, game_id):
         return text_resp("Bingo game %s not found" % game_id, 404)
     res = bingo.get_json(first)
     add_client_offset(res, now)
-    res["marks"] = Cache.get_marks(game_id)
+    res["marks"], res["line_marks"] = split_marks(Cache.get_marks(game_id))
     return json_resp(res)
 
 
