@@ -929,7 +929,8 @@ class BingoGenerator(object):
                 name = "DrownFrog",
                 disp_name = "Drown an amphibian",
                 help_lines = ["The amphibians native to Nibel are fronkeys, red spitters, and green spitters"],
-                tags = ["early"]
+                # the roll can move every amphibian out of the opening
+                tags = [] if enemy_rando else ["early"]
             ))
         if meta:
             if not lockout:

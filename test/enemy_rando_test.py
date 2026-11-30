@@ -79,6 +79,15 @@ class BingoDefeatGoals(unittest.TestCase):
         self.assertIn("Stomp Rhino", without)
         self.assertIn("R1 Door Baneling", without)
 
+    def test_drowning_an_amphibian_is_not_early(self):
+        import random
+        from bingo import BingoGenerator
+        frog = lambda **kw: next(g for g in BingoGenerator.goal_pool(random.Random(1), True, "normal", True, **kw)
+                                 if g.name == "DrownFrog")
+        self.assertIn("early", frog().tags)
+        self.assertNotIn("early", frog(enemy_rando=True).tags)
+        self.assertFalse(frog(enemy_rando=True).to_card(random.Random(1)).early)
+
 
 class EnemyOptions(unittest.TestCase):
     def test_defaults_make_no_line(self):
