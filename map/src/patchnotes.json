@@ -13,6 +13,73 @@
   "pending": [],
   "releases": [
       {
+        "version": "5.0.5",
+        "date": "2026-12-04",
+        "announce": "all",
+        "changes": [
+          {
+            "text": "Enemy rando now puts swarms on the ground instead of at flying enemies' spots.",
+            "category": "Seed Generator",
+            "type": "fix",
+            "importance": "minor"
+          },
+          {
+            "text": "Enemy rando keeps the drop slime on the way to the lower left Sorrow.",
+            "category": "Seed Generator",
+            "type": "fix",
+            "importance": "minor"
+          },
+          {
+            "text": "You can now click a row, column, or diagonal label on your bingo board to mark that line.",
+            "category": "Bingo",
+            "type": "feature",
+            "importance": "minor"
+          },
+          {
+            "text": "Finishing a square or line now hides your mark on it.",
+            "category": "Bingo",
+            "type": "fix",
+            "importance": "minor"
+          },
+          {
+            "text": "With enemy rando, Drown an amphibian is no longer a discovery starting square.",
+            "category": "Bingo",
+            "type": "fix",
+            "importance": "minor"
+          },
+          {
+            "text": "Pausing during the credits now pauses the rando credits too.",
+            "category": "Game",
+            "type": "fix",
+            "importance": "minor"
+          },
+          {
+            "text": "Warp tips and the settings file now point to bf.orirando.com.",
+            "category": "Game",
+            "type": "fix",
+            "importance": "minor"
+          },
+          {
+            "text": "Added warp tips for which Horu rooms need Stomp and which Forlorn pickups need no skills.",
+            "category": "Game",
+            "type": "feature",
+            "importance": "minor"
+          },
+          {
+            "text": "Enhanced Clean Water from a random Enhanced Skill no longer drains water before you have Clean Water.",
+            "category": "Game",
+            "type": "fix",
+            "importance": "minor"
+          },
+          {
+            "text": "The Performance Optimizations setting no longer causes the game to run out of memory and crash during long sessions under Proton or Wine.",
+            "category": "Game",
+            "type": "fix",
+            "importance": "major"
+          }
+        ]
+      },
+      {
         "version": "5.0.4",
         "date": "2026-11-29",
         "announce": "dev",
