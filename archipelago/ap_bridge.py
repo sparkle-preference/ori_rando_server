@@ -403,6 +403,20 @@ _RETRY_STATES = ("reconnecting", "refused", "idle")
 # deliberate closes (1000 normal, 1001 going away) are terminal, not retried
 _ROOM_CLOSED_CODES = (1000, 1001)
 ROOM_CLOSED_MSG = "The Archipelago room closed. Connect again once you have a new one."
+_REFUSALS = {
+    "InvalidSlot": "The room has no slot named '%s'. Generate the room from this game's yaml.",
+    "InvalidGame": "The room's '%s' slot isn't Ori DE Rando. Generate the room from this game's yaml.",
+    "InvalidPassword": "Wrong room password.",
+}
+
+
+def refusal_message(codes, slot_name):
+    """Status text for a ConnectionRefused; codes is the comma-joined error list."""
+    for code in codes.split(","):
+        if code in _REFUSALS:
+            text = _REFUSALS[code]
+            return text % slot_name if "%s" in text else text
+    return "The room refused the connection (%s)." % codes
 
 
 def room_closed_for_good(exc):
@@ -1768,7 +1782,7 @@ class _Bridge(object):
                 except ApRefused as e:
                     log.warning("APBRIDGE refused gid=%s world=%s: %s", gid, world, e)
                     with ndb_client.context():
-                        _persist_status(gid, "refused", "world %s: %s" % (world, e))
+                        _persist_status(gid, "refused", "world %s: %s" % (world, refusal_message(str(e), slot_name)))
                     backoff = BACKOFF_MAX  # a bad slot/password won't fix itself
                 except (ConnectionClosed, ConnectionError, OSError) as e:
                     log.warning("APBRIDGE connection lost gid=%s world=%s: %s", gid, world, e)

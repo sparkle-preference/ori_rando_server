@@ -2027,7 +2027,14 @@ class TestBridgeLoopBackoff(SessionTestCase):
         self.assertEqual(b.stop_event.waits, [ap_bridge.BACKOFF_MAX])
         (gid, status, error), = self.statuses
         self.assertEqual((gid, status), (self.GID, "refused"))
-        self.assertIn("InvalidSlot", error)
+        self.assertEqual(error, "world 1: The room has no slot named 'Ori1'. Generate the room from this game's yaml.")
+
+    def test_refusal_message_names_the_slot(self):
+        msg = ap_bridge.refusal_message
+        self.assertIn("'ori' slot isn't Ori DE Rando", msg("InvalidGame", "ori"))
+        self.assertEqual(msg("InvalidPassword,InvalidSlot", "ori"), "Wrong room password.")
+        self.assertEqual(msg("IncompatibleVersion", "ori"),
+                         "The room refused the connection (IncompatibleVersion).")
 
     def test_connection_lost_after_auth_resets_backoff(self):
         b = self._run_bridge([ROOMINFO, [connected()]])
