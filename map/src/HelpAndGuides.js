@@ -7,7 +7,7 @@ import {BOXES_TXT} from "./boxes.js"
 import SiteBar from "./SiteBar.js"
 import SiteFooter from "./SiteFooter.js"
 
-const GUIDES = ["install", "install_manual", "app", "gen_seed", "get_tracker", "bonus_pickups", "starter_seeds", "differences", "gotchas", "bingo_userboard", "practice", "archipelago"];
+const GUIDES = ["install", "install_manual", "app", "gen_seed", "get_tracker", "bonus_pickups", "starter_seeds", "differences", "gotchas", "lag", "bingo_userboard", "practice", "archipelago"];
 // userboard url params, as read by Bingo.js's constructor
 const USERBOARD_PARAMS = [
   ["playerList", "off", "Show the player list (scores, teams, timer) beside the board."],
@@ -475,10 +475,10 @@ export default class HelpAndGuides extends React.Component {
                         The energy cost of the Charge Flame skill has been reduced to 1/2; it drops to 0 after leveling Charge Flame Efficiency in the blue ability tree.
                     </li>
                     <li>
-                        In addition to the normal pickup locations, you can find pickups by:
+                        In addition to the normal pickup locations (Keystones, Mapstones, Spirit Light, Cells, Abilities, and World Events), you can find randomized items by:
                         <ul>
                             <li>
-                                Destroying petrified (blue) plants (These show up on the map)
+                                Destroying petrified (blue) plants (25 pickups)
                             </li>
                             <li>
                                 Turning in mapstones (9 pickups, given in the order you turn them in, whichever map it is)
@@ -519,7 +519,7 @@ export default class HelpAndGuides extends React.Component {
                         The purple tree has been changed substantially: the ability menu describes what each ability does now.
                     </li>
                     <li>
-                        The map is revealed from the start and shows the pickups you can reach. Press Grenade on the map to switch what it shows.
+                        The map is revealed from the start and shows the pickups you can reach. Press Grenade on the map to switch between viewing In-Logic and all Uncollected pickups.
                     </li>
                     <li>
                         The ability menu is see-through while performing a "Save Anywhere" glitch. Set how much with Ability Menu Opacity in ACCESSIBILITY/QOL in the options menu.
@@ -680,6 +680,44 @@ export default class HelpAndGuides extends React.Component {
                         </li>
                         <li>
                         Do not Warp out of the Outer Swamp Spitter puzzle area with the door still closed. You may softlock if you do.
+                        </li>
+                    </ul>
+                </CardText>
+                </Collapse>
+            </CardBody>
+            </Card>
+        )
+    }
+
+    getLagCardContent = () => {
+        return (
+            <Card className="w-100 mt-2" id="lag">
+            <CardBody>
+                <div className={buttonHolder}>
+                <Button color="primary" active={this.state.open["lag"]} onClick={this.toggleOpen("lag")}>
+                    Troubleshooting Lag
+                </Button>
+                </div>
+                <Collapse isOpen={this.state.open["lag"]}>
+                <CardText>
+                    If Ori stutters or lags on a computer that should run it easily, try these, in this order:
+                    <ul>
+                        <li>
+                        <b>Plug in and use a performance power mode.</b> Power-saving modes let the CPU doze between frames, and Windows will often do so with older games like Ori.
+                        Set Settings &gt; System &gt; Power &amp; battery &gt; Power mode to Best performance, and pick the performance mode in your laptop's own control app if it has one.
+                        </li>
+                        <li>
+                        <b>Use your graphics card, not integrated graphics.</b> Laptops often run older games on the built-in graphics to save power.
+                        In Windows, go to Settings &gt; System &gt; Display &gt; Graphics, click "Add desktop app", navigate to and select oriDE.exe, and set it to High performance.
+                        </li>
+                        <li>
+                        <b>Set your refresh rate to a multiple of 60</b> (60, 120 or 240 Hz). Ori runs at 60 fps, so on a 144 or 165 Hz screen
+                        frames stay up for uneven lengths of time, which looks and feels just like stutter. Change it in Settings &gt; System &gt; Display &gt; Advanced display.
+                        </li>
+                        <li>
+                        <b>(Newer Intel Processors only) Disable E-cores.</b> Modern Intel processors have a mix of fast P-cores and slow E-cores, and old games like Ori sometimes get improperly assigned to E-cores.
+                        If nothing above helps, disabling E-cores in the BIOS is the most reliable fix, though not all BIOSes offer this setting.
+                        (Limiting Ori to P-cores with Task Manager's "Set affinity" is less reliable, but is worth trying as a last-ditch option.)
                         </li>
                     </ul>
                 </CardText>
@@ -887,6 +925,7 @@ export default class HelpAndGuides extends React.Component {
         {this.getPracticeCardContent()}
         {get_flag("ap_flag") ? this.getArchipelagoCardContent() : null}
         {this.getGotchasCardContent()}
+        {this.getLagCardContent()}
         {this.getDifferencesCardContent()}
         {this.getGlossaryCardContent()}
         <SiteFooter/>
