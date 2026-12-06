@@ -1980,6 +1980,12 @@ class SavedSeedParams(ndb.Model):
             out["fass"] = fass
         else:
             out.pop("fass", None)
+        boxes = [{"line": b.get("line")} for b in (params_json or {}).get("boxes") or []
+                 if isinstance(b, dict) and str(b.get("world") or 1) == world]
+        if boxes:
+            out["boxes"] = boxes
+        else:
+            out.pop("boxes", None)
         return out
 
     @staticmethod

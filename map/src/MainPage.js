@@ -16,6 +16,8 @@ import SiteFooter from "./SiteFooter.js";
 import Select, {Creatable} from 'react-select';
 import {picks_by_zone, select_styles} from './shared_map';
 import {flagChip, FlagChips} from './flagchips.js';
+import {new_box, parse_box_line, box_line} from './boxes.js';
+import {BoxEditModal, BfrPasteModal, box_summary} from './preplace_modals.js';
 
 
 const zonesInOrder = ['Glades', 'Blackroot', 'Grove', 'Grotto', 'Ginso', 'Swamp', 'Valley', 'Misty', 'Forlorn', 'Sorrow', 'Horu'];
@@ -67,6 +69,13 @@ const themedSelectStyles = {...select_styles,
     option: (base, state) => ({...select_styles.option(base, state), color: state.isSelected ? base.color : state.isFocused ? "white" : "inherit"})};
 // "Early..." and "Buried..." close the location list: picking one leaves the kind typed, ready for a depth
 const HELD_PROMPTS = HELD_KINDS.map(([kind], i) => ({label: `${kind}...`, value: -2 - i, prompt: kind}));
+// a box row's location: boxes are numbered by their order in the world, so the label is drawn per row
+const BOX_LOC = -2 - HELD_KINDS.length;
+const BOX_PROMPT = {label: "Box...", value: BOX_LOC, box: true};
+const boxRow = (box, world) => ({loc: BOX_PROMPT, box: box, item: "NO|1", world: world, owner: world});
+// stored {line, world} entries as rows; world forces every row into one world
+const boxRowsFrom = (boxes, world) => (boxes || []).map(({line, world: w}) => [parse_box_line(line || ""), world || w || 1])
+                                                    .filter(([b]) => b).map(([b, w]) => boxRow(b, w));
 class HeldLocSelect extends React.Component {
     state = {input: "", open: false}
     onChange = (opt, meta) => {
@@ -86,7 +95,7 @@ class HeldLocSelect extends React.Component {
     }
     render() {
         const {options, ...rest} = this.props
-        return (<Creatable {...rest} options={[...options, ...HELD_PROMPTS]} inputValue={this.state.input} menuIsOpen={this.state.open}
+        return (<Creatable {...rest} options={[...options, ...HELD_PROMPTS, BOX_PROMPT]} inputValue={this.state.input} menuIsOpen={this.state.open}
                            closeMenuOnSelect={false} blurInputOnSelect={false}
                            onMenuOpen={() => this.setState({open: true})} onMenuClose={() => this.setState({open: false, input: ""})}
                            onInputChange={this.onInputChange} onChange={this.onChange}/>)
@@ -138,7 +147,7 @@ const SSP_LOBBY_KEYS = ["players", "playerNames", "coopGenMode", "coopGameMode",
 // and the rest are outputs of a finished seed rather than form inputs.
 const PRESET_NEVER_LOAD = ["seed", "flagLine", "isPlando", "spoilers", "teamStr"];
 // settings a blob may leave null
-const NEVER_NULL_KEYS = ["itemPool", "variations", "paths", "fass", "shared", "mwShared", "apExport", "playerNames", "worldSettings", "spawnWeights", "enemyOpts"]
+const NEVER_NULL_KEYS = ["itemPool", "variations", "paths", "fass", "boxes", "shared", "mwShared", "apExport", "playerNames", "worldSettings", "spawnWeights", "enemyOpts"]
 // accepts a full ?preset=owner:name url, the query alone, or a bare owner:name
 const parsePresetLink = (text) => {
     let raw = (text || "").trim()
@@ -680,16 +689,24 @@ export default class MainPage extends React.Component {
                 </UncontrolledButtonDropdown>
             </Col>
         )
-        let fass_rows = fassList.map(({loc, item, world, owner}, i) => ((world || 1) !== fassWorld) ? null : (
+        const boxNums = {};
+        fassList.forEach((f, i) => { if(f.box && (f.world || 1) === fassWorld) boxNums[i] = Object.keys(boxNums).length });
+        let fass_rows = fassList.map(({loc, item, world, owner, box}, i) => ((world || 1) !== fassWorld) ? null : (
             <Row key={`fass-arbitrary-${i}`} onMouseLeave={this.helpLeave} onMouseEnter={this.helpEnter("advanced", "preplacement")} className="p-1 justify-content-center">
                     <Col xs={isMW ? leftCol : leftCol+1}>
-                        <HeldLocSelect {...heldCreate} styles={themedSelectStyles} theme={select_theme} className="align-middle" options={locOptions.filter(l => l.value === loc.value || !fassUsed.has(l.value))} value={loc} onChange={(newLoc) => this.onFassList(i, {loc: newLoc})}/>
+                        <HeldLocSelect {...heldCreate} styles={themedSelectStyles} theme={select_theme} className="align-middle" options={locOptions.filter(l => l.value === loc.value || !fassUsed.has(l.value))}
+                                       value={box ? {...loc, label: `Box ${boxNums[i]}`} : loc} onChange={(newLoc) => this.onFassLoc(i, newLoc)}/>
                     </Col><Col xs={isMW ? rightCol-2 : rightCol-1}>
-                        <PickupSelect value={item} updater={(code, _) => this.onFassList(i, {item: code})} allowGroup/>
+                        {box ? (
+                            <button type="button" className="form-control text-left text-truncate seedgen-box-summary" style={inputStyle} title="Edit this box"
+                                    onClick={() => this.setState({boxEdit: i})}>{box_summary(box)}</button>
+                        ) : <PickupSelect value={item} updater={(code, _) => this.onFassList(i, {item: code})} allowGroup/>}
                     </Col>
-                    {isMW ? ownerDropdown(i, loc, world || 1, owner) : null}
+                    {isMW ? (box ? <Col xs="2"/> : ownerDropdown(i, loc, world || 1, owner)) : null}
             </Row>
         )).filter(r => r);
+        const editing = this.state.boxEdit;
+        const editBox = editing !== null && fassList[editing] && fassList[editing].box;
         if(isMW) fass_rows.unshift((
             <Row key={`fass-world-tabs`} onMouseLeave={this.helpLeave} onMouseEnter={this.helpEnter("advanced", "mwPreplaceWorld", 250, undefined, {who: whoIs(fassWorld), preset: this.worldPreset(fassWorld).label})} className="p-1 justify-content-center">
                     <Col xs={leftCol} className="text-center border">
@@ -709,11 +726,19 @@ export default class MainPage extends React.Component {
         fass_rows.push((
             <Row key={`fass-arbitrary-next`} onMouseLeave={this.helpLeave} onMouseEnter={this.helpEnter("advanced", "preplacement")} className="p-1 justify-content-center">
                     <Col xs={isMW ? leftCol : leftCol+1}>
-                    <HeldLocSelect {...heldCreate} styles={themedSelectStyles} theme={select_theme} className="align-middle" options={locOptions.filter(l => !fassUsed.has(l.value))} value={{label: 'Add new Placement:', value: -1}} onChange={(newLoc) => this.addToFassList({loc: newLoc, item: "NO|1"})}/>
+                    <HeldLocSelect {...heldCreate} styles={themedSelectStyles} theme={select_theme} className="align-middle" options={locOptions.filter(l => !fassUsed.has(l.value))} value={{label: 'Add new Placement:', value: -1}}
+                                   onChange={(newLoc) => newLoc.box ? this.addBox() : this.addToFassList({loc: newLoc, item: "NO|1"})}/>
                     </Col><Col xs={isMW ? rightCol-2 : rightCol-1}>
                         <PickupSelect ref="fassTabula" value={"NO|1"} updater={(code, _) => this.addToFassList({item: code})} allowGroup/>
                     </Col>
                     {isMW ? <Col xs="2"/> : null}
+            </Row>
+        ))
+        fass_rows.push((
+            <Row key={`fass-paste`} onMouseLeave={this.helpLeave} onMouseEnter={this.helpEnter("advanced", "preplacementPaste")} className="p-1 justify-content-center">
+                <Col xs={leftCol + rightCol}>
+                    <Button block color="primary" outline onClick={() => this.setState({bfrPaste: true})}>Paste seed lines&hellip;</Button>
+                </Col>
             </Row>
         ))
         let goalCol = (v) => (
@@ -795,6 +820,13 @@ export default class MainPage extends React.Component {
                 <div className="border rounded p-1 m-1" data-hist="preplacement">
                     {sectionLabel("Preplacement", "preplacement")}
                     {fass_rows}
+                    <BoxEditModal box={editBox || null} num={editBox ? boxNums[editing] : 0} style={inputStyle}
+                                  onChange={(b) => this.onFassList(editing, {box: b})} onRemove={() => this.removeFassRow(editing)}
+                                  onClose={() => this.setState({boxEdit: null})}/>
+                    <BfrPasteModal isOpen={this.state.bfrPaste} style={inputStyle} multiworld={isMW} players={players} locFor={locOptionFromCoords}
+                                   title={`Paste seed lines${isMW ? ` into P${fassWorld}'s world` : ""}`}
+                                   current={fassList.filter(f => (f.world || 1) === fassWorld)}
+                                   onApply={this.pasteBfr} onClose={() => this.setState({bfrPaste: false})}/>
                 </div>
                 <Collapse isOpen={this.hasVar("EnemyRando")}>
                 <div className="border rounded p-1 m-1">
@@ -1188,14 +1220,22 @@ export default class MainPage extends React.Component {
                 json.worldSettings = worlds
         }
         json.fass = []
+        let boxes = []
         ;(this.state.fassList || []).forEach(fassEntry => {
                 let world = fassEntry.world || 1
                 let owner = fassEntry.owner || world
+                if(fassEntry.box) {
+                    if(world <= this.state.players)
+                        boxes.push({line: box_line(fassEntry.box), world: world})
+                    return
+                }
                 // drop rows referencing players that no longer exist
                 if(fassEntry.item !== "NO|1" && world <= this.state.players && owner <= this.state.players) {
                     json.fass.push({loc: fassEntry.loc.value.toString(), item: fassEntry.item, world: world, owner: owner})
                 }
         });
+        if(boxes.length)
+            json.boxes = boxes
         json.itemPool = {} //{"HC": 12, "EC": 15, "AC": 33, }
         ;(this.state.itemPool || []).forEach(({item, count, upTo}) => { json.itemPool[item] = upTo ? [count, upTo] : [count] })
         json.tracking = this.state.tracking
@@ -1331,10 +1371,12 @@ export default class MainPage extends React.Component {
         let world = this.isMultiworld() ? (this.state.fassWorld || 1) : 1
         let loadedFass = (update.fass || []).map(({loc, item, code, id}) => (
             {loc: locOptionFromCoords(parseInt(loc, 10)), item: item || `${code}|${id}`, world: world, owner: world}))
+        loadedFass = loadedFass.concat(boxRowsFrom(update.boxes, world))
         // a preset carrying no placements leaves the blank rows instead of emptying the section
         update.fassList = this.state.fassList.filter(f => (f.world || 1) !== world)
             .concat(loadedFass.length ? loadedFass : fassDefaultsFor(world))
         delete update.fass
+        delete update.boxes
         this.setState(update, () => {
             let landed = key || (label === "Default" ? PRESET_DEFAULT : this.state.sspName)
             this.markLoaded(landed, landed === PRESET_DEFAULT ? null : (owner === undefined ? this.state.sspOwner : owner), world)
@@ -1358,6 +1400,11 @@ export default class MainPage extends React.Component {
             out.fass = fass
         else
             delete out.fass
+        let boxes = (out.boxes || []).filter(b => (b.world || 1) === world).map(({line}) => ({line: line}))
+        if(boxes.length)
+            out.boxes = boxes
+        else
+            delete out.boxes
         return out
     }
 
@@ -1373,6 +1420,8 @@ export default class MainPage extends React.Component {
         livePresetKeys(form).forEach(k => { out[k] = form[k] })
         out.itemPool = (blob && blob.itemPool) || this.defaultSettings.itemPool
         out.fass = (((blob && blob.fass) || []).map(f => `${f.loc}|${f.item || (f.code + "|" + f.id)}`)).sort()
+        // in order: a box's place is its number
+        out.boxes = ((blob && blob.boxes) || []).map(b => b.line)
         return canonSettings(out)
     }
 
@@ -1673,12 +1722,14 @@ export default class MainPage extends React.Component {
             if(metaUpdate.goalModes.length === 0)
                 metaUpdate.goalModes = ["None"]
             metaUpdate.seedFass = fassSummary(metaUpdate.fass)
-            if(metaUpdate.fass && metaUpdate.fass.length > 0) {
-                metaUpdate.fassList = metaUpdate.fass.map(({loc, item, code, id, world, owner}) => (
+            if((metaUpdate.fass && metaUpdate.fass.length > 0) || (metaUpdate.boxes && metaUpdate.boxes.length > 0)) {
+                metaUpdate.fassList = (metaUpdate.fass || []).map(({loc, item, code, id, world, owner}) => (
                     {loc: locOptionFromCoords(parseInt(loc, 10)), item: item || `${code}|${id}`, world: world || 1, owner: owner || world || 1}))
+                    .concat(boxRowsFrom(metaUpdate.boxes))
                 metaUpdate.fassWorld = 1
                 metaUpdate.fass = undefined;
             }
+            delete metaUpdate.boxes
             if(metaUpdate.coopGameMode === "Multiworld") {
                 // multiworld share selections live in their own state slot
                 metaUpdate.mwShared = metaUpdate.shared || []
@@ -3022,7 +3073,7 @@ export default class MainPage extends React.Component {
                         histAt: -1, histLen: 0, seedStale: false,
                         expPool: 10000, lastHelp: new Date(), seedIsGenerating: seedTabExists, cellFreq: cellFreqPresets("standard"),
                         fragCount: 30, fragReq: 20, relicCount: 8, loader: get_random_loader(), paramId: paramId, seedTabExists: seedTabExists, 
-                        reopenUrl: "", flagLine: "", flagLines: [], seedFass: {}, fassList: fassDefaultsFor(1), fassWorld: 1, goalModesOpen: false, 
+                        reopenUrl: "", flagLine: "", flagLines: [], seedFass: {}, fassList: fassDefaultsFor(1), fassWorld: 1, boxEdit: null, bfrPaste: false, goalModesOpen: false, 
                         spoilers: true, spawnWeights: [1.0,2.0,2.0,2.0,1.5,2.0,0.1,0.1,0.25,0.5], seedIsBingo: false, bingoLines: 3,
                         bingoDiff: "normal", bingoGoal: "bingos", bingoSquares: 13, bingoMeta: false, bingoDisc: 0, 
                         auxModal: false, auxPlayer: 1, auxSpoiler: {active: false, byZone: false, exclude: ["EX","KS", "AC", "EC", "HC", "MS"]},
@@ -3134,6 +3185,41 @@ export default class MainPage extends React.Component {
         fassList.push({loc: newLoc, item: item, world: world, owner: world});
         this.refs.fassTabula.clear();
         return {fassList: fassList};
+    });
+    // a row turned into a box keeps its item as what the box gives, and back again
+    onFassLoc = (index, loc) => this.setState(prev => {
+        let fassList = [...prev.fassList], row = fassList[index], world = row.world || 1;
+        if(loc.box) {
+            if(row.box)
+                return null;
+            let box = new_box("item", [0, 0, 0, 0]);
+            box.give = row.item && row.item !== "NO|1" ? row.item : "";
+            fassList[index] = boxRow(box, world);
+            return {fassList: fassList, boxEdit: index};
+        }
+        fassList[index] = row.box ? {loc: loc, item: row.box.give || "NO|1", world: world, owner: world} : {...row, loc: loc};
+        return {fassList: fassList};
+    });
+    addBox = () => this.setState(prev => ({
+        fassList: prev.fassList.concat([boxRow(new_box("item", [0, 0, 0, 0]), this.isMultiworld() ? prev.fassWorld : 1)]),
+        boxEdit: prev.fassList.length,
+    }));
+    removeFassRow = (index) => this.setState(prev => ({fassList: prev.fassList.filter((_, k) => k !== index), boxEdit: null}));
+    // pasted placements replace the world's row at the same location; boxes go after its boxes
+    pasteBfr = ({rows, boxes}, replace) => this.setState(prev => {
+        let world = this.isMultiworld() ? prev.fassWorld : 1;
+        let mine = (f) => (f.world || 1) === world;
+        let fassList = replace ? prev.fassList.filter(f => !mine(f)) : [...prev.fassList];
+        rows.forEach(({loc, item, owner}) => {
+            let row = {loc: loc, item: item, world: world, owner: loc.value === SPAWN_LOC ? world : (owner || world)};
+            let at = fassList.findIndex(f => mine(f) && !f.box && f.loc && f.loc.value === loc.value);
+            if(at > -1)
+                fassList[at] = row;
+            else
+                fassList.push(row);
+        });
+        boxes.forEach(b => fassList.push(boxRow(b, world)));
+        return {fassList: fassList, bfrPaste: false};
     });
     buryItems = (groups) => () => this.setState(prevState => ({
         fassList: mergeBuried(prevState.fassList, groups, this.isMultiworld() ? prevState.fassWorld : 1)

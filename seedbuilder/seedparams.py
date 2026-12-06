@@ -284,6 +284,25 @@ def all_fass(json):
     return rows
 
 
+def all_boxes(boxes, world_settings):
+    """The seed's box lines plus each world's own; boxes have no logic, so the pool never sees them."""
+    rows = [r for r in boxes or [] if isinstance(r, dict)]
+    for world, blob in enumerate(world_settings or [], 1):
+        for row in (blob or {}).get("boxes") or []:
+            if isinstance(row, dict):
+                rows.append({"world": world, **row})
+    out = []
+    for row in rows:
+        line = str(row.get("line") or "").strip()
+        try:
+            world = int(row.get("world") or 1)
+        except (TypeError, ValueError):
+            continue
+        if line.startswith("BX|") and world >= 1:
+            out.append(BoxLine(player=str(world), line=line))
+    return out
+
+
 def spawn_view(base, world):
     """Where that world starts; older seeds fall back to the summary (maybe "Random")."""
     spawns = getattr(base, "spawns", None) or []
@@ -507,6 +526,7 @@ class SeedGenParams(ndb.Model):
                 params.spawn_placement = Placement(location=fass["loc"], zone="", stuff=[Stuff(code=pcode, id=pid, player=world)])
             elif fass["loc"] != "2":
                 params.preplaced_coords.append(int(fass["loc"]))
+        params.boxes = all_boxes(json.get("boxes"), json.get("worldSettings"))
         params.starting_energy = json.get("spawnECs", 1)
         params.starting_health = json.get("spawnHCs", 3)
         params.starting_skills = json.get("spawnSKs", 0)
@@ -694,6 +714,8 @@ class SeedGenParams(ndb.Model):
                             if int(p.location) in self.preplaced_coords] + (
                         [{"loc": "2", "item": f"{self.spawn_placement.stuff[0].code}|{self.spawn_placement.stuff[0].id}"}] if (self.spawn_placement) else []))
         }
+        if self.boxes:
+            out["boxes"] = [{"line": b.line, "world": int(b.player or 1)} for b in self.boxes]
         # an unset list is left out: the page keeps its own, a null would replace it
         for k in ("itemPool", "spawnWeights", "playerNames", "variations", "paths"):
             if out.get(k) is None:

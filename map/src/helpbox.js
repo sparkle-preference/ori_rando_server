@@ -1,6 +1,7 @@
 import React from 'react';
 import {CardText, CardTitle, Card, CardBody, CardSubtitle} from 'reactstrap';
 import {dev, stuff_by_type} from './common.js'
+import {BOXES_TXT} from './boxes.js'
 
 const UntestedWarning = (<CardText className="border m-2 p-2 border-danger"><i>
 NOTE: this variation is rarely used and thus is less tested than most.
@@ -1124,8 +1125,16 @@ const getHelpHelper = (category, option, whose = "your seed") => {
                                 <li><code>Spawn With</code> grants items at the start of the seed</li>
                                 <li>{EARLY_DESC}</li>
                                 <li>{BURIED_DESC}</li>
+                                <li><code>Box...</code> adds a box (see <a target="_blank" rel="noopener noreferrer" href={BOXES_TXT}>Boxes.txt</a>); click it to edit it. Logic ignores boxes, so an item a box gives stays in the item pool too.</li>
                             </ul></span>),
                         "Note that some Preplacements can increase the likelihood of seed generation errors and logically impossible ones (a Water Vein in Ginso, the Sunstone on Mapstone 9, Grenade at Valley Long Swim) will always fail to generate.",
+                    ]
+                    break;
+                case "preplacementPaste":
+                    title = "Paste Seed Lines"
+                    lines = [
+                        "Turns lines copied from a .bfr seed file into Preplacements: item lines go to their locations and BX lines become boxes.",
+                        "Other lines, like the flag line, are skipped.",
                     ]
                     break;
                 // whose: {who, preset} for the row's world

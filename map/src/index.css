@@ -961,3 +961,86 @@ img.layout-picture {
 .enemy-bonus { width: 5rem; display: inline-block; }
 .enemy-list-link { align-self: center; white-space: nowrap; }
 
+
+/* the plando builder's box row in a seedgen dialog, on the page's own colors, one line until the item picker
+   outgrows what's left of it */
+#box-controls.seedgen-box .box-row {
+  display: flex;
+  flex-wrap: wrap;
+  border-top: 0;
+  background: none;
+}
+
+#box-controls.seedgen-box .box-num { flex: 0 0 24px; }
+#box-controls.seedgen-box .box-del { flex: 0 0 26px; }
+#box-controls.seedgen-box .box-flags { flex: 1 1 140px; min-width: 140px; }
+#box-controls.seedgen-box .box-coord { flex: 0 0 60px; width: 60px; }
+/* the picker's floor is in its content size, so it starts 60px ahead of the flags and still grows with its chips */
+#box-controls.seedgen-box .box-give { flex: 1 1 auto; }
+#box-controls.seedgen-box .box-give > div { min-width: 200px; }
+
+#box-controls .box-flag-shape {
+  border: 1px solid #888;
+  background: transparent;
+  cursor: default;
+}
+
+.seedgen-box-line {
+  margin-top: 10px;
+}
+
+.seedgen-box-line input,
+.seedgen-paste-text {
+  font-family: monospace;
+  font-size: 12px;
+}
+
+.seedgen-paste-text {
+  white-space: pre;
+}
+
+.seedgen-box-help {
+  margin-top: 8px;
+  font-size: 13px;
+  opacity: 0.8;
+}
+
+.seedgen-paste-mode {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.seedgen-paste-summary {
+  font-size: 13px;
+  opacity: 0.8;
+}
+
+.seedgen-paste-bad {
+  margin-top: 8px;
+  color: var(--warning);
+  font-size: 13px;
+}
+
+.seedgen-paste-bad code {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: inherit;
+}
+
+#box-controls.seedgen-box .box-coord {
+  border-color: #b0b0b0;
+  background: transparent;
+  color: inherit;
+}
+
+#box-controls.seedgen-box .box-coord:disabled {
+  opacity: 0.5;
+}
+
+.seedgen-box-summary {
+  cursor: pointer;
+}
