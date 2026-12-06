@@ -141,6 +141,29 @@ class TheRoll(unittest.TestCase):
                 if p["scene"] == "moonGrottoEnemyPuzzle" and p["kind"] == "Sharks":
                     self.assertIsNone(r)
 
+    def test_sharks_on_land_get_room_to_jump(self):
+        t = enemyroll.table()
+        landed = 0
+        for seed in range(60):
+            for p, r in zip(t["placements"], enemyroll.roll(str(seed), 1, None)):
+                if r is not None and t["variants"][r]["kind"] == "Sharks" and p["kind"] != "Sharks":
+                    self.assertGreaterEqual(p["up"], enemyroll.SHARK_ROOM, (seed, p["scene"]))
+                    landed += 1
+        self.assertGreater(landed, 0)
+
+    def test_borrowed_walkers_get_a_landing_and_rhinos_a_run(self):
+        t = enemyroll.table()
+        borrowed = Counter()
+        for seed in range(60):
+            for p, r in zip(t["placements"], enemyroll.roll(str(seed), 1, None)):
+                kind = r is not None and t["variants"][r]["kind"]
+                if kind in enemyroll.FLOOR_WALKERS and p["kind"] != kind and p["spot"] not in ("air", "water", "shark"):
+                    self.assertGreaterEqual(p["landing"], enemyroll.LANDING, (seed, p["scene"], kind))
+                    if kind == "Rhinos":
+                        self.assertGreaterEqual(p["charge"], enemyroll.RHINO_RUN, (seed, p["scene"]))
+                    borrowed[kind] += 1
+        self.assertEqual(set(borrowed), set(enemyroll.FLOOR_WALKERS))
+
     def test_banelings_and_rhinos_take_gentle_slopes_and_sharks_do_not(self):
         t = enemyroll.table()
         sloped = [i for i, p in enumerate(t["placements"])

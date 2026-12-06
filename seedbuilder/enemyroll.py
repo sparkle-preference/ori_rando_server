@@ -19,6 +19,15 @@ WILHELM = "1521995312 1170297741 -1996725075 -1078497357"
 GROUNDED = ("Banelings", "Sharks", "Rhinos")
 # grounded kinds that are fine on a gentle slope too
 SLOPE_OK = ("Banelings", "Rhinos")
+# a shark on land jumps up from under Ori: its spot needs this much room overhead
+SHARK_ROOM = 8
+# kinds that walk the floor under their spot, and the floor one needs at a spot that never held its kind
+FLOOR_WALKERS = ("Fronkeys", "Frogs", "Banelings", "Rhinos", "Swarms")
+LANDING = 4
+# a borrowed rhino's run: its floor less the braking room at each drop or hazard (the table's charge)
+RHINO_RUN = 15
+# kinds a Bash throws; bashing the others moves only Ori
+THROWN = ("Fronkeys", "Frogs", "Banelings")
 
 # a miniboss room holding one of these kinds needs one of the listed skills past its door: spirit flame can't kill them
 KILLERS = {
@@ -127,6 +136,15 @@ def pick(p, pool, keep, logic_on, pools_on, flying_fish, walkers, arena_kind, sh
         if shooter_cap and name in RANGED and not ranged and ((spot == "air" and not p["clear"]) or ranged_full):
             continue
         if spot == "floor" and name in GROUNDED and own != name and not (p["gentle"] if name in SLOPE_OK else p["flat"]):
+            continue
+        if name == "Sharks" and own != name and (p.get("up") or 0) < SHARK_ROOM:
+            continue
+        if name in FLOOR_WALKERS and own != name and spot in ("floor", "rhino", "roof", "wall") and (p.get("landing") or 0) < LANDING:
+            continue
+        if name == "Rhinos" and own != name and (p.get("charge") or 0) < RHINO_RUN:
+            continue
+        # Wilhelm screams when thrown off his cliff, so whatever stands there must be throwable
+        if p["guid"] == WILHELM and name not in THROWN:
             continue
         if spot == "water" and ((name == "Slimes" and not p["surface"]) or (name == "Frogs" and not p["floor"])):
             continue
