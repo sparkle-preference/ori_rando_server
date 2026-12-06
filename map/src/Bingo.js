@@ -223,15 +223,40 @@ const seedLinkIsPlay = (paramId) => {
     return paramId > 0 && (pref ? pref === "play" : get_param("hideplay") !== "True")
 }
 
-// Play or Download for one player; gone once used or dismissed (the dropdown keeps Redownload)
+const playHref = (gameId, paramId, pid) => {
+    let endpoint = get_param("endpoint")
+    return `bfr:/play/params/${paramId}?game_id=${gameId}&player_id=${pid}` + (endpoint ? `&endpoint=${endpoint}` : "")
+}
+
+// seats whose seed was taken, per game, so a reload doesn't bring the button back
+const SEEDS_TAKEN_KEY = "bingo_seeds_taken"
+const SEEDS_TAKEN_GAMES = 20
+
+const loadSeedsTaken = (gameId) => {
+    try {
+        let all = JSON.parse(localStorage.getItem(SEEDS_TAKEN_KEY) || "{}")
+        return Array.isArray(all[gameId]) ? all[gameId] : []
+    } catch(e) {
+        return []
+    }
+}
+
+const saveSeedsTaken = (gameId, pids) => {
+    try {
+        let all = JSON.parse(localStorage.getItem(SEEDS_TAKEN_KEY) || "{}")
+        delete all[gameId]
+        all[gameId] = pids
+        let keep = Object.keys(all).slice(-SEEDS_TAKEN_GAMES)
+        localStorage.setItem(SEEDS_TAKEN_KEY, JSON.stringify(Object.fromEntries(keep.map(g => [g, all[g]]))))
+    } catch(e) { /* storage off: taken lasts this page load */ }
+}
+
+// Play or Download for one player; gone once used or dismissed (the dropdown keeps both)
 const GetSeedButton = ({gameId, paramId, pid, name, taken, onTaken}) => {
     if(taken)
         return null
     let play = seedLinkIsPlay(paramId)
-    let endpoint = get_param("endpoint")
-    let href = play
-        ? `bfr:/play/params/${paramId}?game_id=${gameId}&player_id=${pid}` + (endpoint ? `&endpoint=${endpoint}` : "")
-        : `/bingo/game/${gameId}/seed/${pid}`
+    let href = play ? playHref(gameId, paramId, pid) : `/bingo/game/${gameId}/seed/${pid}`
     let who = name || `player ${pid}`
     return (
         <React.Fragment>
@@ -255,6 +280,11 @@ const PlayerList = ({activePlayer, teams, viewOnly, isOwner, timerTime, onPlayer
         : (<Badge color="secondary" className="ml-1">Not ready</Badge>)
     // the seed is for whoever is playing; a spectator and the userboard get the board alone
     let showSeed = !viewOnly && !userBoard
+    let playItem = (pid) => showSeed && seedsTaken.includes(pid) && seedLinkIsPlay(paramId) ? (
+        <DropdownItem href={playHref(gameId, paramId, pid)} onClick={() => remember_seed_link("play")}>
+            Play
+        </DropdownItem>
+    ) : null
     let team_list = Object.keys(teams).map(cid => teams[cid])
     let players = team_list.map(({hidden, cap, teammates, name, bingos, place, score}) => {
             if(hidden)
@@ -301,6 +331,7 @@ const PlayerList = ({activePlayer, teams, viewOnly, isOwner, timerTime, onPlayer
                             <DropdownItem onClick={onPlayerListAction("hidePlayer", cap.pid)}>
                                 Hide Player
                             </DropdownItem>
+                            {playItem(cap.pid)}
                             <DropdownItem href={`/bingo/game/${gameId}/seed/${cap.pid}`} target="_blank" onClick={() => remember_seed_link("download")}>
                                 Redownload seed
                             </DropdownItem>
@@ -328,6 +359,7 @@ const PlayerList = ({activePlayer, teams, viewOnly, isOwner, timerTime, onPlayer
                                 <DropdownToggle caret color="secondary" />
                                 <DropdownMenu right>
                                     {removePlayer}
+                                    {playItem(pid)}
                                     <DropdownItem  href={`/bingo/game/${gameId}/seed/${pid}`} target="_blank" onClick={() => remember_seed_link("download")}>
                                         Redownload seed
                                     </DropdownItem>
@@ -430,7 +462,7 @@ export default class Bingo extends React.Component {
                       difficulty: difficulty, isRandoBingo: false, randoGameId: -1, viewOnly: viewOnly, buildingPlayer: false, meta: iniUrl.searchParams.has("bingoMeta"),
                       events: [], startTime: (new Date()), isOwner: false, targetCount: targetCount, userBoard: userBoard,
                       teamsDisabled: perWorldSeed || (teamMax === -1), fromGen: fromGen, teamMax: teamMax, ticksSinceLastSquare: 0, userBoardParams: userBoardParams,
-                      ticking: false, netFails: 0, netRetryAt: 0, rerollingBoard: false, seedsTaken: [],
+                      ticking: false, netFails: 0, netRetryAt: 0, rerollingBoard: false, seedsTaken: gameId > 0 && !viewOnly ? loadSeedsTaken(gameId) : [],
                       marks: {}, lineMarks: {}, pendingMarks: {}, noMarks: []
                     };
         if(gameId > 0) {
@@ -517,7 +549,8 @@ export default class Bingo extends React.Component {
                 nextPlayer++;
         }
         // a seat taken before is fresh again, so its Play button comes back
-        this.setState(prev => ({activePlayer: nextPlayer, seedsTaken: prev.seedsTaken.filter(p => p !== nextPlayer)}))
+        this.setSeedsTaken(taken => taken.filter(p => p !== nextPlayer))
+        this.setState({activePlayer: nextPlayer})
         let url = `/bingo/game/${gameId}/add/${nextPlayer}`
         if(joinTeam)
             url += `?joinTeam=${joinTeam}`
@@ -876,7 +909,14 @@ export default class Bingo extends React.Component {
         }
     }
     // a player only needs their seed once; the dropdown keeps a way back to it
-    onSeedTaken = (pid) => this.setState(prev => ({seedsTaken: prev.seedsTaken.concat([pid])}))
+    onSeedTaken = (pid) => this.setSeedsTaken(taken => taken.includes(pid) ? taken : taken.concat([pid]))
+
+    setSeedsTaken = (update) => this.setState(prev => {
+        let seedsTaken = update(prev.seedsTaken)
+        if(prev.gameId > 0)
+            saveSeedsTaken(prev.gameId, seedsTaken)
+        return {seedsTaken}
+    })
 
     onPlayerListAction = (action, player, name) => () => {
         let cpid = this.getCap(player)
