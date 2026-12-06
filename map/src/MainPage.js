@@ -131,7 +131,7 @@ const spawnFassSet = (fassList, world) => (fassList || []).some(
     f => f.loc && f.loc.value === SPAWN_LOC && f.item !== "NO|1" && (f.world || 1) === (world || 1));
 const apDefaultExport = ["skills", "teleporters", "events"];
 // a preset describes one world, so a load drops the lobby. Mirrors SSP_DENY.
-const SSP_LOBBY_KEYS = ["players", "playerNames", "coopGenMode", "coopGameMode", "dedupShared",
+const SSP_LOBBY_KEYS = ["players", "playerNames", "coopGenMode", "coopGameMode", "dedupShared", "mpWait",
                         "antiBkBias", "syncShared", "shared", "teams", "apMode", "apExport", "apDeathLink",
                         "apDeathsPerLink", "worldSettings"];
 // dropped by every load path, lobby or not: the seed box is the user's to type,
@@ -968,7 +968,7 @@ export default class MainPage extends React.Component {
         )
     }
     getMultiplayerTab = ({inputStyle, menuStyle}) => {
-        let {shared, mwShared, players, tracking, coopGameMode, keyMode, coopGenMode, dedupShared, antiBkBias, apMode, apExport, apDeathLink, apDeathsPerLink} = this.state
+        let {shared, mwShared, players, tracking, coopGameMode, keyMode, coopGenMode, dedupShared, mpWait, antiBkBias, apMode, apExport, apDeathLink, apDeathsPerLink} = this.state
         let shareButtons = (stypes, current, toggle, kind) => stypes.map(stype => (
             <Col xs="4" key={`share-${stype}`} onMouseLeave={this.helpLeave} onMouseEnter={this.helpEnter("Shared Item Categories", stype)} className="p-2">
                 <Button data-hist={`${kind}-${stype.replace(" ", "")}`} block outline={!current.includes(stype)} onClick={toggle(stype)}>Share {stype}</Button>
@@ -1085,12 +1085,19 @@ export default class MainPage extends React.Component {
                         {mwShareButtons}
                     </Row>
                 </Collapse>
-                <Collapse isOpen={this.apAvailable()}>
+                <Collapse isOpen={players > 1 || this.apAvailable()}>
                     <Row className="p-2">
+                        <Col xs="4" onMouseLeave={this.helpLeave} onMouseEnter={this.helpEnter("multiplayerOptions", "mpWait")} className="p-2">
+                            <Button data-hist="mpWait" block outline={!(mpWait && players > 1)} active={mpWait && players > 1} disabled={!(players > 1)} onClick={() => this.setState({mpWait: !mpWait})}>Synced Start</Button>
+                        </Col>
+                        {this.apAvailable() ? (
                         <Col xs="4" onMouseLeave={this.helpLeave} onMouseEnter={this.helpEnter("multiplayerOptions", "apMode")} className="p-2">
                             <Button data-hist="apMode" block outline={!apMode} active={apMode} onClick={this.onApMode}>Archipelago</Button>
                         </Col>
+                        ) : null}
                     </Row>
+                </Collapse>
+                <Collapse isOpen={this.apAvailable()}>
                     <Collapse isOpen={apMode}>
                         <Row className="p-2">
                             {apExportButtons}
@@ -1195,6 +1202,7 @@ export default class MainPage extends React.Component {
         if(this.state.tracking && this.state.players > 1) {
             json.coopGenMode=f(this.state.coopGenMode)
             json.coopGameMode=f(this.state.coopGameMode)
+            json.mpWait = this.state.mpWait
             if(this.isMultiworld())
                 json.antiBkBias = this.state.antiBkBias || 0
             // dedup and teams are cloned-seed concepts; multiworld worlds are
@@ -1681,6 +1689,7 @@ export default class MainPage extends React.Component {
             if(!metaUpdate.apExport || metaUpdate.apExport.length === 0)
                 metaUpdate.apExport = [...apDefaultExport]
             metaUpdate.apDeathLink = metaUpdate.apDeathLink || false
+            metaUpdate.mpWait = metaUpdate.mpWait || false
             metaUpdate.apDeathsPerLink = metaUpdate.apDeathsPerLink || 1
             metaUpdate.inputApMode = metaUpdate.apMode || false
             metaUpdate.spawns = metaUpdate.spawns || []
@@ -3001,7 +3010,7 @@ export default class MainPage extends React.Component {
         let activeTab = seedTabExists ? 'seed' : 'variations';
 
         this.state = {user: user, activeTab: activeTab, coopGenMode: "Cloned Seeds", coopGameMode: "Multiworld", players: 1, antiBkBias: 0, dropActive: false,
-                        tracking: true, variations: ["ForceTrees"], gameId: gameId, itemPool: getPool("Standard"), dedupShared: false, 
+                        tracking: true, variations: ["ForceTrees"], gameId: gameId, itemPool: getPool("Standard"), dedupShared: false, mpWait: false, 
                         paths: presets["standard"], keyMode: "Clues", oldKeyMode: "Clues", spawn: "Glades", 
                         spawnHCs: 3, spawnECs: 1, spawnSKs: 0, enemyOpts: {}, pathMode: "standard", pathDiff: "Normal", helpParams: getHelpContent("none", null), 
                         goalModes: ["ForceTrees"], selectedPool: "Standard", seed: "", fillAlg: "Balanced", quickstartOpen: quickstartOpen,

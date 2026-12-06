@@ -5,11 +5,11 @@ import random
 import re
 from calendar import timegm
 from collections import Counter
-from datetime import timedelta
 from time import monotonic
 
 from flask import Blueprint, redirect, render_template, request
 
+import lobby
 from bingo import BingoGenerator, bingo_board_url
 from cache import Cache
 from enums import MultiplayerGameType, Variation
@@ -70,6 +70,8 @@ def bingo_get_game(game_id):
             Cache.set_board(game_id, dict(res))
         add_client_offset(res, now)
     res["marks"], res["line_marks"] = split_marks(marks)
+    if res.get("mp_wait"):
+        res["ready"] = lobby.ready_pids(game_id)
     return json_resp(res)
 
 
@@ -108,14 +110,9 @@ def bingo_set_marks(game_id, player_id):
     return text_resp("ok")
 
 
-@bp.route('/bingo/game/<int:game_id>/start') #BingoStartCountdown =
+@bp.route('/bingo/game/<int:game_id>/start') #BingoStartNow =
 def bingo_start_game(game_id):
-    with bingo_lock(game_id):
-        return _bingo_start_game_inner(game_id)
-
-
-def _bingo_start_game_inner(game_id):
-    res = {}
+    """Start now: the owner stops waiting for whoever isn't ready."""
     now = utcnow()
     bingo = BingoGameData.with_id(game_id)
     if not bingo:
@@ -123,29 +120,14 @@ def _bingo_start_game_inner(game_id):
     user = User.get()
     if not user or bingo.creator != user.key:
         return text_resp("Only the creator can start the game", 401)
-    if bingo.boards:
-        # a board each is not a race: no shared start, and the owner may not be playing
-        return text_resp("This game gives every world its own board, so there is no clock", 412)
+    if not bingo.mp_wait:
+        return text_resp("This game's clock starts with its first player", 412)
     if bingo.start_time:
         return text_resp("Game has already started!", 412)
-    if bingo.teams_shared:
-        p = bingo.game.get().params.get()
-        if not p.sync.cloned:
-            for team in bingo.teams:
-                if p.players != len(team.teammates) + 1:
-                    log.error("team %s did not have %s players!", team, p.players)
-                    return text_resp("Not all teams have the correct number of players!", 412)
-    bingo.start_time = utcnow() + timedelta(seconds=15)
-    startStr = "miscBingo Game %s started!" % game_id
-    bingo.event_log.append(BingoEvent(event_type=startStr, timestamp=bingo.start_time))
-    res = bingo.get_json()
-    # cached before the per-client offset, so every viewer sees the countdown next poll
-    Cache.set_board(game_id, dict(res))
-
+    lobby.force(game_id)
+    res = BingoGameData.get_by_id(int(game_id), use_cache=False).get_json()
     add_client_offset(res, now)
-    jsonres = json_resp(res)
-    bingo.put()
-    return jsonres
+    return json_resp(res)
 
 @bp.route('/bingo/game/<int:game_id>/reroll') #BingoRerollSeed =
 def bingo_reroll_seed(game_id):
@@ -232,7 +214,10 @@ def bingo_add_player(game_id, player_id):
     # all writers of a game's BingoGameData serialize on the same per-game
     # lock; a plain-put update can't swallow a concurrent join.
     with bingo_lock(game_id):
-        return _bingo_add_player_inner(game_id, player_id)
+        res = _bingo_add_player_inner(game_id, player_id)
+    # an empty seat holds a waiting lobby
+    lobby.changed(game_id)
+    return res
 
 
 def _bingo_reseat_world(bingo, game_id, player_id):
@@ -306,7 +291,9 @@ def _bingo_add_player_inner(game_id, player_id):
 @bp.route('/bingo/game/<int:game_id>/remove/<int:player_id>') #BingoRemovePlayer =
 def bingo_remove_player(game_id, player_id):
     with bingo_lock(game_id):
-        return _bingo_remove_player_inner(game_id, player_id)
+        res = _bingo_remove_player_inner(game_id, player_id)
+    lobby.changed(game_id)
+    return res
 
 
 def _bingo_remove_player_inner(game_id, player_id):
@@ -483,6 +470,8 @@ def build_board(gid, game, params, seed, difficulty, d, lockout, meta, teams_fla
         game          = game.key,
         lockout       = lockout,
         meta          = meta,
+        # the seed's own Multiplayer Options setting carries over to its board
+        mp_wait       = bool(param_flag("mpWait") or params.sync.mp_wait),
         seed          = seed  # kept whether or not discovery needs it: a reroll bumps it
     )
     if base_disc and not per_world:
@@ -563,7 +552,8 @@ def bingo_create_game():
             if misc:
                 sw_parts.append(", ".join(misc))
         base = vanilla_seed.split("\n")
-        base[0] = "OpenWorld,Bingo|Bingo Game %s" % key.id()
+        mp_wait = param_flag("mpWait")
+        base[0] = "OpenWorld,Bingo%s|Bingo Game %s" % (",MPWait" if mp_wait else "", key.id())
         if start_with:
             mu_line = "2|MU|%s|Glades" % start_with.id
             base.insert(1, mu_line)
@@ -579,6 +569,7 @@ def bingo_create_game():
             rand_dat      = "\n".join(base),
             lockout       = lockout,
             meta          = meta,
+            mp_wait       = mp_wait,
             seed          = seed  # kept whether or not discovery needs it: a reroll bumps it
         )
         if d:
@@ -676,11 +667,10 @@ def _bingo_setup_tail(bingo, now, gid, claim=True):
         # on "my current bingo game" as joining someone else's is
         if claim:
             Cache.set_latest_game(user.name, gid, True)
-    if not user or param_flag("noTimer"):
-        bingo.auto_start = True
-        event += "Bingo Game %s created! The clock starts with its first player." % gid
+    if bingo.mp_wait:
+        event += "Bingo Game %s created! It starts once every player is ready." % gid
     else:
-        event += "Bingo Game %s created!" % gid
+        event += "Bingo Game %s created! The clock starts with its first player." % gid
     if bingo.square_count and bingo.square_count > 0:
         event += " squares to win: %s" % bingo.square_count
         if bingo.lockout:

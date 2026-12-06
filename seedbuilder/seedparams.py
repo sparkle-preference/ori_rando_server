@@ -192,11 +192,14 @@ class MultiplayerOptions(ndb.Model):
     hints = ndb.BooleanProperty()
     dedup = ndb.BooleanProperty(default=False)
     teams = ndb.JsonProperty()
+    # MPWait: New Game holds every player until all of them are ready (lobby.py)
+    mp_wait = ndb.BooleanProperty(default=False)
 
     @staticmethod
     def from_url(qparams):
         opts = MultiplayerOptions()
         opts.enabled = int(qparams.get("players", 1)) > 1
+        opts.mp_wait = opts.enabled and bool(qparams.get("mp_wait", False))
         if opts.enabled:
             opts.mode = MultiplayerGameType(qparams.get("sync_mode", "None"))
             opts.cloned = qparams.get("sync_gen") != "disjoint"
@@ -218,6 +221,7 @@ class MultiplayerOptions(ndb.Model):
         # a solo AP world still needs the netcode: the bridge delivers through it
         ap_mode = bool(json.get("apMode", False))
         opts.enabled = json.get("players", 1) > 1 or ap_mode
+        opts.mp_wait = json.get("players", 1) > 1 and bool(json.get("mpWait", False))
         opts.teams = json.get("teams", {})
         if opts.enabled:
             jsonMode = json.get("coopGameMode", "None")
@@ -656,6 +660,7 @@ class SeedGenParams(ndb.Model):
             "shared": [JSON_SHARE(s) for s in self.sync.shared],
             "teamStr": self.sync.get_team_str(),
             "dedupShared": self.sync.dedup,
+            "mpWait": self.sync.mp_wait,
             "spoilers": len(self.spoilers[0]) > 100 or self.plando_spoiler_key is not None,
             "senseData": self.sense,
             "spawn": self.start,
@@ -1103,6 +1108,8 @@ class SeedGenParams(ndb.Model):
                 flags.append("pool=%s" % self.pool_preset)
             if self.sense:
                 flags.append("sense=%s" % self.sense.replace(" ", "+"))
+        if self.sync.mp_wait and "MPWait" not in flags:
+            flags = flags + ["MPWait"]
         return "%s|%s" % (",".join(flags), self.seed)
 
     @staticmethod

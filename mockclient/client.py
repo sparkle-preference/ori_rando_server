@@ -355,11 +355,16 @@ class WsClient(MockClient):
                 data[name] = {"value": {s: {"value": True} for s in g["done"]},
                               "total": total}
         body = json.dumps(data)
+        # ms since New Game, as a dll that tracks its run time reports it
+        rta = getattr(self, "rta_ms", None)
         if self.ws_open and len(body) < 30000:
-            self.send_frame("bingo:bingoData=%s&version=%s" % (quote(body), self.version))
+            self.send_frame("bingo:bingoData=%s&version=%s%s" % (
+                quote(body), self.version, "" if rta is None else "&rta=%d" % rta))
         else:
-            r = self.http.post(self.root + "/bingo",
-                               data={"bingoData": body, "version": self.version}, timeout=10)
+            form = {"bingoData": body, "version": self.version}
+            if rta is not None:
+                form["rta"] = rta
+            r = self.http.post(self.root + "/bingo", data=form, timeout=10)
             self.bingoacks.append(r.status_code)
 
 

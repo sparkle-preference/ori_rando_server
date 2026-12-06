@@ -94,7 +94,7 @@ def segment(conv, name):
 QUERY_KEYS = ("game_id", "player_id", "teams", "squares", "seed", "players", "lines", "force", "download",
               "difficulty", "verbose_paths", "tracking", "text", "skills", "modes", "joinTeam", "fass", "exclude",
               "dark", "cells", "all", "world", "verbose", "usermap", "time", "since", "showInfo", "redir", "pids",
-              "p", "overwrite", "override", "offset", "noTimer", "name", "misc", "meta", "lockout", "limit",
+              "p", "overwrite", "override", "offset", "mpWait", "name", "misc", "meta", "lockout", "limit",
               "highlights", "first", "discCount", "cp", "channel", "by_zone", "sec", "x")
 query_value = st.one_of(text, small_int, st.sampled_from(
     ["", "0", "1", "-1", "true", "owner", str(SOLO), str(BINGO), "standard-core", "standard-core OPEN_WORLD", "1|2"]))

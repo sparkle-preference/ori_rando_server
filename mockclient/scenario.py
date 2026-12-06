@@ -62,7 +62,6 @@ class Rolled(object):
         return r.text
 
     def start_bingo(self, **args):
-        args.setdefault("noTimer", 1)
         r = requests.get(self.stack.base_url + "/bingo/from_game/%s" % self.game_id,
                          params=args, timeout=60)
         assert r.status_code == 200, "bingo/from_game %s: %s" % (r.status_code, r.text[:300])

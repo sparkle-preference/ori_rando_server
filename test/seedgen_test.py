@@ -1563,6 +1563,7 @@ class BingoBoltOnGateTests(unittest.TestCase):
 
         class _Sync(object):
             mode = MultiplayerGameType.MULTIWORLD
+            mp_wait = False
 
         class _Params(object):
             ap_mode = False

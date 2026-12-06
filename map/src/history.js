@@ -9,7 +9,7 @@ const HIST_KEYS = [
     "bingoLines", "bingoDiff", "bingoGoal", "bingoSquares", "bingoMeta", "bingoDisc",
     "spawn", "spawnSKs", "spawnECs", "spawnHCs", "spawnWeights",
     "fassList",
-    "tracking", "players", "playerNames", "coopGenMode", "coopGameMode", "dedupShared",
+    "tracking", "players", "playerNames", "coopGenMode", "coopGameMode", "dedupShared", "mpWait",
     "antiBkBias", "shared", "mwShared", "worldSettings", "worldPresets",
     "apMode", "apExport", "apDeathLink", "apDeathsPerLink",
     "enemyOpts",

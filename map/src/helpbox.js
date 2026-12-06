@@ -749,6 +749,13 @@ const getHelpHelper = (category, option, whose = "your seed") => {
                         "Because Cloned Seeds are mostly identical, they are ideal for co-op games where all players can talk to each other, so that they can coordinate checking different areas. Bingo and Clues are great Goal and Dungeon Key Modes for Cloned Seeds.",
                     ]
                     break;
+                case "mpWait":
+                    title = "Synced Start"
+                    lines = [
+                        "Holds each player at the save select until everyone has picked Ready Up, then starts them all at once.",
+                        "Players on an older randomizer start without waiting.",
+                    ]
+                    break;
                 case "antiBkBias":
                     title = "Multiworld Balance Bias"
                     lines = [

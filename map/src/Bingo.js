@@ -2,7 +2,6 @@ import React, {Component} from 'react';
 import {Container, Row, Col, Collapse, Button, ButtonGroup, Modal, ModalHeader, Popover, PopoverBody, Badge,
         ModalBody, ModalFooter, Input, Card, CardBody, CardFooter, Media, UncontrolledButtonDropdown, DropdownToggle, DropdownMenu, DropdownItem} from 'reactstrap';
 import {NotificationContainer, NotificationManager} from 'react-notifications';
-import Countdown from 'react-countdown-now';
 import {FaSave} from 'react-icons/fa';
 import { confirmAlert } from 'react-confirm-alert';
 import 'react-confirm-alert/src/react-confirm-alert.css'
@@ -247,9 +246,13 @@ const GetSeedButton = ({gameId, paramId, pid, name, taken, onTaken}) => {
     )
 }
 
-const PlayerList = ({activePlayer, teams, viewOnly, isOwner, timerTime, onPlayerListAction, userBoard, userBoardParams, gameId, paramId, teamMax, teamsDisabled, boardsByWorld, seedsTaken, onSeedTaken}) => {
+const PlayerList = ({activePlayer, teams, viewOnly, isOwner, timerTime, onPlayerListAction, userBoard, userBoardParams, gameId, paramId, teamMax, teamsDisabled, boardsByWorld, seedsTaken, onSeedTaken, mpWaiting, ready}) => {
     if(!teams)
         return null
+    // while a synced start waits, each seat shows whether its player is ready
+    let readyMark = (pid) => !mpWaiting ? null : (ready || []).includes(pid)
+        ? (<Badge color="success" className="ml-1">Ready</Badge>)
+        : (<Badge color="secondary" className="ml-1">Not ready</Badge>)
     // the seed is for whoever is playing; a spectator and the userboard get the board alone
     let showSeed = !viewOnly && !userBoard
     let team_list = Object.keys(teams).map(cid => teams[cid])
@@ -287,7 +290,7 @@ const PlayerList = ({activePlayer, teams, viewOnly, isOwner, timerTime, onPlayer
                     <Col className="p-0">
                     <UncontrolledButtonDropdown className="w-100 px-1">
                         <Button color="secondary" active={active} block onClick={onPlayerListAction("selectPlayer", cap.pid)}>
-                            <Cent>{badge}{" "}{make_icons([cap.pid])} {text}</Cent>
+                            <Cent>{badge}{" "}{make_icons([cap.pid])} {text}{readyMark(cap.pid)}</Cent>
                         </Button>
                         {showSeed ? (<GetSeedButton gameId={gameId} paramId={paramId} pid={cap.pid} name={name}
                                        taken={seedsTaken.includes(cap.pid)} onTaken={onSeedTaken}/>) : null}
@@ -318,7 +321,7 @@ const PlayerList = ({activePlayer, teams, viewOnly, isOwner, timerTime, onPlayer
                         <Col xs={{offset: 2, size: 10}} className="p-0">
                             <UncontrolledButtonDropdown className="w-100 px-1">
                                 <Button size="sm" color="secondary" active={pid === activePlayer} block onClick={onPlayerListAction("selectPlayer", pid)}>
-                                    <Cent>{make_icons([pid])}{name}</Cent>
+                                    <Cent>{make_icons([pid])}{name}{readyMark(pid)}</Cent>
                                 </Button>
                                 {showSeed ? (<GetSeedButton gameId={gameId} paramId={paramId} pid={pid} name={name}
                                                taken={seedsTaken.includes(pid)} onTaken={onSeedTaken}/>) : null}
@@ -419,13 +422,13 @@ export default class Bingo extends React.Component {
         let goalMode = iniUrl.searchParams.get("bingoGoal") === "squares" ? "squares" : "bingos"
         let squareCount = parseInt(iniUrl.searchParams.get("bingoSquares") || 0, 10) || 13
         this.state = {
-                      cards: [], haveGame: false, creatingGame: false, createModalOpen: true, offset: 0, noTimer: false, 
+                      cards: [], haveGame: false, creatingGame: false, createModalOpen: true, offset: 0, mpWait: false, mpWaiting: false, ready: [],
                       discovery: iniUrl.searchParams.has("disc"), discCount: parseInt(iniUrl.searchParams.get("disc") || 2, 10), discSquares: [], lockout: false,
                       activePlayer: 1, showInfo: false, user: user, loadingText: "Loading...", paramId: -1, squareCount: squareCount, seed: seed,
                       dark: dark, specLink: spectateLink(gameId), testIters: 0,
                       fails: 0, gameId: gameId, startSkills: 3, startCells: 4, startMisc: "MU|TP/Swamp/TP/Valley", goalMode: goalMode,
                       difficulty: difficulty, isRandoBingo: false, randoGameId: -1, viewOnly: viewOnly, buildingPlayer: false, meta: iniUrl.searchParams.has("bingoMeta"),
-                      events: [], startTime: (new Date()), countdownActive: false, isOwner: false, targetCount: targetCount, userBoard: userBoard,
+                      events: [], startTime: (new Date()), isOwner: false, targetCount: targetCount, userBoard: userBoard,
                       teamsDisabled: perWorldSeed || (teamMax === -1), fromGen: fromGen, teamMax: teamMax, ticksSinceLastSquare: 0, userBoardParams: userBoardParams,
                       ticking: false, netFails: 0, netRetryAt: 0, rerollingBoard: false, seedsTaken: [],
                       marks: {}, lineMarks: {}, pendingMarks: {}, noMarks: []
@@ -668,7 +671,7 @@ export default class Bingo extends React.Component {
         } else {
             let res = JSON.parse(responseText)
             // cached boards strip the viewer-specific is_owner, so keep the first fetch's
-            let newState = {events: res.events, startTime: res.start_time_posix, countdownActive: res.countdown, isOwner: res.hasOwnProperty('is_owner') ? res.is_owner : this.state.isOwner, ticking: false, netFails: 0, netRetryAt: 0}
+            let newState = {events: res.events, startTime: res.start_time_posix, mpWaiting: !!res.mp_wait, ready: res.ready || [], isOwner: res.hasOwnProperty('is_owner') ? res.is_owner : this.state.isOwner, ticking: false, netFails: 0, netRetryAt: 0}
             if(res.marks)
                 newState.marks = res.marks
             if(res.line_marks)
@@ -732,7 +735,7 @@ export default class Bingo extends React.Component {
         }
     }
     createGame = () => {
-        let {isRandoBingo, discovery, discCount, noTimer, targetCount, goalMode, lockout, squareCount, randoGameId, gameId,
+        let {isRandoBingo, discovery, discCount, mpWait, targetCount, goalMode, lockout, squareCount, randoGameId, gameId,
             startSkills, startCells, startMisc, showInfo, difficulty, teamsDisabled, seed, meta, testIters, rerollingBoard,
             activePlayer} = this.state;
         let url
@@ -752,8 +755,8 @@ export default class Bingo extends React.Component {
             url += `&squares=${squareCount}&lockout=${+lockout}`
         if(!teamsDisabled)
             url += "&teams=1"
-        if(noTimer)
-            url += "&noTimer=1"
+        if(mpWait && !rerollingBoard)
+            url += "&mpWait=1"
         if(discovery && discCount > 0)
             url += `&discCount=${discCount}`
         if(meta)
@@ -856,7 +859,7 @@ export default class Bingo extends React.Component {
                               cards: (mine && mine.cards) || this.firstBoard(res) || res.cards, events: res.events,
                               targetCount: (mine && mine.bingo_count) || res.bingo_count, fromGen: false, teamMax: res.teamMax || -1,
                               discSquares: (mine && mine.discovery) || res.discovery || [],
-                              lockout: res.lockout || false, startTime: res.start_time_posix, isOwner: res.is_owner, countdownActive: res.countdown, teamsDisabled: !res.teams_allowed,
+                              lockout: res.lockout || false, startTime: res.start_time_posix, isOwner: res.is_owner, mpWaiting: !!res.mp_wait, ready: res.ready || [], teamsDisabled: !res.teams_allowed,
                               apWorlds: res.ap_worlds || 0, rerollingBoard: false, marks: res.marks || {}, lineMarks: res.line_marks || {}, pendingMarks: {}, noMarks: res.no_marks || [],
                               // the settings the modal reopens on, so a reroll only changes what was asked for
                               difficulty: res.difficulty || this.state.difficulty, seed: res.board_seed || this.state.seed,
@@ -960,10 +963,10 @@ export default class Bingo extends React.Component {
                          lineMarks: this.lineBits(activePlayer), onMarkLine: canMark ? this.toggleLine : null}
 
         let noPlayers = Object.keys(teams || {}).length === 0
-        // no clock on a per-world game, so nothing to start
-        let startButton = isOwner && !startTime && !Object.keys(this.state.boardsByWorld || {}).length ? (
+        // a synced start waits for every player; this is the owner's way past a no-show
+        let startButton = isOwner && !startTime && this.state.mpWaiting ? (
             <Col xs="auto">
-                <Button block onClick={() => doNetRequest(`/bingo/game/${gameId}/start?time=${(new Date()).getTime()}`, this.tickCallback)} color="success" disabled={!!startTime || noPlayers}>Start game</Button>
+                <Button block onClick={() => doNetRequest(`/bingo/game/${gameId}/start?time=${(new Date()).getTime()}`, this.tickCallback)} color="success" disabled={noPlayers}>Start now</Button>
             </Col>
         ) : null
         // a joined player is holding a seed file with this board's goals in it
@@ -1137,7 +1140,6 @@ export default class Bingo extends React.Component {
                 </Container>
                 {this.createModal(inputStyle) }
                 {this.loadingModal(inputStyle, loadingText)}
-                {this.countdownModal(inputStyle)}
                 <Row className="p-1">
                     <Col xs={{size: 8, offset: 2}}>
                         <Cent><h3>{headerText}</h3></Cent>
@@ -1220,38 +1222,9 @@ export default class Bingo extends React.Component {
         this.setState({timerTime: prfx + pad(s/3.6e6|0) + ':' + pad((s%3.6e6)/6e4 | 0) + ':' + pad((s%6e4)/1000|0) + '.' + pad((s%1000)/10|0)});
     }
 
-    countdownModal = (style) => {
-        let {countdownActive, startTime, offset} = this.state
-        if(!countdownActive)
-            return null
-        let nowfunc = () => (new Date()).getTime() + offset
-        return (
-        <Modal size="sm" isOpen={countdownActive} backdrop={"static"} className={"modal-dialog-centered"}>
-            <ModalHeader style={style}>Game Starting!</ModalHeader>
-            <ModalBody style={style}>
-                <Container fluid>
-                    <Countdown
-                        date={startTime*1000}
-                        precision={2}
-                        intervalDelay={2}
-                        now={nowfunc}
-                        renderer={({seconds, milliseconds, completed}) => {
-                            if(completed) {
-                                if(nowfunc() - startTime * 1000 > 2000)
-                                    this.setState({countdownActive: false})
-                                return (<Cent><h3>Go!</h3></Cent>) 
-                            }
-                            return (<Cent><h3>{seconds}{`.${milliseconds}`.slice(0, -1)}</h3></Cent>)
-                            }
-                        }
-                    />
-            </Container>
-            </ModalBody>
-        </Modal>
-    )}
     createModal = (style) => {
         let {discovery, difficulty, isRandoBingo, seed, fromGen, teamMax, randoGameId, targetCount, startSkills, meta, testIters,
-            discCount, startCells, startMisc, showInfo, teamsDisabled, noTimer, squareCount, goalMode, lockout, user, rerollingBoard} = this.state
+            discCount, startCells, startMisc, showInfo, teamsDisabled, mpWait, squareCount, goalMode, lockout, user, rerollingBoard} = this.state
         // a reroll keeps the seed it handed out, so seed-changing rows are off the table
         let seedRows = !rerollingBoard
         let randoInput = fromGen ? (
@@ -1269,15 +1242,16 @@ export default class Bingo extends React.Component {
                 </Col>
             </Row>
         )
-        let timerrow = (user && seedRows && !perWorldSeed) ? (
+        // a seed rolled with Synced Start keeps it, whatever this row says
+        let timerrow = (seedRows && !perWorldSeed) ? (
             <Row className="p-1">
                 <Col xs="4" className="p-1 border">
-                    <Cent>Countdown Timer</Cent>
+                    <Cent>Synced Start</Cent>
                 </Col>
                 <Col xs="6">
                     <ButtonGroup>
-                        <Button active={!noTimer} outline={noTimer} onClick={() => this.setState({noTimer: false})}>Enabled</Button>
-                        <Button active={noTimer} outline={!noTimer} onClick={() => this.setState({noTimer: true})}>Disabled</Button>
+                        <Button active={mpWait} outline={!mpWait} onClick={() => this.setState({mpWait: true})}>Enabled</Button>
+                        <Button active={!mpWait} outline={mpWait} onClick={() => this.setState({mpWait: false})}>Disabled</Button>
                     </ButtonGroup>
                 </Col>
             </Row>

@@ -10,6 +10,7 @@ byte for byte. An unknown kind gets "err:<kind>" and the socket stays up.
   complete:                                -> completeack:<status>
   goals:                                   -> goals:<line> or err:goals:<status>
   areas:<sha256>                           -> areas:ok or areas:<file>
+  ready:<0|1>                              -> wait:<go>|<roster>  (MPWait, see lobby.py)
   ghosts:<0|1> / ghostice:<pid> / ghost:<to>:<blob>  -> ghost signaling, below
 
 A found, bingo or complete handler that raises still acks, with 500.
@@ -28,6 +29,7 @@ from urllib.request import Request, urlopen
 from google.cloud import ndb
 from simple_websocket import ConnectionClosed
 
+import lobby
 import netcode
 import push
 from cache import Cache
@@ -62,6 +64,11 @@ def _unregister(gpid, conn):
     if dropped:
         # the roster shrank, and whoever is left may now be the host
         _broadcast_roster(gpid[0])
+    if entry is not None and entry[0] is conn:
+        try:
+            lobby.drop(*gpid)
+        except Exception:
+            log.exception("ws: lobby drop failed for %s.%s", gpid[0], gpid[1])
 
 
 # --- ghost signaling: relays opaque WebRTC descriptions between opted-in players and hands
@@ -99,6 +106,9 @@ def _send_to(gpid, frame):
     except Exception:
         log.exception("ws: ghost send failed for %s.%s", gpid[0], gpid[1])
         return False
+
+
+lobby.set_sender(_send_to)
 
 
 def _broadcast_roster(game_id):
@@ -295,6 +305,8 @@ def handle_frame(game_id, player_id, frame):
         if hashlib.sha256(areas.encode()).hexdigest() == body.strip().lower():
             return "areas:ok", False
         return "areas:%s" % areas, False
+    if kind == "ready":
+        return lobby.ready(game_id, player_id, body.strip() == "1"), False
     if kind == "ghosts":
         # "ghosts:1" joins, "ghosts:0" leaves; the reply is the roster
         want = body.strip() == "1"

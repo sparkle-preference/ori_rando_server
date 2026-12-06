@@ -91,7 +91,6 @@ class BingoAutoStart(NdbTestCase):
         bgd.board = cards
         bgd.teams = [BingoTeam(captain=p1.key, teammates=[])]
         bgd.bingo_count = 3
-        bgd.auto_start = True
         bgd.game = ndb.Key("Game", 58)
         bgd.get_players = lambda: [p1]
         puts = []

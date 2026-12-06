@@ -799,7 +799,7 @@ class FakeBingo(object):
     def player_nums(self):
         return self._pids
 
-    def _update(self, bingo_data, player_id, game_id):
+    def _update(self, bingo_data, player_id, game_id, rta_ms=None):
         if self.fail_times > 0:
             self.fail_times -= 1
             raise RuntimeError("contention!")

@@ -3,6 +3,7 @@ import json
 import time
 
 import requests
+import simple_websocket
 
 from mockclient.aproom import ApRoom, IMAGE as AP_IMAGE, docker_ok
 from mockclient.client import LegacyClient, WsClient
@@ -402,7 +403,7 @@ def shared_bingo_teams(stack):
     j = Judge("shared_bingo_teams")
     r = requests.get(stack.base_url + "/bingo/new",
                      params={"difficulty": "normal", "lines": 3, "teams": 1,
-                             "noTimer": 1, "seed": "contend"}, timeout=60)
+                             "seed": "contend"}, timeout=60)
     j.equal("lobby created", r.status_code, 200)
     gid = r.json()["gameId"]
 
@@ -586,6 +587,163 @@ def ap_bingo_goal(stack):
     return j
 
 
+def _lobby_board(stack, j, players=(1, 2), **extra):
+    """A lobby board with these seats; returns its game id."""
+    params = {"difficulty": "normal", "lines": 3, "seed": "wait"}
+    params.update(extra)
+    r = requests.get(stack.base_url + "/bingo/new", params=params, timeout=60)
+    j.equal("board created", r.status_code, 200)
+    gid = r.json()["gameId"]
+    for pid in players:
+        rr = requests.get(stack.base_url + "/bingo/game/%s/add/%s" % (gid, pid), timeout=60)
+        j.equal("P%s seated" % pid, rr.status_code, 200)
+    return gid
+
+
+def _board(stack, gid):
+    return requests.get(stack.base_url + "/bingo/game/%s/fetch" % gid, timeout=30).json()
+
+
+def _sock(stack, gid, pid):
+    return simple_websocket.Client("%s/netcode/game/%d/player/%d/ws" % (stack.ws_base, gid, pid))
+
+
+def _wait_frame(sock, timeout=5):
+    """The next wait: frame as (go, roster), go None while waiting."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        got = sock.receive(timeout=deadline - time.time())
+        if got and got.startswith("wait:"):
+            go, _, roster = got[len("wait:"):].partition("|")
+            return (int(go) if go else None), roster
+    return "no frame", ""
+
+
+def mp_wait_bingo(stack):
+    """Synced start: nobody goes until every seat is ready, then all at once."""
+    j = Judge("mp_wait_bingo")
+    gid = _lobby_board(stack, j, mpWait=1)
+    seed = requests.get(stack.base_url + "/bingo/game/%s/seed/1" % gid, timeout=60).text
+    flags = seed.split("\n")[0].split("|")[0].split(",")
+    j.check("the seed carries the flag", "MPWait" in flags, repr(flags))
+    j.equal("only the Sync id starts with sync",
+            [f for f in flags if f.lower().startswith("sync")], ["Sync%s.1" % gid])
+    board = _board(stack, gid)
+    j.check("the board says it is waiting", board.get("mp_wait") is True, repr(sorted(board)))
+
+    s1, s2 = _sock(stack, gid, 1), _sock(stack, gid, 2)
+    s1.send("ready:1")
+    go, roster = _wait_frame(s1)
+    j.equal("one ready seat waits", go, None)
+    j.equal("the roster names who is in", [e.split(":")[:2] for e in roster.split(";")],
+            [["1", "1"], ["2", "0"]])
+    j.equal("the board page sees it", _board(stack, gid).get("ready"), [1])
+
+    s2.send("ready:1")
+    go2, _ = _wait_frame(s2)
+    go1, _ = _wait_frame(s1)
+    j.check("the last seat's answer is the countdown", isinstance(go2, int) and 2000 < go2 <= 3000, repr(go2))
+    j.check("the first seat is pushed the same", isinstance(go1, int) and 2000 < go1 <= 3000, repr(go1))
+
+    s2.send("ready:0")
+    go1, roster = _wait_frame(s1)
+    j.equal("backing out cancels it", go1, None)
+    j.check("the board has no clock again", "start_time_posix" not in _board(stack, gid))
+
+    s2.send("ready:1")
+    _wait_frame(s2)
+    _wait_frame(s1)
+    s2.close()
+    go1, _ = _wait_frame(s1)
+    j.equal("a dropped socket cancels too", go1, None)
+
+    s2 = _sock(stack, gid, 2)
+    s2.send("ready:1")
+    _wait_frame(s2)
+    go1, _ = _wait_frame(s1)
+    j.check("ready again starts it again", isinstance(go1, int) and go1 > 2000, repr(go1))
+    started = time.time() + go1 / 1000.0
+    time.sleep(3.5)
+    board = _board(stack, gid)
+    j.check("the clock is the start, not the first report",
+            abs((board.get("start_time_posix") or 0) - started) < 2,
+            "posix %r vs %r" % (board.get("start_time_posix"), started))
+    j.check("a started board stops saying it waits", "mp_wait" not in board)
+    s2.close()
+    s2 = _sock(stack, gid, 2)
+    s2.send("ready:1")
+    late, _ = _wait_frame(s2)
+    j.check("a late player goes at once", isinstance(late, int) and late <= 0, repr(late))
+    s1.close()
+    s2.close()
+    return j
+
+
+def mp_wait_start_now(stack):
+    """The owner's Start now sends whoever is ready, and backing out no longer cancels."""
+    j = Judge("mp_wait_start_now")
+    plain = _lobby_board(stack, j, players=(1,))
+    r = requests.get(stack.base_url + "/bingo/game/%s/start" % plain, timeout=30)
+    j.equal("a board that is not waiting has nothing to start", r.status_code, 412)
+
+    gid = _lobby_board(stack, j, mpWait=1, seed="wait2")
+    s1 = _sock(stack, gid, 1)
+    s1.send("ready:1")
+    go, _ = _wait_frame(s1)
+    j.equal("waiting on the other seat", go, None)
+    # the scenario stack signs every request in as the board's creator
+    r = requests.get(stack.base_url + "/bingo/game/%s/start" % gid, timeout=30)
+    j.equal("start now accepted", r.status_code, 200)
+    go, roster = _wait_frame(s1)
+    j.check("the ready seat gets the countdown", isinstance(go, int) and 2000 < go <= 3000, repr(go))
+    s1.send("ready:0")
+    time.sleep(0.5)
+    j.check("backing out does not take it back", "start_time_posix" in _board(stack, gid))
+    r = requests.get(stack.base_url + "/bingo/game/%s/start" % gid, timeout=30)
+    j.equal("a second start now is refused", r.status_code, 412)
+    s1.close()
+    return j
+
+
+def mp_wait_older_dll(stack):
+    """A seat that only ticks (a dll that ignores the flag) counts as ready."""
+    j = Judge("mp_wait_older_dll")
+    gid = _lobby_board(stack, j, mpWait=1)
+    s1 = _sock(stack, gid, 1)
+    s1.send("ready:1")
+    go, _ = _wait_frame(s1)
+    j.equal("waiting on the other seat", go, None)
+    seed2 = requests.get(stack.base_url + "/bingo/game/%s/seed/2" % gid, timeout=60).text
+    old = WsClient(stack.base_url, seed2, tick_period=0.2, rng_seed=2)
+    old.peers = []
+    old.start()
+    go, roster = _wait_frame(s1, timeout=10)
+    j.check("their first tick starts the countdown", isinstance(go, int) and go > 2000, repr(go))
+    old.join(60)
+    s1.close()
+    return j
+
+
+def bingo_clock_backdate(stack):
+    """Without a synced start the clock is the first reporter's New Game."""
+    j = Judge("bingo_clock_backdate")
+    gid = _lobby_board(stack, j, players=(1,))
+    j.check("no clock before anyone plays", "start_time_posix" not in _board(stack, gid))
+    time.sleep(4)
+    seed = requests.get(stack.base_url + "/bingo/game/%s/seed/1" % gid, timeout=60).text
+    c = WsClient(stack.base_url, seed, tick_period=0.1, rng_seed=1)
+    c.rta_ms = 3000
+    _, goals = fetch_goals(stack, gid, 1)
+    c.plan = [(3, "complete_goal", (sorted(goal_shapes_from(goals))[0],))]
+    reported = time.time()
+    run_clients(c)
+    posix = _board(stack, gid).get("start_time_posix") or 0
+    j.check("the clock sits behind the first report by the run time",
+            reported - 5.5 < posix < reported - 1.5, "posix %r, reported %r" % (posix, reported))
+    return j
+
+
 ALL = [solo_ws, solo_legacy, mw2, mw_bingo_solo_optin, mw_bingo_two_boards,
        mw_bingo_no_owner, ap_real_room, ap_enemy_rando, ap_bingo_goal, bingo_reroll_flow,
-       mw4_concurrency, shared_bingo_teams, ws_fallback_limit]
+       mw4_concurrency, shared_bingo_teams, ws_fallback_limit,
+       mp_wait_bingo, mp_wait_start_now, mp_wait_older_dll, bingo_clock_backdate]

@@ -11,6 +11,7 @@ from time import monotonic
 
 from google.cloud import ndb
 
+import lobby
 from ap_models import APHints, APLink, HINT_OFFERED
 from archipelago import ap_bridge
 from cache import Cache
@@ -80,6 +81,7 @@ def tick(game_id, player_id, payload):
         # read before the fast path returns
         ap_bridge.request_hints(game_id, player_id, payload.get("aph"))
         ap_bridge.note_deaths(game_id, player_id, payload.get("dl"))
+    lobby.note_tick(int(game_id), int(player_id))
     x = payload.get("x")
     y = payload.get("y")
     gpid = (game_id, player_id)
@@ -446,7 +448,7 @@ def bingo_update(game_id, player_id, payload):
             if int(player_id) not in bingo.player_nums():
                 return 412, "player not in game! %s" % bingo.player_nums()
             evlog_len = len(bingo.event_log)
-            bingo.update(bingo_data, player_id, game_id)
+            bingo.update(bingo_data, player_id, game_id, payload.get("rta"))
             # _board_json is stashed by update(); published inside the lock, so in write order
             board = getattr(bingo, "_board_json", None)
             if board is not None:

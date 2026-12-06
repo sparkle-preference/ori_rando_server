@@ -1311,9 +1311,10 @@ class BingoGameData(ndb.Model):
     boards           = ndb.LocalStructuredProperty(BingoWorldBoard, repeated=True)
     start_time       = ndb.DateTimeProperty()
     started          = ndb.BooleanProperty(default=True)
-    # no-countdown games arm this instead of a start_time: the clock starts
-    # with the first player's report
+    # unread: every board starts its own clock now
     auto_start       = ndb.BooleanProperty(default=False)
+    # MPWait: the clock waits for the lobby's start instead of the first report
+    mp_wait          = ndb.BooleanProperty(default=False)
     creator          = ndb.KeyProperty("User2", User)
     legacy_creator   = ndb.KeyProperty("User", LegacyUser)
     teams            = ndb.LocalStructuredProperty(BingoTeam, repeated=True)
@@ -1464,9 +1465,10 @@ class BingoGameData(ndb.Model):
             res["is_owner"] = user and self.creator == user.key
 
         if self.start_time:
-            res['countdown'] = utcnow() < self.start_time
             res['start_time_posix'] = timegm(self.start_time.timetuple())
-  
+        elif self.mp_wait:
+            res['mp_wait'] = True
+
         if initial:
             # per-viewer like is_owner: the seats whose squares a click here can't mark
             viewer = User.get()
@@ -1520,8 +1522,13 @@ class BingoGameData(ndb.Model):
         else:
             params = game.params.get()
             # per-world games carry Bingo on the opted worlds' own flags already
-            if not self.boards and Variation.BINGO not in params.variations:
-                params.variations.append(Variation.BINGO)
+            add_bingo = not self.boards and Variation.BINGO not in params.variations
+            # a board set to wait puts MPWait on its seeds
+            add_wait = self.mp_wait and not params.sync.mp_wait
+            if add_bingo or add_wait:
+                if add_bingo:
+                    params.variations.append(Variation.BINGO)
+                params.sync.mp_wait = params.sync.mp_wait or add_wait
                 params = params.put().get()
             if self.boards:
                 # per-world: the board's pids are the multiworld's worlds, so the
@@ -1558,10 +1565,19 @@ class BingoGameData(ndb.Model):
             return res
         return None
 
-    def update(self, bingo_data, player_id, game_id):
+    def update(self, bingo_data, player_id, game_id, rta_ms=None):
         # caller holds bingo_lock(game_id); every writer of this entity does, so plain puts are safe
         self.archive_evlog(game_id)
-        return self._update_inner(bingo_data, player_id, game_id)
+        return self._update_inner(bingo_data, player_id, game_id, rta_ms)
+
+    def backdated_start(self, now, rta_ms):
+        """The first reporter's New Game: now minus their run time, never before the board existed."""
+        try:
+            start = now - timedelta(milliseconds=max(0, int(rta_ms)))
+        except (TypeError, ValueError, OverflowError):
+            return now
+        created = self.event_log[0].timestamp if self.event_log else None
+        return max(start, created) if created else start
 
     def evlog_overflow(self):
         """(kept, archived): kept is the newest EVLOG_KEEP plus every misc marker.
@@ -1598,7 +1614,7 @@ class BingoGameData(ndb.Model):
         res.sort(key=lambda e: e.timestamp or datetime.min)
         return res
 
-    def _update_inner(self, bingo_data, player_id, game_id):
+    def _update_inner(self, bingo_data, player_id, game_id, rta_ms=None):
         if not bingo_data:
             log.error("no bingo data????")
             return
@@ -1606,12 +1622,12 @@ class BingoGameData(ndb.Model):
         now = utcnow()
         clock_started = False
         if not self.start_time:
-            if not self.auto_start and not self.boards:
+            if self.mp_wait:
                 return
-            self.start_time = now
+            self.start_time = self.backdated_start(now, rta_ms)
             clock_started = True
             if not self.boards:
-                self.event_log.append(BingoEvent(event_type="miscThe clock starts with the first report!", timestamp=now))
+                self.event_log.append(BingoEvent(event_type="miscThe clock starts with the first player!", timestamp=self.start_time))
         change_squares = set()
         win_players = False
         round_now = round_time(now - self.start_time)
@@ -1899,7 +1915,7 @@ class Seed(ndb.Model):
 # not. Deny-list, so a new variation saves without being registered anywhere.
 SSP_DENY = frozenset([
     "seed", "players", "playerNames", "coopGenMode", "coopGameMode",
-    "dedupShared", "antiBkBias", "syncShared", "shared", "teams",
+    "dedupShared", "mpWait", "antiBkBias", "syncShared", "shared", "teams",
     "apMode", "apExport", "apDeathLink", "apDeathsPerLink",
     # a preset is one world's rulebook; it never carries the lobby's assignments
     "worldSettings",
@@ -2035,6 +2051,17 @@ class Game(ndb.Model):
     legacy_creator = ndb.KeyProperty("User", LegacyUser)
     is_race        = ndb.BooleanProperty(default=False)
     spawn          = ndb.StringProperty(default="Glades")
+    # MPWait on a game without a board: when its lobby started (or will, seconds out)
+    go_time        = ndb.DateTimeProperty()
+
+    @staticmethod
+    @ndb.transactional(retries=5)
+    def set_go_txn(key, when):
+        """Fresh-read write of go_time alone; None clears a canceled start."""
+        game = key.get()
+        game.go_time = when
+        game.put()
+
     def mw_names(self):
         """pid -> the name that world's player chose, for anything naming a
         cross-world item. Empty on a game nobody named."""
