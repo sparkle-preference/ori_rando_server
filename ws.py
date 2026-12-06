@@ -121,6 +121,7 @@ def _broadcast_roster(game_id):
 # relay credentials from TURN_CREDENTIALS_URL, cached per game
 _ice_lock = Lock()
 _ice_cache = {}
+_ice_fetching = {}
 ICE_TTL = 600
 ICE_FAIL_TTL = 60
 ICE_TIMEOUT = 3
@@ -140,13 +141,25 @@ def _ice_config(game_id):
     if not url or not token:
         return None
 
+    with _ice_lock:
+        entry = _ice_cache.get(game_id)
+        if entry is not None and entry[0] > monotonic():
+            return entry[1]
+        fetching = _ice_fetching.setdefault(game_id, Lock())
+
+    # one fetch per game: players who ask together share its answer, and other games never wait
+    with fetching:
+        return _ice_fetch(game_id, url, token)
+
+
+def _ice_fetch(game_id, url, token):
+    """Caller holds the game's fetch lock."""
     now = monotonic()
     with _ice_lock:
         entry = _ice_cache.get(game_id)
         if entry is not None and entry[0] > now:
             return entry[1]
 
-    # outside the lock: a duplicate fetch beats blocking every other game on it
     payload = None
     try:
         # Cloudflare fronts the relay and 403s urllib's default agent.
@@ -166,6 +179,8 @@ def _ice_config(game_id):
         for key, cached in list(_ice_cache.items()):
             if cached[0] <= now:
                 del _ice_cache[key]
+                if key != game_id:
+                    _ice_fetching.pop(key, None)
         _ice_cache[game_id] = (now + (ICE_TTL if payload else ICE_FAIL_TTL), payload)
     return payload
 

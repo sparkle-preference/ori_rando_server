@@ -8,6 +8,7 @@ Run from the repo root:  python -m unittest test.ws_adapter_test -v
 import os
 import unittest
 from contextlib import contextmanager
+from threading import Event, Thread
 
 import google.auth.credentials
 from google.cloud import ndb
@@ -399,6 +400,7 @@ class GhostSignallingTests(unittest.TestCase):
         ws._ghosts.clear()
         ws._ghost_relayed.clear()
         ws._ice_cache.clear()
+        ws._ice_fetching.clear()
 
     def _join(self, game_id, player_id):
         """Register a fake socket and opt it in, returning the socket."""
@@ -574,6 +576,37 @@ class GhostSignallingTests(unittest.TestCase):
         self.assertEqual(second, first)
         self.assertEqual(len(calls), 1)
         self.assertTrue(calls[0].endswith("?name=g7"))
+
+    def test_players_asking_together_share_one_fetch(self):
+        self._join(7, 1)
+        self._join(7, 2)
+        calls = []
+        started, release = Event(), Event()
+
+        def slow_urlopen(request, timeout=None):
+            calls.append(request.full_url)
+            started.set()
+            release.wait(5)
+            return _FakeResponse(b'{"urls": ["turn:198.51.100.7:3478?transport=udp"]}')
+
+        replies = {}
+
+        def ask(pid, peer):
+            replies[pid] = ws.handle_frame(7, pid, "ghostice:%s" % peer)[0]
+
+        with _relay_configured(slow_urlopen):
+            first = Thread(target=ask, args=(1, 2))
+            first.start()
+            started.wait(5)
+            second = Thread(target=ask, args=(2, 1))
+            second.start()
+            release.set()
+            first.join(5)
+            second.join(5)
+
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(replies[1], 'ice:{"urls": ["turn:198.51.100.7:3478?transport=udp"]}')
+        self.assertEqual(replies[2], replies[1])
 
     def test_a_failed_fetch_errs_rather_than_raising(self):
         self._join(7, 1)
