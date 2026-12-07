@@ -17,13 +17,15 @@ const USERBOARD_PARAMS = [
   ["logWidth", "500", "Width of the event log, in pixels. Only matters with eventLog on."],
   ["logHeight", "200", "Height of the event log, in pixels. Only matters with eventLog on."],
   ["dark", "your profile setting", "Force the dark theme on, whatever your profile says."],
-  ["textSize*", "1.5vh", "Bingo goal text size. Increase slowly - anything above 1.8vh can easily overflow."],
-  ["hideFooter*", "off", "Hide the square footers that show which players have completed that square."],
+  ["textSize*", "1", "Bingo goal text size, as a multiple of normal (1.2 is a fifth bigger). Text that no longer fits its square shrinks to fit."],
+  ["hideFooter*", "off", "Hide each square's help button and the icons that show which players have completed that square."],
   ["hideLabels*", "off", "hide the row, column, and diagonal labels that normally surround the board."]
 ];
 // the variables and classes bingo.css styles the board with
 const BINGO_CSS_VARS = `:root {
-  --bingo-complete: #8e44ad; /* finished squares, subgoals, and lines */
+  --bingo-complete: #8e44ad; /* finished squares, progress bars, and lines */
+  --bingo-complete-text: #fff; /* text on finished squares, when that color is light */
+  --bingo-join: #f1c40f;     /* the any / each in a goal */
   --bingo-marked: #34495e;   /* squares and lines you clicked */
   --bingo-taken: #c0392b;    /* lockout squares taken by an opponent */
   --bingo-border: #000;
@@ -34,7 +36,9 @@ const BINGO_CLASSES = [
   [".bingo-square.is-partial", "A square with some progress."],
   [".bingo-square.is-marked", "An unfinished square you clicked."],
   [".bingo-square.is-taken", "Lockout square held by another player."],
-  [".bingo-subgoal.is-done", "A finished subgoal of an unfinished square."],
+  [".bingo-goal", "A square's goal text."],
+  [".bingo-subgoal.is-done", "A finished subgoal."],
+  [".bingo-rule-fill", "The filled part of a square's progress bar."],
   [".bingo-label.is-marked", "The label of an unfinished row, column, or diagonal you clicked."],
   [".bingo-label.is-bingo", "The label of a finished row, column, or diagonal."]
 ];

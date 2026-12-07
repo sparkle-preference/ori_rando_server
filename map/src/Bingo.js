@@ -1,6 +1,6 @@
 import React, {Component} from 'react';
 import {Container, Row, Col, Collapse, Button, ButtonGroup, Modal, ModalHeader, Popover, PopoverBody, Badge,
-        ModalBody, ModalFooter, Input, Card, CardBody, CardFooter, Media, UncontrolledButtonDropdown, DropdownToggle, DropdownMenu, DropdownItem} from 'reactstrap';
+        ModalBody, ModalFooter, Input, Card, Media, UncontrolledButtonDropdown, DropdownToggle, DropdownMenu, DropdownItem} from 'reactstrap';
 import {NotificationContainer, NotificationManager} from 'react-notifications';
 import {FaSave} from 'react-icons/fa';
 import { confirmAlert } from 'react-confirm-alert';
@@ -13,10 +13,11 @@ import {Cent, ordinal_suffix, doNetRequest, player_icons, get_random_loader, Pic
         seed_link_pref, remember_seed_link} from './common.js'
 import SiteBar from "./SiteBar.js";
 import SiteFooter from "./SiteFooter.js";
+import {goal_name, split_join, list_layout, journey_legs, text_scale, cell_size, luminance, card_face} from './bingo_text.js'
 
 
 const iniUrl = new URL(window.document.URL);
-const cardTextSize = iniUrl.searchParams.get("textSize") || "1.5vh"
+const textScale = text_scale(iniUrl.searchParams.get("textSize"))
 const hideFooter = iniUrl.searchParams.has("hideFooter")
 const hideLabels = iniUrl.searchParams.has("hideLabels")
 const blindRace = iniUrl.searchParams.has("blindRace")
@@ -52,85 +53,194 @@ const spectateLink = (gameId) => {
 }
 
 const make_icons = players => players.map(p => (<Media key={`playerIcon${p}`} object style={{width: "25px", height: "25px"}} src={player_icons(p, false)} alt={"Icon for player "+p} />))
+// a diagonal's letter with its own stroke run on into an arrow down the line; a half turn makes the far corner's
+const arrowHead = (x1, y1, x2, y2) => [-.5, .5].map(d => {
+    let a = Math.atan2(y2 - y1, x2 - x1) + Math.PI + d
+    return `M${x2} ${y2}L${(x2 + 5 * Math.cos(a)).toFixed(1)} ${(y2 + 5 * Math.sin(a)).toFixed(1)}`
+}).join("")
+const DIAG_GLYPHS = {
+    X: "M3 3L20.3 22.2M14 3L3 15.2" + arrowHead(3, 3, 20.3, 22.2),
+    Z: "M12.5 3H20.5L5.3 21M12.5 12.5H20.5" + arrowHead(20.5, 3, 5.3, 21),
+}
+const DiagGlyph = ({letter, far}) => (
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" role="img" aria-label={letter}>
+        <path d={DIAG_GLYPHS[letter]} transform={far ? "rotate(180 12 12)" : undefined}/>
+    </svg>
+)
+
+// text sizes a square tries, largest first: [scale, subgoal names kept on one line]
+const FIT_STEPS = [[1, true], [.92, true], [.92, false], [.84, false], [.76, false], [.68, false]]
+
 // colors live in bingo.css as classes, so a browser source's custom CSS can restyle them
-const BingoCard = ({card, progress, players, locked, help, marked, onMark, hide}) => {
-    let cardStyles = {width: '18vh', height: '18vh', minWidth: '120px', maxWidth: '200px', minHeight: '120px', maxHeight: '200px', flexGrow: 1}
-    let footerStyles = {}
-    let bodyStyles = {fontSize: cardTextSize, fontWeight: "bold"}
-    if(hide)
+class BingoCard extends Component {
+    body = React.createRef()
+    cut = 0
+    // sig holds everything a square draws from: the page re-renders on every timer tick
+    shouldComponentUpdate(next) { return next.sig !== this.props.sig }
+    componentDidMount() { this.fit() }
+    componentDidUpdate() { this.fit() }
+
+    // takes the largest text size that fits; past the smallest, trailing subgoals hide behind "+N more"
+    fit() {
+        let body = this.body.current
+        if(!body || !body.clientHeight)
+            return
+        let stack = body.firstChild, more = stack.querySelector(".bingo-more")
+        let subs = Array.from(stack.querySelectorAll(".bingo-subgoal")), cols = stack.querySelector(".bingo-subs.is-cols")
+        let stacked = !stack.querySelector(".bingo-subs.is-cols, .bingo-subs.is-row")
+        subs.forEach(s => { s.style.display = "" })
+        if(more)
+            more.textContent = ""
+        this.cut = 0
+        let cs = window.getComputedStyle(body)
+        let room = body.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)
+        let over = (oneLine) => stack.offsetHeight > room + .5
+            || (oneLine && stacked && subs.some(s => s.firstChild.offsetWidth > s.clientWidth + .5))
+            || (cols && cols.scrollWidth > cols.clientWidth + .5)
+        for(let i = 0; i < FIT_STEPS.length; i++) {
+            let [scale, oneLine] = FIT_STEPS[i]
+            body.style.setProperty("--bingo-fit", scale)
+            body.classList.toggle("is-one-line", oneLine)
+            if(!over(oneLine))
+                return
+        }
+        while(more && over(false) && subs.length - this.cut > 1) {
+            subs[subs.length - 1 - this.cut].style.display = "none"
+            more.textContent = `+${++this.cut} more`
+        }
+    }
+
+    render() {
+        let {card, progress, players, locked, help, marked, onMark, hide, lightFill} = this.props
+        if(hide)
+            return (<Card className="bingo-square is-hidden"/>)
+
+        let {open, toggle, i} = help
+        let {help_lines, target} = card
+        let subgoals = Object.keys(card.subgoals || {}).map(key => (
+            {key: key, text: card.subgoals[key].disp_name, done: !!progress.subgoals && progress.subgoals.includes(key)}
+        ))
+        let done = subgoals.filter(s => s.done).length
+        let [before, join, after] = split_join(goal_name(card.disp_name), card.join)
+        let legs = subgoals.length === 1 ? journey_legs(subgoals[0].text) : null
+        let line = (s, lead) => (
+            <div className={"bingo-subgoal" + (s.done ? " is-done" : "")} key={s.key}>
+                <span>{s.done ? (<span className="bingo-check">{"✓"}</span>) : null}{lead}{s.text}</span>
+            </div>
+        )
+
+        let detail = null, filled = 0
+        if(legs) {
+            // a journey under way has left its first well
+            let left = !progress.completed && !!progress.in_progress
+            filled = left ? .5 : 0
+            detail = (
+                <div className="bingo-subs">
+                    {line({key: "from", text: legs[0], done: left})}
+                    {line({key: "to", text: legs[1], done: false}, (<span className="bingo-join">{"→ "}</span>))}
+                </div>
+            )
+        } else if(subgoals.length > 0) {
+            let layout = list_layout(subgoals.map(s => s.text))
+            filled = card.join === "each" ? done / subgoals.length : 0
+            detail = (<div className={"bingo-subs" + (layout === "stack" ? "" : ` is-${layout}`)}>{subgoals.map(s => line(s))}</div>)
+        } else if(target) {
+            filled = Math.min(1, (progress.count || 0) / target)
+            detail = (<div className="bingo-count">{progress.count || 0} / {target}</div>)
+        }
+
+        let classes = ["bingo-square"]
+        if(progress.completed) {
+            classes.push(altComplete ? "is-complete-alt" : "is-complete")
+            if(lightFill && !altComplete)
+                classes.push("is-light-fill")
+            // an any-of square shows which of its subgoals did it
+            if(card.join === "any" && done > 0)
+                classes.push("some-done")
+        } else if(progress.count > 0 || done > 0)
+            classes.push("is-partial")
+        // finishing a square outranks marking it
+        if(marked && !progress.completed)
+            classes.push("is-marked")
+        if(locked)
+            classes.push("is-taken")
+
+        let footer = null
+        if(hideFooter || blindRace)
+            classes.push("no-footer")
+        else {
+            let helpLines = (help_lines || []).map((l, n) => (<div key={`help-line-${n}`}>{l}</div>))
+            // a list the square had to cut short is spelled out here
+            let fullList = this.cut > 0 ? subgoals.map(s => (<div key={`help-sub-${s.key}`}>{s.done ? "✓ " : ""}{s.text}</div>)) : []
+            let hasHelp = helpLines.length > 0 || subgoals.length > 1
+            footer = (
+                <React.Fragment>
+                    {hasHelp ? (<button type="button" className="bingo-help" id={"help-"+i} onClick={toggle} aria-label="About this goal">?</button>) : null}
+                    {hasHelp ? (
+                        <Popover placement="top" isOpen={open} target={"help-"+i} toggle={toggle}>
+                            <PopoverBody>{fullList}{helpLines}</PopoverBody>
+                        </Popover>
+                    ) : null}
+                    <div className="bingo-players">
+                        {players.map(p => (<img key={`playerIcon${p}`} className="bingo-player" src={player_icons(p, false)} alt={"Icon for player "+p}/>))}
+                    </div>
+                </React.Fragment>
+            )
+        }
+
         return (
-            <Card className="bingo-square is-hidden" style={cardStyles}>
-                <CardBody className="px-0 pb-0 justify-content-center text-center align-items-center d-flex pt1"/>
+            <Card className={classes.join(" ")}>
+                <div className="bingo-body" ref={this.body} onClick={onMark || undefined}>
+                    <div className="bingo-stack">
+                        <div className="bingo-goal">{before}{join ? (<span className="bingo-join">{join}</span>) : null}{after}</div>
+                        {detail ? (<div className="bingo-rule"><div className="bingo-rule-fill" style={{width: `${Math.round(filled * 100)}%`}}/></div>) : null}
+                        {detail}
+                        {subgoals.length > 1 ? (<div className="bingo-more"/>) : null}
+                    </div>
+                </div>
+                {footer}
             </Card>
         )
-
-    let {open, toggle, i} = help
-    let {disp_name, help_lines, subgoals, target} = card
-    subgoals = subgoals || {}
-    let helpLink = null, popover = null
-    if(Object.keys(subgoals).length > 0)
-        disp_name += ":";
-    let text = [(<div className="w-100" key={`card-line-0`}>{disp_name}</div>)]
-    let j = 1;
-
-    Object.keys(subgoals).forEach(subgoal => {
-        let line = subgoals[subgoal].disp_name
-        let done = progress.subgoals && progress.subgoals.includes(subgoal)
-        if(done && progress.completed)
-            line = (<u>{line}</u>)
-        else if(!done && progress.in_progress)
-            line = (<i>{line}</i>)
-        text.push((<div className={"w-100 bingo-subgoal" + (done ? " is-done" : "")} key={`card-line-${j++}`}>{line}</div>))
-    })
-    if(target) {
-        text.push((<div className="w-100" key={`card-line-${j++}`}>({progress.count ? `${progress.count}/` : ""}{target})</div>))
     }
-    let className = "px-0 pb-0 justify-content-center text-center align-items-center d-flex " + ((text.length > 1) ? "pt-0 flex-column" : "pt-1")
-
-    if(help_lines && help_lines.length > 0) {
-        let helpText = help_lines.map((l,i) => (<div key={`help-line-${i}`}>{l}</div>))
-        helpLink = (
-            <div className="m-0 p-0 float-left"><Button color="link" style={{color: "inherit"}} className="pl-1 pt-1 pb-0 pr-0 m-0" id={"help-"+i} key={"help-"+i} onClick={toggle}>?</Button></div>
-            )
-        popover = (
-            <Popover placement="top" isOpen={open} target={"help-"+i} toggle={toggle}>
-            <PopoverBody>{helpText}</PopoverBody>
-            </Popover>
-        )
-    }
-
-    let classes = ["bingo-square"]
-    if(progress.completed)
-        classes.push(altComplete ? "is-complete-alt" : "is-complete")
-    else if(progress.count > 0 || (progress.subgoals || []).length > 0)
-        classes.push("is-partial")
-    // finishing a square outranks marking it
-    if(marked && !progress.completed)
-        classes.push("is-marked")
-    if(locked)
-        classes.push("is-taken")
-    let footer = (hideFooter || blindRace) ? null : (
-        <CardFooter style={footerStyles} className="p-0 text-center">
-            {helpLink}
-            {popover}
-            {make_icons(players)}
-        </CardFooter>
-    ) 
-    return (
-        <Card className={classes.join(" ")} style={cardStyles}>
-            <CardBody onClick={onMark || undefined} style={bodyStyles} className={className}>
-                {text}
-            </CardBody>
-            {footer}
-        </Card>
-    )
 }
 
 class BingoBoard extends Component {
     constructor(props) {
         super(props);
         let {cards} = props
-        this.state = {helpOpen: cards.map(_ => false)}
+        this.state = {helpOpen: cards.map(_ => false), height: window.innerHeight, width: window.innerWidth, lightFill: false, layout: 0}
+    }
+    table = React.createRef()
+    componentDidMount() {
+        window.addEventListener("resize", this.relayout)
+        window.addEventListener("load", this.relayout)
+        if(document.fonts && document.fonts.addEventListener)
+            document.fonts.addEventListener("loadingdone", this.relayout)
+        // an OBS source adds its custom CSS only once the page has loaded
+        this.late = setTimeout(this.relayout, 2000)
+        this.relayout()
+    }
+    componentWillUnmount() {
+        window.removeEventListener("resize", this.relayout)
+        window.removeEventListener("load", this.relayout)
+        if(document.fonts && document.fonts.removeEventListener)
+            document.fonts.removeEventListener("loadingdone", this.relayout)
+        clearTimeout(this.late)
+    }
+    // squares refit when the window, the fonts or the stylesheets change
+    relayout = () => this.setState(prev => ({height: window.innerHeight, width: window.innerWidth, lightFill: this.fillIsLight(), layout: prev.layout + 1}))
+    // a light finished-square color takes dark text, whatever a custom stylesheet made it
+    fillIsLight = () => {
+        let table = this.table.current
+        if(!table)
+            return false
+        let probe = document.createElement("div")
+        probe.className = "card bingo-square is-complete"
+        probe.style.display = "none"
+        table.parentNode.appendChild(probe)
+        let rgb = (window.getComputedStyle(probe).backgroundColor.match(/[\d.]+/g) || []).map(Number)
+        table.parentNode.removeChild(probe)
+        return rgb.length >= 3 && luminance(rgb) > .3
     }
     helpToggle = (cardNum) => () => this.setState(prev => {
         prev.helpOpen[cardNum]  = !prev.helpOpen[cardNum]
@@ -166,9 +276,13 @@ class BingoBoard extends Component {
                 }
             }
         }
+        let {height, width, lightFill, layout} = this.state
+        let cell = cell_size(height, width), font = Math.max(10, cell * .088 * textScale)
+        // the strip under the text keeps the help button and player icons off it
+        let boardStyle = {"--bingo-cell": `${cell}px`, "--bingo-font": `${font}px`, "--bingo-strip": `${Math.max(27, cell * .125)}px`}
         let rows = [], i = 0;
         // a finished line outranks a marked one, as a square does
-        let label = (b) => "rounded bingo-label" + (bingos.includes(b) ? " is-bingo" : (lineMarks & (1 << LINE_NAMES.indexOf(b))) ? " is-marked" : "")
+        let label = (b) => "rounded bingo-label" + (bingos.includes(b) ? " is-bingo" + (lightFill ? " is-light-fill" : "") : (lineMarks & (1 << LINE_NAMES.indexOf(b))) ? " is-marked" : "")
         let markLine = (b) => onMarkLine ? () => onMarkLine(LINE_NAMES.indexOf(b)) : undefined
         let colStyle = {height: "22px", textAlign: 'center'}
         let rowStyle = {textAlign: 'center', visibility: hideLabels ? 'hidden' : 'inherit', width: "22px"}
@@ -183,7 +297,9 @@ class BingoBoard extends Component {
                 // temp bullshit
                 progress.completed = card.completed_by.includes(activePlayer) || card.completed_by.includes(activeTeam)
                 let sq = i
-                row.push((<td key={i} className="bingo-cell"><BingoCard hide={hide && !showSquares.includes(i)} marked={(marks & (1 << i)) !== 0} onMark={onMark ? () => onMark(sq) : null} card={card} progress={progress} help={{i: i, open: this.state.helpOpen[i], toggle: this.helpToggle(i)}} players={players} locked={locked} /></td>))
+                let hidden = hide && !showSquares.includes(i), isMarked = (marks & (1 << i)) !== 0
+                let sig = JSON.stringify([card_face(card), progress, players, !!locked, isMarked, hidden, this.state.helpOpen[i], !!onMark, cell, font, lightFill, layout])
+                row.push((<td key={i} className="bingo-cell"><BingoCard sig={sig} hide={hidden} marked={isMarked} onMark={onMark ? () => onMark(sq) : null} card={card} progress={progress} help={{i: i, open: this.state.helpOpen[i], toggle: this.helpToggle(i)}} players={players} locked={locked} lightFill={lightFill} /></td>))
                 i++
             }
             let rowNum = rows.length + 1
@@ -191,26 +307,26 @@ class BingoBoard extends Component {
             rows.push((<tr key={`row-${rowNum}`}>{rowLabel}{row}{rowLabel}</tr>))
         }
 
-        return (<table className={"bingo-board" + (dark ? " bingo-dark" : "")}>
+        return (<table className={"bingo-board" + (dark ? " bingo-dark" : "")} style={boardStyle} ref={this.table}>
                     <tbody>
                         <tr style={{visibility: hideLabels ? 'hidden' : 'inherit'}}>
-                            {colLabel("A1-E5", "X")}
+                            {colLabel("A1-E5", (<DiagGlyph letter="X"/>))}
                             {colLabel("Col A", "A")}
                             {colLabel("Col B", "B")}
                             {colLabel("Col C", "C")}
                             {colLabel("Col D", "D")}
                             {colLabel("Col E", "E")}
-                            {colLabel("E1-A5", "Y")}
+                            {colLabel("E1-A5", (<DiagGlyph letter="Z"/>))}
                         </tr>
                         {rows}
                         <tr style={{visibility: hideLabels ? 'hidden' : 'inherit', textAlign: 'center'}}>
-                            {colLabel("E1-A5", "Y")}
+                            {colLabel("E1-A5", (<DiagGlyph letter="Z" far/>))}
                             {colLabel("Col A", "A")}
                             {colLabel("Col B", "B")}
                             {colLabel("Col C", "C")}
                             {colLabel("Col D", "D")}
                             {colLabel("Col E", "E")}
-                            {colLabel("A1-E5", "X")}
+                            {colLabel("A1-E5", (<DiagGlyph letter="X" far/>))}
                         </tr>
                     </tbody>
                 </table>);

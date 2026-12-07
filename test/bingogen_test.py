@@ -9,8 +9,8 @@ Run from the repo root:  python3 -m unittest test.bingogen_test -v
 import random
 import unittest
 
-from bingo import (BingoGenerator, DefeatGoal, JourneyGoal, a_kind, defeat_key, defeat_zones, journey_key,
-                   journey_pairs, spawn_early_zones, DEFEAT_HELP, DEFEAT_ZONES, EARLY_DEFEATS, SPAWN_AREAS,
+from bingo import (BingoGenerator, BoolGoal, DefeatGoal, GoalGroup, JourneyGoal, a_kind, defeat_key, defeat_zones, journey_key,
+                   journey_pairs, namef, spawn_early_zones, DEFEAT_HELP, DEFEAT_ZONES, EARLY_DEFEATS, SPAWN_AREAS,
                    SPAWN_CLUSTER, SPAWN_TELEPORTERS)
 
 # BingoEnemyKinds.Kinds and RandomizerTrackedDataManager.Zones in the client, verbatim:
@@ -58,7 +58,7 @@ class TestJourneyGeneration(unittest.TestCase):
         # the pair lives in the subgoal, not the title -- the board renders both and
         # spelling it out twice made these the longest cards on the board
         self.assertEqual(card.disp_name, "Journey between spirit wells")
-        self.assertNotIn(":", card.disp_name)  # Bingo.js appends it
+        self.assertNotIn(":", card.disp_name)
         self.assertIn("→", card.subgoals[0]["disp_name"])
 
     def test_picking_a_pair_bans_that_origin_and_the_return_trip(self):
@@ -398,7 +398,7 @@ class TestBoardGeneration(unittest.TestCase):
         counts = set()
         for seed in range(40):
             cards = self._board(str(seed))
-            counts.add(len([c for c in cards if c.disp_name.startswith("Collect Pickups In")]))
+            counts.add(len([c for c in cards if c.disp_name.startswith("Collect pickups in")]))
         # a flat budget of 2 is a ceiling: a board can draw the family once and stop
         self.assertLessEqual(max(counts), 2)
         self.assertIn(2, counts)
@@ -472,9 +472,9 @@ class TestDefeatCards(unittest.TestCase):
             kind, _, zone = sg["name"].partition("-")
             self.assertIn(zone, defeat_zones()[kind])
             self.assertEqual(sg["disp_name"], zone)
-        self.assertEqual(card.disp_name, "Defeat a %s in zones" % {"Slimes": "Slime", "Spitters": "Spitter", "Frogs": "Frog",
+        self.assertEqual(card.disp_name, "Defeat a %s in each" % {"Slimes": "Slime", "Spitters": "Spitter", "Frogs": "Frog",
                          "Fronkeys": "Fronkey", "Spiders": "Spider", "Birds": "Bird", "Fish": "Fish", "Rhinos": "Rhino", "Swarms": "Swarm"}[kinds.pop()])
-        self.assertNotIn(":", card.disp_name)  # Bingo.js appends it
+        self.assertNotIn(":", card.disp_name)
 
     def test_zone_card_is_n_kinds_in_one_zone(self):
         card = self.zone_goal(count=3).to_card(random.Random(2))
@@ -484,13 +484,14 @@ class TestDefeatCards(unittest.TestCase):
         for sg in card.subgoals:
             kind, _, _ = sg["name"].partition("-")
             self.assertIn(zone, defeat_zones()[kind])
-            self.assertEqual(sg["disp_name"], "a " + kind[:-1] if kind != "Fish" else "a Fish")
-        self.assertEqual(card.disp_name, "Defeat in %s" % zone)
+            self.assertEqual(sg["disp_name"], kind[:-1] if kind != "Fish" else "Fish")
+        self.assertEqual(card.disp_name, "In %s, defeat each" % zone)
 
     def test_wording_follows_the_count(self):
-        self.assertTrue(self.kind_goal(count=1).to_card(random.Random(3)).disp_name.endswith(" in zone"))
-        self.assertTrue(self.kind_goal(count=2).to_card(random.Random(3)).disp_name.endswith(" in zones"))
-        self.assertTrue(self.zone_goal(count=1).to_card(random.Random(3)).disp_name.startswith("Defeat in "))
+        self.assertTrue(self.kind_goal(count=1).to_card(random.Random(3)).disp_name.endswith(" in"))
+        self.assertTrue(self.kind_goal(count=2).to_card(random.Random(3)).disp_name.endswith(" in each"))
+        self.assertTrue(self.zone_goal(count=1).to_card(random.Random(3)).disp_name.endswith(", defeat"))
+        self.assertTrue(self.zone_goal(count=2).to_card(random.Random(3)).disp_name.endswith(", defeat each"))
 
     def test_count_is_capped_by_what_is_there(self):
         card = self.kind_goal(count=9, zones={"Rhinos": defeat_zones()["Rhinos"]}).to_card(random.Random(4))
@@ -573,3 +574,45 @@ class TestDiscoveryFinishes(unittest.TestCase):
                 cards = BingoGenerator.get_cards(_CappedRandom(seed), difficulty=difficulty, spawn=spawn,
                                                  discovery=discovery)
                 self.assertEqual(len(cards), 25)
+
+
+class TestHeadings(unittest.TestCase):
+    def card(self, method, count, name_func):
+        subs = [BoolGoal(name) for name in "abcd"]
+        group = GoalGroup("G", subs, [(method, lambda: count)], name_func)
+        return group.to_card(random.Random(1), banned={"methods": [], "goals": []})
+
+    def test_a_list_goal_names_one_any_each_or_a_count(self):
+        visit = namef("Visit", "tree")
+        self.assertEqual(self.card("and", 1, visit).disp_name, "Visit tree")
+        self.assertEqual(self.card("or", 2, visit).disp_name, "Visit any tree")
+        self.assertEqual(self.card("or", 3, visit).disp_name, "Visit any tree")
+        self.assertEqual(self.card("and", 2, visit).disp_name, "Visit each tree")
+        self.assertEqual(self.card("and", 3, visit).disp_name, "Visit each tree")
+        self.assertEqual(self.card("count", 1, visit).disp_name, "Visit tree")
+        self.assertEqual(self.card("count", 3, visit).disp_name, "Visit trees")
+        self.assertEqual(self.card("count", 3, namef("Level", "ability", "abilities")).disp_name, "Level abilities")
+
+    def test_a_goal_with_no_noun_ends_in_of(self):
+        die = namef("Die to")
+        self.assertEqual(self.card("or", 1, die).disp_name, "Die to")
+        self.assertEqual(self.card("or", 2, die).disp_name, "Die to any of")
+        self.assertEqual(self.card("and", 3, die).disp_name, "Die to each of")
+
+    def test_the_board_is_told_the_join_word(self):
+        visit = namef("Visit", "tree")
+        self.assertEqual(self.card("or", 2, visit).to_json([], True)["join"], "any")
+        self.assertEqual(self.card("and", 3, visit).to_json([], True)["join"], "each")
+        self.assertNotIn("join", self.card("and", 1, visit).to_json([], True))
+        self.assertNotIn("join", self.card("count", 3, visit).to_json([], True))
+
+    def test_a_join_word_is_always_in_its_heading(self):
+        for difficulty in ("easy", "normal", "hard"):
+            for seed in range(30):
+                rand = random.Random("%s%s" % (difficulty, seed))
+                for card in BingoGenerator.get_cards(rand, 25, rando=seed % 2 == 0, difficulty=difficulty, meta=seed % 3 == 0):
+                    j = card.to_json([], True)
+                    if "join" in j:
+                        self.assertIn(" %s" % j["join"], j["disp_name"])
+                    for old in ("EITHER", "BOTH", "EACH", "ANY", " this "):
+                        self.assertNotIn(old, j["disp_name"])

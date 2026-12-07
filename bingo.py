@@ -171,23 +171,20 @@ class GoalGroup(BingoGoal):
         count = min(count, len(subgoals))
         if count == 0:
             return None
-        infix = ""
-        plural = False
+        join = ""
         subgoals = [subgoal.to_card(rand) for subgoal in rand.sample(subgoals, count)]
         if count == 1:
-            infix = "this"
             card.early = subgoals[0].early
         elif card.goal_method.startswith("or"):
-            infix = "EITHER" if count == 2 else "ANY"
+            join = "any"
             card.early = any([s.early for s in subgoals])
         elif card.goal_method.startswith("and"):
-            infix = "BOTH" if count == 2 else "EACH"
-            plural = count == 2
+            join = "each"
             card.early = all([s.early for s in subgoals])
         
-        card.disp_name = self.name_func(infix, plural)
+        card.disp_name = self.name_func(join, False)
         for subgoal in subgoals:
-            card.needs |= subgoal.needs  # an EITHER of X and Y is charged as both
+            card.needs |= subgoal.needs  # an any-of is charged every subgoal's needs
             sjson = subgoal.to_json([], True)
             card.subgoals.append(sjson)
             if sjson["help_lines"]:
@@ -276,7 +273,7 @@ class JourneyGoal(BingoGoal):
         card = self.card(
             needs = set(self.well_needs.get(frm, ())) | set(self.well_needs.get(to, ())),
             name = self.name,
-            disp_name = "Journey between spirit wells",  # the board appends the ":"
+            disp_name = "Journey between spirit wells",
             help_lines = [str(l) for l in self.help_lines],
             goal_type = "multi",
             early = False
@@ -343,7 +340,7 @@ def defeat_zones(hard = False):
     return out
 
 class DefeatGoal(BingoGoal):
-    """"Defeat a Slime in EACH zone", or by_zone "Defeat one of EACH kind in Misty"; always "and".
+    """"Defeat a Slime in each" of some zones, or by_zone "In Misty, defeat each" of some kinds; always "and".
     Both shapes share one name, so budget, repeat cap and banned pairs: no two squares on a kill."""
     goalType = "multi"
     def __init__(self, zones_by_kind, count_func, by_zone = False, max_repeats = 2, tags = ["defeat"], early = ()):
@@ -370,12 +367,13 @@ class DefeatGoal(BingoGoal):
             return None
         subject = rand.choice(sorted(options))
         picks = rand.sample(options[subject], min(self.count_func(), len(options[subject])))
-        # the board appends the ":" and lists the subgoals under it
+        # the board lists the subgoals under it
+        each = " each" if len(picks) > 1 else ""
         if self.by_zone:
-            disp = "Defeat in %s" % subject
-            subgoals = [(defeat_key(kind, subject), a_kind(kind)) for kind in picks]
+            disp = "In %s, defeat%s" % (subject, each)
+            subgoals = [(defeat_key(kind, subject), DEFEAT_SINGULAR[kind]) for kind in picks]
         else:
-            disp = "Defeat %s in %s" % (a_kind(subject), "zone" if len(picks) == 1 else "zones")
+            disp = "Defeat %s in%s" % (a_kind(subject), each)
             subgoals = [(defeat_key(subject, zone), zone) for zone in picks]
         kinds = picks if self.by_zone else [subject]
         zones = [subject] if self.by_zone else picks
@@ -394,10 +392,17 @@ class DefeatGoal(BingoGoal):
             card.subgoals.append(BoolGoal(key, disp_name = label).to_card(rand).to_json([], True))
         return card
 
-def namef(verb, noun, plural_form = None):
-    if not plural_form:
+def namef(verb, noun = None, plural_form = None):
+    """A list goal's heading: join is "any" or "each" of its subgoals, or "" for one or a count."""
+    if noun and not plural_form:
         plural_form = noun + "s"
-    return lambda infix, plural: verb + ((" %s " % infix) if infix else " ") + (plural_form if plural else noun)
+    def name(join, plural):
+        if join:
+            return "%s %s %s" % (verb, join, noun or "of")
+        if not noun:
+            return verb
+        return "%s %s" % (verb, plural_form if plural else noun)
+    return name
 
 def roll_func(rand, easy, hard):
     """The r() a difficulty's ranges are rolled through."""
@@ -427,7 +432,7 @@ class BingoGenerator(object):
             frac = 0.75 if zone == spawn == "Glades" else early_frac
             return IntGoal(
                 name = "PickupsIn%s" % zone,
-                disp_name = "Collect Pickups In %s" % zone,
+                disp_name = "Collect pickups in %s" % zone,
                 help_lines = ["You can use the stats feature (alt+5 by default) to see your pickup counts by zone.", "Mapstone turn-ins are not in any zone."],
                 range_func = rf,
                 # a slice of the roll range counts as early where spawn opens the zone up
@@ -558,13 +563,13 @@ class BingoGenerator(object):
             ),
             IntGoal(
                 name = "LightLanterns",
-                disp_name = "Light Lanterns",
+                disp_name = "Light lanterns",
                 help_lines = ["The lanterns in the pre-dash area of Blackroot Burrows do not count."],
                 range_func = r((4, 6), (4, 10), (8, 14))
             ), 
             IntGoal(
                 name = "SpendPoints",
-                disp_name = "Spend Ability Points",
+                disp_name = "Spend ability points",
                 help_lines = ["What you spend them on is up to you."],
                 range_func = r((12, 15), (15, 30), (25, 35))
             ),
@@ -678,7 +683,7 @@ class BingoGenerator(object):
                 ),
             GoalGroup(
                 name = "GetAbility", 
-                name_func = namef("Level up", "ability", plural_form = "abilities"),
+                name_func = namef("Level", "ability", plural_form = "abilities"),
                 goals = [BoolGoal(name, help_lines = ["in the %s ability tree. requires %s ability points" % (color, cost)]) for name, cost, color in [("Ultra Defense", 19, "Blue"), ("Spirit Potency", 10, "Purple"), ("Ultra Stomp", 10, "Red")]],
                 methods = [
                     ("or", r((2, 2), (1, 2), (1, 1), flat=True)), 
@@ -716,11 +721,11 @@ class BingoGenerator(object):
             ),
             GoalGroup(
                 name = "HuntEnemies",
-                name_func = namef("Open", "Purple Door", "Purple Doors"),
+                name_func = namef("Open", "purple door"),
                 help_lines = ["Purple doors are opened by defeating nearby enemies. (R2 has 2 purple doors, but only the second one is counted.)"],
                 goals = [
                     BoolGoal(name = "Misty Miniboss", help_lines = ["Kill the 2 jumping purple spitters at the end of Misty"]),
-                    BoolGoal(name = "Lost Grove Fight Room", help_lines = ["Kill the 2 birds and 2 slimes above the entrance to Lost Grove"], needs = ["Grenade"]),
+                    BoolGoal(name = "Lost Grove Fight Room", disp_name = "Lost Grove Access", help_lines = ["Kill the 2 birds and 2 slimes above the entrance to Lost Grove"], needs = ["Grenade"]),
                     BoolGoal(name = "Frog Toss", disp_name = "Lower BRB Frogs", help_lines = ["Kill 2 frogs on either side of the purple door across from the lower lasers."]),
                     BoolGoal(name = "R2", disp_name = "R2 (Upper)", help_lines = ["Kill 8 elementals in R2"], needs = ["Horu", "Stomp"]),
                     BoolGoal(name = "Grotto Miniboss", help_lines = ["Kill the jumping purple spitter in lower left Grotto that protects one of the 2 keystones normally used for the Double Jump tree"], tags = ["early"]),
@@ -752,7 +757,7 @@ class BingoGenerator(object):
             ),
             GoalGroup(
                 name = "DieTo",
-                name_func = namef("Die to", "thing"),
+                name_func = namef("Die to"),
                 help_lines = ["Rekindle when you respawn to avoid accidentally losing progress"],
                 goals = [
                     BoolGoal(name = "Sunstone Lightning", help_lines = ["The Lightning that strikes if you go too far left or right at the very top of Sorrow Pass"]),
@@ -801,7 +806,7 @@ class BingoGenerator(object):
             goals += [
                 IntGoal(
                     name = "HealthCellLocs",
-                    disp_name = "Get pickups from Health Cells",
+                    disp_name = "Get pickups from health cells",
                     help_lines = ["Collect pickups from this many vanilla health cell locations."],                    
                     range_func = r((4, 7), (4, 9), (8, 11)),
                     early_max = 7,
@@ -809,7 +814,7 @@ class BingoGenerator(object):
                     ),
                 IntGoal(
                     name = "EnergyCellLocs",
-                    disp_name = "Get pickups from Energy Cells",
+                    disp_name = "Get pickups from energy cells",
                     help_lines = ["Collect pickups from this many vanilla energy cell locations."],
                     range_func = r((4, 7), (4, 9), (8, 13)),
                     early_max = 6,
@@ -817,14 +822,14 @@ class BingoGenerator(object):
                 ),
                 IntGoal(
                     name = "AbilityCellLocs",
-                    disp_name = "Get pickups from Ability Cells",
+                    disp_name = "Get pickups from ability cells",
                     help_lines = ["Collect pickups from this many vanilla ability cell locations."],
                     range_func = r((6, 10), (8, 21), (15, 30)),
                     caps = LOC_CAPS["AC"]
                 ),
                 IntGoal(
                     name = "MapstoneLocs",
-                    disp_name = "Get pickups from Mapstone Fragments",
+                    disp_name = "Get pickups from mapstone fragments",
                     help_lines = ["Collect pickups from this many vanilla mapstone fragment locations.", "(Mapstone fragments are the small pickups tracked in the top left of the screen)"],
                     range_func = r((3, 5), (3, 7), (5, 9)),
                     early_max = 4,
@@ -845,7 +850,7 @@ class BingoGenerator(object):
                     ),
                 GoalGroup(
                     name = "TouchMapstone",
-                    name_func = namef("Touch", "Map altar"),
+                    name_func = namef("Touch", "map altar"),
                     help_lines = ["To touch a map altar, have Sein enter the slot"],
                     goals = [
                         BoolGoal(name = "sunkenGlades", disp_name = "Glades", tags = ["early"]),
@@ -881,19 +886,19 @@ class BingoGenerator(object):
                     caps = LOC_CAPS["MapStone"]
                 ),
                 IntGoal( name = "HealthCells",
-                    disp_name = "Collect Health Cells",
+                    disp_name = "Collect health cells",
                     help_lines = ["Any bonus health cells you spawn with will not count."],
                     range_func = r((4, 7), (4, 9), (8, 11)),
                     caps = LOC_CAPS["HC"]
                 ),
                 IntGoal( name = "EnergyCells",
-                    disp_name = "Collect Energy Cells",
+                    disp_name = "Collect energy cells",
                     help_lines = ["Any bonus energy cells you spawn with will not count."],
                     range_func = r((4, 7), (4, 9), (8, 13)),
                     caps = LOC_CAPS["EC"]
                 ),
                 IntGoal( name = "AbilityCells",
-                    disp_name = "Collect Ability Cells",
+                    disp_name = "Collect ability cells",
                     help_lines = ["Any bonus ability cells you spawn with will not count."],
                     range_func = r((6, 10), (8, 21), (15, 30)),
                     caps = LOC_CAPS["AC"]

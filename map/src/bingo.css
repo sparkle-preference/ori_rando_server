@@ -1,12 +1,60 @@
 /* Custom CSS loads after this (an OBS browser source's does), so a rule as specific as these wins. */
+/* The board sets --bingo-cell, --bingo-font and --bingo-strip in px; a square sets --bingo-fit. */
 .bingo-dark .bingo-cell { color: #fff; }
 .card.bingo-square { border: 1px solid var(--bingo-border, var(--dark)); }
-.bingo-square.is-marked { background-color: var(--bingo-marked, var(--cyan)); }
+.bingo-square { width: var(--bingo-cell); height: var(--bingo-cell); overflow: hidden; z-index: 0; font-size: var(--bingo-font); line-height: 1.22; }
+
+.bingo-body { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; align-items: center; justify-content: center; text-align: center;
+  padding: calc(var(--bingo-cell) * .045) calc(var(--bingo-cell) * .05) var(--bingo-strip); font-size: calc(1em * var(--bingo-fit, 1)); }
+.bingo-square.no-footer .bingo-body { padding-bottom: calc(var(--bingo-cell) * .045); }
+.bingo-stack { width: 100%; min-width: 0; }
+.bingo-goal { font-weight: bold; font-size: 1.15em; line-height: 1.18; text-wrap: balance; }
+.bingo-join { font-weight: bold; color: var(--bingo-join, #a35a00); }
+.bingo-dark .bingo-join { color: var(--bingo-join, #ffcf5c); }
+
+.bingo-rule { position: relative; width: 85%; height: .2em; min-height: 3px; margin: .45em auto .42em; border-radius: 1em; overflow: hidden; }
+.bingo-rule::before { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: currentColor; opacity: .2; }
+.bingo-rule-fill { position: relative; height: 100%; border-radius: 1em; background: var(--bingo-complete, var(--teal)); }
+
+.bingo-subs { padding: 0 .2em; }
+.bingo-subgoal { text-wrap: balance; }
+.bingo-subgoal > span { display: inline-block; max-width: 100%; }
+.bingo-body.is-one-line .bingo-subgoal { white-space: nowrap; }
+.bingo-body.is-one-line .bingo-subgoal > span { max-width: none; }
+.bingo-check { margin-right: .3em; font-weight: bold; color: var(--bingo-complete, var(--teal)); }
+.bingo-subgoal.is-done > span { opacity: .6; }
+.bingo-subs.is-row { display: flex; flex-wrap: wrap; justify-content: center; }
+.bingo-subs.is-row .bingo-subgoal { white-space: nowrap; margin: 0 .42em; }
+.bingo-subs.is-row .bingo-check { margin-right: .12em; }
+.bingo-subs.is-cols { display: grid; grid-template-columns: auto auto; justify-content: center; grid-column-gap: .7em; column-gap: .7em; text-align: left; }
+.bingo-subs.is-cols .bingo-subgoal { white-space: nowrap; }
+/* every name in a column keeps a slot for its check, so a finished one doesn't shift */
+.bingo-subs.is-cols .bingo-check { display: inline-block; width: .95em; margin-right: 0; }
+.bingo-subs.is-cols .bingo-subgoal:not(.is-done) > span::before { content: ""; display: inline-block; width: .95em; }
+.bingo-more { opacity: .7; font-size: .9em; }
+.bingo-count { font-weight: bold; font-size: 1.15em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+
+.bingo-help { position: absolute; left: 3px; bottom: 3px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%;
+  background: rgba(128, 128, 128, .25); color: inherit; font-size: 15px; line-height: 22px; opacity: .85; cursor: pointer; }
+.bingo-help:hover, .bingo-help:focus { opacity: 1; }
+.bingo-players { position: absolute; right: 3px; bottom: 3px; max-width: calc(100% - 32px); display: flex; flex-wrap: wrap-reverse; justify-content: flex-end; pointer-events: none; }
+.bingo-player { width: 22px; height: 22px; margin-left: -5px; }
+
 .bingo-square.is-complete { background-color: var(--bingo-complete, var(--teal)); }
-.bingo-square.is-complete-alt .card-body { color: var(--bingo-complete, var(--teal)); }
-.bingo-square.is-taken { background-color: var(--bingo-taken, var(--red)); }
-.bingo-subgoal.is-done { background-color: var(--bingo-complete, var(--teal)); }
-.bingo-square.is-complete .bingo-subgoal.is-done,
-.bingo-square.is-complete-alt .bingo-subgoal.is-done { background-color: transparent; }
-.bingo-label.is-marked { background-color: var(--bingo-marked, var(--cyan)); }
+.bingo-square.is-light-fill, .bingo-label.is-light-fill { color: var(--bingo-complete-text, #06281e); }
+.bingo-square.is-complete-alt .bingo-body { color: var(--bingo-complete, var(--teal)); }
+.bingo-square.is-complete .bingo-join, .bingo-square.is-complete-alt .bingo-join, .bingo-square.is-taken .bingo-join,
+.bingo-square.is-complete .bingo-check, .bingo-square.is-complete-alt .bingo-check { color: inherit; }
+.bingo-square.is-complete .bingo-rule-fill, .bingo-square.is-complete-alt .bingo-rule-fill { display: none; }
+.bingo-square.is-complete .bingo-subgoal.is-done > span, .bingo-square.is-complete-alt .bingo-subgoal.is-done > span { opacity: 1; }
+.bingo-square.some-done .bingo-subgoal:not(.is-done) > span { opacity: .62; }
+/* marked and taken tint the square under its text, leaving a fill to mean finished */
+.bingo-square.is-marked::before, .bingo-square.is-taken::before { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: -1; }
+.bingo-square.is-marked { box-shadow: inset 0 0 0 3px var(--bingo-marked, var(--cyan)); }
+.bingo-square.is-marked::before { background: var(--bingo-marked, var(--cyan)); opacity: .18; }
+.bingo-square.is-taken::before { background: var(--bingo-taken, var(--red)); opacity: .32; }
+.bingo-square.is-taken .bingo-body { opacity: .75; }
+
+.bingo-label svg { display: block; margin: 0 auto; }
+.bingo-label.is-marked { box-shadow: inset 0 0 0 2px var(--bingo-marked, var(--cyan)); }
 .bingo-label.is-bingo { background-color: var(--bingo-complete, var(--teal)); }

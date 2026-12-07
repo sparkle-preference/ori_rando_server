@@ -1114,10 +1114,18 @@ class BingoCard(ndb.Model):
                 res["square"] = self.square
             if self.subgoals:
                 res["subgoals"] = {subgoal["name"]: subgoal for subgoal in self.subgoals}
+            if self.join_word():
+                res["join"] = self.join_word()
             if self.target:
                 res["target"] = self.target
 
         return res
+
+    def join_word(self):
+        """The word in disp_name saying how many of the subgoals it takes, or None."""
+        if len(self.subgoals) < 2 or not self.goal_method:
+            return None
+        return "any" if self.goal_method.startswith("or") else "each" if self.goal_method.startswith("and") else None
 
 
     def journey_origin(self):
