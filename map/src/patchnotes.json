@@ -13,6 +13,120 @@
   "pending": [],
   "releases": [
       {
+        "version": "5.0.6",
+        "date": "2026-12-06",
+        "announce": "all",
+        "changes": [
+          {
+            "text": "Added a millisecond Time (RTA) to the stats page and `stats.txt`, counted from New Game.",
+            "category": "Game",
+            "type": "feature",
+            "importance": "major"
+          },
+          {
+            "text": "Made the *Total time* stat more accurate.",
+            "category": "Game",
+            "type": "fix",
+            "importance": "minor"
+          },
+          {
+            "text": "The in-game updater now offers RESTART (relaunch now) and LATER (update when the game closes), instead of making you choose between restarting now and cancelling the update process.",
+            "category": "Game",
+            "type": "feature",
+            "importance": "minor"
+          },
+          {
+            "text": "The in-game updater now restarts the game via Steam if the current active session was launched in Steam.",
+            "category": "Game",
+            "type": "feature",
+            "importance": "minor"
+          },
+          {
+            "text": "Fixed an issue with the in-game updater on Proton and Wine.",
+            "category": "Game",
+            "type": "fix",
+            "importance": "minor"
+          },
+          {
+            "text": "Fixed a bug where Enhanced Climb would activate without Climb if the player had Wall Jump and Enhanced Wall Jump",
+            "category": "Game",
+            "type": "fix",
+            "importance": "minor"
+          },
+          {
+            "text": "Added a Synced Start option for multiplayer and bingo games. When enabled, players ready up in the game client by creating a save file, and their game waits until everyone in the game has connected to start everyone at the same time.",
+            "category": "Multiplayer",
+            "type": "feature",
+            "importance": "major"
+          },
+          {
+            "text": "Deprecated Bingo timer/countdown in favor of the Synced Start option (see below). Bingo games made without the Sync Start have their timer start automatically when a player starts playing them.",
+            "category": "Bingo",
+            "importance": "minor"
+          },
+          {
+            "text": "Fixed ghosts taking minutes to appear, or giving a false firewall or VPN warning, when players started together or someone paused while connecting.",
+            "category": "Multiplayer",
+            "type": "fix",
+            "importance": "minor"
+          },
+          {
+            "text": "Redesigned the bingo board. Goal text now resizes to fit its square, squares show their progress, and goals are worded more consistently.",
+            "category": "Bingo",
+            "type": "feature",
+            "importance": "major",
+            "sub": [
+              "The userboard's `textSize` option is now a multiple of the normal size (`textSize=1.2`)."
+            ]
+          },
+          {
+            "text": "Enemy rando fixes:",
+            "category": "Game",
+            "type": "fix",
+            "importance": "minor",
+            "sub": [
+              "Walking enemies no longer walk off ledges or into spikes and lava.",
+              "Rhinos can now charge properly and no longer run off ledges.",
+              "Birds perch only at perch spots and hover everywhere else.",
+              "Land sharks only come up when you're on their floor with room overhead, and only spawn where they have room to jump.",
+              "Walking enemies are no longer placed where they'd drop onto spikes, lava, or a ledge too small to stand on.",
+              "Wilhelm's cliff only gets enemies you can Bash off it, and they scream like he does."
+            ]
+          },
+          {
+            "text": "Fixed other players' soul links showing up in old spots.",
+            "category": "Multiplayer",
+            "type": "fix",
+            "importance": "minor"
+          },
+          {
+            "text": "Archipelago connection error messages now actually tell the user what caused the connection to fail.",
+            "category": "Multiplayer",
+            "importance": "minor",
+            "tags": [
+              "Archipelago"
+            ]
+          },
+          {
+            "text": "Added a [Troubleshooting Lag](/faq?g=lag) guide.",
+            "category": "Website",
+            "importance": "major"
+          },
+          {
+            "text": "Preplacements can add boxes (*Box...* in the location picker).",
+            "category": "Plando",
+            "type": "feature",
+            "importance": "minor"
+          },
+          {
+            "text": "Added *Paste seed lines...* to Preplacements, which turns lines copied from a .bfr file into preplacements.",
+            "category": "Seed Generator",
+            "type": "feature",
+            "importance": "minor"
+          }
+        ]
+      },
+      {
         "version": "5.0.5",
         "date": "2026-12-04",
         "announce": "all",
