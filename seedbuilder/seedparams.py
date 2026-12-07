@@ -43,6 +43,12 @@ def spawn_weights(ws):
     return [float(w) if isinstance(w, (int, float)) else 0.0 for w in (ws or [])]
 
 
+def query_true(qparams, key):
+    """util.param_true's rule over the query handed in: absent, empty, 0, false, no and off are off."""
+    val = qparams.get(key)
+    return val is not None and val.strip().lower() not in ("0", "false", "no", "off", "")
+
+
 def player_cap_problem(params):
     from util import MAX_PLAYERS
     if int(getattr(params, "players", 1) or 1) > MAX_PLAYERS:
@@ -199,7 +205,7 @@ class MultiplayerOptions(ndb.Model):
     def from_url(qparams):
         opts = MultiplayerOptions()
         opts.enabled = int(qparams.get("players", 1)) > 1
-        opts.mp_wait = opts.enabled and bool(qparams.get("mp_wait", False))
+        opts.mp_wait = opts.enabled and query_true(qparams, "mp_wait")
         if opts.enabled:
             opts.mode = MultiplayerGameType(qparams.get("sync_mode", "None"))
             opts.cloned = qparams.get("sync_gen") != "disjoint"
@@ -298,7 +304,8 @@ def all_boxes(boxes, world_settings):
             world = int(row.get("world") or 1)
         except (TypeError, ValueError):
             continue
-        if line.startswith("BX|") and world >= 1:
+        # a box is one seed line; the client breaks lines at \r as well as \n
+        if line.startswith("BX|") and "\n" not in line and "\r" not in line and world >= 1:
             out.append(BoxLine(player=str(world), line=line))
     return out
 
@@ -389,6 +396,8 @@ class SeedGenParams(ndb.Model):
     fass_json = ndb.JsonProperty()
     placements = ndb.LocalStructuredProperty(Placement, repeated=True, compressed=True)
     boxes = ndb.LocalStructuredProperty(BoxLine, repeated=True)
+    # the form's own boxes, for rerolls; a world preset's ride in worldSettings
+    boxes_json = ndb.JsonProperty()
     spawn_placement = ndb.LocalStructuredProperty(Placement)
     preplaced_coords = ndb.IntegerProperty(repeated=True)
     spoilers = ndb.TextProperty(repeated=True, compressed=True)
@@ -526,7 +535,9 @@ class SeedGenParams(ndb.Model):
                 params.spawn_placement = Placement(location=fass["loc"], zone="", stuff=[Stuff(code=pcode, id=pid, player=world)])
             elif fass["loc"] != "2":
                 params.preplaced_coords.append(int(fass["loc"]))
-        params.boxes = all_boxes(json.get("boxes"), json.get("worldSettings"))
+        own = all_boxes(json.get("boxes"), None)
+        params.boxes = own + all_boxes(None, json.get("worldSettings"))
+        params.boxes_json = [{"line": b.line, "world": int(b.player)} for b in own] or None
         params.starting_energy = json.get("spawnECs", 1)
         params.starting_health = json.get("spawnHCs", 3)
         params.starting_skills = json.get("spawnSKs", 0)
@@ -714,8 +725,8 @@ class SeedGenParams(ndb.Model):
                             if int(p.location) in self.preplaced_coords] + (
                         [{"loc": "2", "item": f"{self.spawn_placement.stuff[0].code}|{self.spawn_placement.stuff[0].id}"}] if (self.spawn_placement) else []))
         }
-        if self.boxes:
-            out["boxes"] = [{"line": b.line, "world": int(b.player or 1)} for b in self.boxes]
+        if self.boxes_json:
+            out["boxes"] = [dict(b) for b in self.boxes_json]
         # an unset list is left out: the page keeps its own, a null would replace it
         for k in ("itemPool", "spawnWeights", "playerNames", "variations", "paths"):
             if out.get(k) is None:
