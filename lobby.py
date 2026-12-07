@@ -1,20 +1,15 @@
 """MPWait: holds players at New Game until every seat is ready, then starts them together.
 
-Seats are the board's players on a bingo game, else worlds 1..players. A seat is ready while
-its socket says so, or for good once it has ticked (an older dll, or a save already begun).
-
   ready:<1|0>  -> wait:<go>|<pid>:<1|0>:<name>;...
 
 <go> is empty while waiting, else milliseconds until the start (0 or less: already started).
-Every ready socket is sent the frame again whenever it changes.
-
-Ready state lives here and dies with the socket; only the start time is stored (a board's
-start_time, else Game.go_time). Never call in with bingo_lock held: a start takes it.
+Never call in with bingo_lock held: a start takes it.
 """
 import logging as log
 import re
 from datetime import timedelta
 from threading import Lock
+from time import monotonic
 
 from cache import Cache
 from models import BingoEvent, BingoGameData, Game, bingo_lock
@@ -22,10 +17,15 @@ from util import utcnow
 
 GO_DELAY = timedelta(seconds=3)
 START_EVENT = "miscBingo Game %s started!"
+# seconds a game that holds nobody goes unread by its ticks
+QUIET_TTL = 60.0
 
 _lock = Lock()
-# game id -> {"ready": pids on the waiting screen, "ticked": pids already playing, "forced": bool}
+# game id -> {"ready": pids on the waiting screen, "ticked": pids already playing, "forced": bool,
+#             "go": the start as last settled}
 _lobbies = {}
+# game id -> monotonic time until which its ticks open no lobby
+_quiet = {}
 _sender = None
 
 
@@ -61,6 +61,38 @@ def _load(game_id):
         return None
     names = {pid: _clean(name) for pid, name in game.mw_names().items()}
     return _State(game, None, list(range(1, int(params.players or 1) + 1)), names, game.go_time)
+
+
+def _waits(game_id):
+    """Whether the game holds New Game; cached reads, as the slow tick reads the same game."""
+    game = Game.with_id(game_id)
+    if not game:
+        return False
+    if game.bingo_data:
+        bingo = game.bingo_data.get()
+        return bool(bingo and bingo.mp_wait and not bingo.start_time)
+    params = game.fetch_params() if game.params else None
+    return bool(params and params.sync.mp_wait and not game.go_time)
+
+
+def _open(game_id):
+    """The game's lobby, made if missing. Caller holds _lock."""
+    return _lobbies.setdefault(game_id, {"ready": set(), "ticked": set(), "forced": False,
+                                         "go": None})
+
+
+def _over(lobby):
+    return lobby["go"] is not None and lobby["go"] <= utcnow()
+
+
+def _live(game_id):
+    """The game's lobby, which ends at its start: a reset after it begins a fresh one.
+    Caller holds _lock."""
+    lobby = _lobbies.get(game_id)
+    if lobby is not None and _over(lobby):
+        del _lobbies[game_id]
+        return None
+    return lobby
 
 
 def _store_go(game_id, state, when):
@@ -115,7 +147,8 @@ def _settle(game_id, force=False):
         state.go = _store_go(game_id, state, now + GO_DELAY)
     elif state.go is not None and not everyone and not lobby["forced"]:
         state.go = _store_go(game_id, state, None)
-    if not lobby["ready"] and state.go is None:
+    lobby["go"] = state.go
+    if not here and state.go is None:
         _lobbies.pop(game_id, None)
     return _frame(state, lobby, now), sorted(lobby["ready"])
 
@@ -132,14 +165,11 @@ def ready(game_id, player_id, want):
     """A ready: frame. Returns the wait: frame to answer with."""
     game_id, player_id = int(game_id), int(player_id)
     with _lock:
-        lobby = _lobbies.get(game_id)
-        if want and lobby is None:
-            lobby = _lobbies[game_id] = {"ready": set(), "ticked": set(), "forced": False}
-        if lobby is not None:
-            if want:
-                lobby["ready"].add(player_id)
-            else:
-                lobby["ready"].discard(player_id)
+        lobby = _live(game_id)
+        if want:
+            _open(game_id)["ready"].add(player_id)
+        elif lobby is not None:
+            lobby["ready"].discard(player_id)
         frame, pids = _settle(game_id)
     _send(game_id, frame, pids, skip=player_id)
     # a game that holds nobody (or no longer exists) lets its asker straight through
@@ -153,7 +183,7 @@ def drop(game_id, player_id):
     if lobby is None or player_id not in lobby["ready"]:
         return
     with _lock:
-        lobby = _lobbies.get(game_id)
+        lobby = _live(game_id)
         if lobby is None:
             return
         lobby["ready"].discard(player_id)
@@ -161,39 +191,55 @@ def drop(game_id, player_id):
     _send(game_id, frame, pids)
 
 
-def note_tick(game_id, player_id):
-    """Every tick lands here, so the common case is one dict miss."""
+def note_tick(game_id, player_id, cached=False):
+    """Every tick lands here. A cached one (the fast path) reads nothing, so it only counts
+    into an open lobby; a slow one opens the lobby of a game that holds New Game."""
     lobby = _lobbies.get(game_id)
-    if lobby is None or player_id in lobby["ticked"]:
+    if lobby is not None and player_id in lobby["ticked"] and not _over(lobby):
+        return
+    if lobby is None and (cached or _quiet.get(game_id, 0) > monotonic()):
         return
     try:
+        if lobby is None and not _waits(game_id):
+            _quiet[game_id] = monotonic() + QUIET_TTL
+            return
         with _lock:
-            lobby = _lobbies.get(game_id)
-            if lobby is None:
+            if _live(game_id) is None and cached:
                 return
-            lobby["ticked"].add(player_id)
-            frame, pids = _settle(game_id)
+            ticked = _open(game_id)["ticked"]
+            ticked.add(player_id)
+            try:
+                frame, pids = _settle(game_id)
+            except Exception:
+                # the next tick tries again
+                ticked.discard(player_id)
+                raise
         _send(game_id, frame, pids)
     except Exception:
         log.exception("lobby: tick for %s.%s failed", game_id, player_id)
 
 
 def changed(game_id):
-    """The seats changed (a join or a removal)."""
+    """The seats changed (a join or a removal). Never raises: the change has already landed."""
     game_id = int(game_id)
     if game_id not in _lobbies:
         return
-    with _lock:
-        frame, pids = _settle(game_id)
-    _send(game_id, frame, pids)
+    try:
+        with _lock:
+            if _live(game_id) is None:
+                return
+            frame, pids = _settle(game_id)
+        _send(game_id, frame, pids)
+    except Exception:
+        log.exception("lobby: seat change in %s failed", game_id)
 
 
 def force(game_id):
     """The owner's Start now: whoever is ready goes, and nothing cancels it."""
     game_id = int(game_id)
     with _lock:
-        if game_id not in _lobbies:
-            _lobbies[game_id] = {"ready": set(), "ticked": set(), "forced": False}
+        if _live(game_id) is None:
+            _open(game_id)
         frame, pids = _settle(game_id, force=True)
     _send(game_id, frame, pids)
     return frame is not None
@@ -202,4 +248,4 @@ def force(game_id):
 def ready_pids(game_id):
     """The seats a board page shows as ready."""
     lobby = _lobbies.get(int(game_id))
-    return sorted(lobby["ready"] | lobby["ticked"]) if lobby else []
+    return sorted(lobby["ready"] | lobby["ticked"]) if lobby and not _over(lobby) else []

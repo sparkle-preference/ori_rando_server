@@ -724,6 +724,34 @@ def mp_wait_older_dll(stack):
     return j
 
 
+def mp_wait_older_dlls_only(stack):
+    """With no seat on a dll that readies, the seats' ticks start the board by themselves."""
+    j = Judge("mp_wait_older_dlls_only")
+    gid = _lobby_board(stack, j, mpWait=1, seed="wait3")
+    j.check("the board waits", _board(stack, gid).get("mp_wait") is True)
+    _, goals = fetch_goals(stack, gid, 1)
+    goal = sorted(goal_shapes_from(goals))[0]
+    clients = []
+    for pid in (1, 2):
+        seed = requests.get(stack.base_url + "/bingo/game/%s/seed/%s" % (gid, pid), timeout=60).text
+        c = WsClient(stack.base_url, seed, tick_period=0.12, rng_seed=pid)
+        # well past the 3 s countdown
+        c.plan = [(60, "complete_goal", (goal,))]
+        clients.append(c)
+    began = time.time()
+    run_clients(*clients)
+    j.check("the clients played without errors", not any(c.errors for c in clients),
+            repr([c.errors for c in clients]))
+    board = _board(stack, gid)
+    posix = board.get("start_time_posix") or 0
+    j.check("their ticks started it without a ready or Start now", began + 2 < posix < began + 8,
+            "posix %r, began %r" % (posix, began))
+    by_name = {card["name"]: card for card in board.get("cards", [])}
+    done = by_name.get(goal, {}).get("completed_by") or []
+    j.equal("reports after the start land", sorted(done), [1, 2])
+    return j
+
+
 def bingo_clock_backdate(stack):
     """Without a synced start the clock is the first reporter's New Game."""
     j = Judge("bingo_clock_backdate")
@@ -746,4 +774,5 @@ def bingo_clock_backdate(stack):
 ALL = [solo_ws, solo_legacy, mw2, mw_bingo_solo_optin, mw_bingo_two_boards,
        mw_bingo_no_owner, ap_real_room, ap_enemy_rando, ap_bingo_goal, bingo_reroll_flow,
        mw4_concurrency, shared_bingo_teams, ws_fallback_limit,
-       mp_wait_bingo, mp_wait_start_now, mp_wait_older_dll, bingo_clock_backdate]
+       mp_wait_bingo, mp_wait_start_now, mp_wait_older_dll, mp_wait_older_dlls_only,
+       bingo_clock_backdate]

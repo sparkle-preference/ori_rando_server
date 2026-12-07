@@ -81,7 +81,6 @@ def tick(game_id, player_id, payload):
         # read before the fast path returns
         ap_bridge.request_hints(game_id, player_id, payload.get("aph"))
         ap_bridge.note_deaths(game_id, player_id, payload.get("dl"))
-    lobby.note_tick(int(game_id), int(player_id))
     x = payload.get("x")
     y = payload.get("y")
     gpid = (game_id, player_id)
@@ -92,7 +91,9 @@ def tick(game_id, player_id, payload):
         fields.append("e%s" % doors)
     checksum = bfield_checksum(fields)
     armed, cached_output = Cache.get_tick_cache(gpid)
-    if armed == checksum and cached_output:
+    cached = armed == checksum and bool(cached_output)
+    lobby.note_tick(int(game_id), int(player_id), cached)
+    if cached:
         Cache.set_pos(game_id, player_id, x, y)
         return 200, cached_output
     # armed before the read, so a grant that busts it mid-tick sends the next tick down here too

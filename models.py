@@ -1319,7 +1319,7 @@ class BingoGameData(ndb.Model):
     boards           = ndb.LocalStructuredProperty(BingoWorldBoard, repeated=True)
     start_time       = ndb.DateTimeProperty()
     started          = ndb.BooleanProperty(default=True)
-    # unread: every board starts its own clock now
+    # unread
     auto_start       = ndb.BooleanProperty(default=False)
     # MPWait: the clock waits for the lobby's start instead of the first report
     mp_wait          = ndb.BooleanProperty(default=False)
@@ -2661,6 +2661,7 @@ class Game(ndb.Model):
         self.hls = []
         self.has_history = False
         self.start_time = utcnow()
+        self.go_time = None
         for player in self.get_players():
             player.reset()
         # chunks outlive Player.history, and Game.history() reads both

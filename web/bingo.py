@@ -641,6 +641,8 @@ def bingo_userboard_tick(name, game_id):
     res = bingo.get_json(first)
     add_client_offset(res, now)
     res["marks"], res["line_marks"] = split_marks(Cache.get_marks(game_id))
+    if res.get("mp_wait"):
+        res["ready"] = lobby.ready_pids(game_id)
     return json_resp(res)
 
 

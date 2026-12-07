@@ -1,20 +1,30 @@
 """MPWait: the lobby's start/cancel rules, the backdated bingo clock, and the flag.
 
-The lobby cases stub its two datastore seams (_load, _store_go); nothing here needs an emulator.
+The lobby cases stub its datastore seams (_load, _waits, _store_go); only GameReset needs the
+emulator.
 
 Run from the repo root:  python -m unittest test.lobby_test -v
 """
+import json
 import unittest
 from datetime import datetime, timedelta
 
+import google.auth.credentials
 from google.cloud import ndb
 
 import lobby
+import main
+import models
 import ws
-from models import BingoCard, BingoCardProgress, BingoEvent, BingoGameData, BingoTeam, Player
+from cache import Cache
+from models import (BingoCard, BingoCardProgress, BingoEvent, BingoGameData, BingoTeam, Game,
+                    Player, User)
 from seedbuilder.seedparams import MultiplayerOptions, SeedGenParams
-from test.ndb_base import NdbTestCase
+from test.bingo_reroll_test import _FakeNdbClient
+from test.ndb_base import EmulatorTestCase, NdbTestCase
 from util import utcnow
+from web import bingo as bingo_routes
+from web.responses import text_resp
 
 GID = 77
 
@@ -23,26 +33,37 @@ class LobbyCase(unittest.TestCase):
     def setUp(self):
         self.seats = [1, 2]
         self.waits = True
+        self.broken = False
         self.go = None
         self.stores = []
         self.sent = []
         self.loads = 0
-        self._real = (lobby._load, lobby._store_go, lobby._sender)
+        self.checks = 0
+        self._real = (lobby._load, lobby._waits, lobby._store_go, lobby._sender, lobby.GO_DELAY)
         lobby._load = self.load
+        lobby._waits = self.check
         lobby._store_go = self.store
         lobby.set_sender(lambda gpid, frame: self.sent.append((gpid[1], frame)))
         lobby._lobbies.clear()
+        lobby._quiet.clear()
 
     def tearDown(self):
-        lobby._load, lobby._store_go, lobby._sender = self._real
+        lobby._load, lobby._waits, lobby._store_go, lobby._sender, lobby.GO_DELAY = self._real
         lobby._lobbies.clear()
+        lobby._quiet.clear()
 
     def load(self, game_id):
         self.loads += 1
+        if self.broken:
+            raise RuntimeError("datastore down")
         if not self.waits:
             return None
         names = {1: "Ana", 2: "Bo", 3: "Cy"}
         return lobby._State(None, None, list(self.seats), names, self.go)
+
+    def check(self, game_id):
+        self.checks += 1
+        return self.waits and self.go is None
 
     def store(self, game_id, state, when):
         self.stores.append(when)
@@ -100,18 +121,51 @@ class LobbyRules(LobbyCase):
         self.assertEqual(len(self.stores), 1)
         self.assertIsNotNone(self.go)
 
-    def test_a_tick_outside_a_lobby_reads_nothing(self):
+    def test_older_dlls_alone_start_it_with_their_ticks(self):
+        lobby.note_tick(GID, 1)
+        self.assertEqual(self.stores, [])
         lobby.note_tick(GID, 2)
-        self.assertEqual(self.loads, 0)
+        self.assertEqual(len(self.stores), 1)
+        self.assertIsNotNone(self.go)
 
-    def test_a_ticking_seat_is_ready_again_on_its_next_tick(self):
+    def test_a_cached_tick_reads_nothing(self):
+        lobby.note_tick(GID, 2, cached=True)
+        self.assertEqual((self.checks, self.loads, lobby._lobbies), (0, 0, {}))
+
+    def test_a_game_that_holds_nobody_is_checked_once(self):
+        self.waits = False
+        lobby.note_tick(GID, 1)
+        lobby.note_tick(GID, 2)
+        self.assertEqual((self.checks, self.loads, lobby._lobbies), (1, 0, {}))
+
+    def test_a_ticked_seat_stays_ready_when_the_waiting_back_out(self):
         lobby.ready(GID, 1, True)
         lobby.note_tick(GID, 2)
         lobby.ready(GID, 1, False)
         self.assertEqual(self.stores[-1], None)
         lobby.ready(GID, 1, True)
+        self.assertIsNotNone(self.go)
+
+    def test_a_tick_that_fails_to_settle_is_counted_by_the_next(self):
+        lobby.ready(GID, 1, True)
+        self.broken = True
+        with self.assertLogs(level="ERROR"):
+            lobby.note_tick(GID, 2)
+        self.broken = False
         lobby.note_tick(GID, 2)
         self.assertIsNotNone(self.go)
+
+    def test_a_lobby_ends_at_its_start(self):
+        lobby.GO_DELAY = timedelta(0)
+        lobby.note_tick(GID, 1)
+        lobby.note_tick(GID, 2)
+        self.assertEqual(len(self.stores), 1)
+        # a reset clears the stored start
+        self.go = None
+        lobby.note_tick(GID, 1)
+        self.assertEqual(len(self.stores), 1)
+        lobby.note_tick(GID, 2)
+        self.assertEqual(len(self.stores), 2)
 
     def test_after_the_start_a_late_player_goes_at_once(self):
         self.go = utcnow() - timedelta(seconds=40)
@@ -149,6 +203,75 @@ class ReadyFrame(LobbyCase):
         self.assertEqual(ws.handle_frame(GID, 1, "ready:1"), ("wait:|1:1:Ana;2:0:Bo", False))
         ws.handle_frame(GID, 1, "ready:0")
         self.assertEqual(lobby.ready_pids(GID), [])
+
+
+class _WaitingBoard(object):
+    def get_json(self, initial=False, players=None):
+        return {"cards": [], "teams": {}, "gameId": GID, "mp_wait": True}
+
+
+class BoardRoutes(LobbyCase):
+    """The real bingo routes around the lobby, every read under them stubbed."""
+
+    @classmethod
+    def setUpClass(cls):
+        creds = google.auth.credentials.AnonymousCredentials()
+        cls.ndb_client = ndb.Client(project="unit-test", credentials=creds)
+
+    def setUp(self):
+        super().setUp()
+        ctx = self.ndb_client.context()
+        ctx.__enter__()
+        self.addCleanup(ctx.__exit__, None, None, None)
+        for owner, name in [(models, "client"), (bingo_routes, "_bingo_add_player_inner"),
+                            (bingo_routes, "_bingo_remove_player_inner")]:
+            self.addCleanup(setattr, owner, name, getattr(owner, name))
+        for model, name in [(BingoGameData, "with_id"), (User, "get")]:
+            self.addCleanup(setattr, model, name, model.__dict__[name])
+        self.addCleanup(setattr, main.app, "secret_key", main.app.secret_key)
+        main.app.secret_key = main.app.secret_key or "lobby-test"
+        models.client = _FakeNdbClient()
+        BingoGameData.with_id = staticmethod(lambda gid: _WaitingBoard())
+        User.get = staticmethod(lambda: None)
+        self.client = main.app.test_client()
+
+    def test_both_board_fetches_say_who_is_ready(self):
+        lobby.ready(GID, 1, True)
+        Cache.set_latest_bingo_game("lobbywatcher", GID)
+        paths = ["/bingo/game/%s/fetch?first=1" % GID, "/bingo/userboard/lobbywatcher/fetch/%s" % GID]
+        for path in paths:
+            res = self.client.get(path)
+            self.assertEqual(res.status_code, 200, path)
+            self.assertEqual(json.loads(res.get_data(as_text=True)).get("ready"), [1], path)
+
+    def test_a_lobby_failure_never_fails_a_join_or_a_removal(self):
+        lobby.ready(GID, 1, True)
+        bingo_routes._bingo_add_player_inner = lambda gid, pid: text_resp("seated")
+        bingo_routes._bingo_remove_player_inner = lambda gid, pid: text_resp("removed")
+        self.broken = True
+        answers = [("/bingo/game/%s/add/2" % GID, "seated"), ("/bingo/game/%s/remove/2" % GID, "removed")]
+        for path, body in answers:
+            with self.assertLogs(level="ERROR"):
+                res = self.client.get(path)
+            self.assertEqual((res.status_code, res.get_data(as_text=True)), (200, body), path)
+
+
+class GameReset(EmulatorTestCase):
+    GID = 77003
+
+    def setUp(self):
+        super().setUp()
+        lobby._lobbies.clear()
+        self.addCleanup(lobby._lobbies.clear)
+
+    def test_a_reset_game_holds_its_players_again(self):
+        params = SeedGenParams(id=77004, seed="reset", players=2,
+                               sync=MultiplayerOptions(mp_wait=True))
+        Game(id=self.GID, players=[], params=params.put(), has_history=False,
+             go_time=utcnow() - timedelta(minutes=5)).put()
+        self.assertTrue(lobby.ready(self.GID, 1, True).startswith("wait:-"))
+        Game.get_by_id(self.GID, use_cache=False).reset()
+        self.assertEqual(lobby.ready(self.GID, 1, True), "wait:|1:1:Player 1;2:0:Player 2")
 
 
 def board(**fields):
