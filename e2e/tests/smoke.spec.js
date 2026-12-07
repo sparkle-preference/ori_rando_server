@@ -42,7 +42,7 @@ test("a bingo board's squares carry their help", async ({ page }) => {
     await expect(cards).toHaveCount(25, { timeout: 60000 });
     // every square renders its "?" (the server-side sweep guarantees the text;
     // this guarantees the rendering path), and one actually opens
-    await expect(board.locator(".card-footer button", { hasText: "?" })).toHaveCount(25);
-    await board.locator(".card-footer button", { hasText: "?" }).first().click();
+    await expect(board.locator("button.bingo-help")).toHaveCount(25);
+    await board.locator("button.bingo-help").first().click();
     await expect(board.locator(".popover-body")).not.toBeEmpty();
 });
