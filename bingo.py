@@ -1,7 +1,7 @@
 from collections import defaultdict
 import logging as log
 
-from models import BingoCard
+from models import BingoCard, CORNERS, SYMMETRY_FAMILY, SYMMETRY_PAIRS, lines_by_index, touching
 
 # here, not in web/: presets, the generator and the bingo routes all build it
 def bingo_board_url(game, params, disc=None, team_max=None):
@@ -392,6 +392,85 @@ class DefeatGoal(BingoGoal):
             card.subgoals.append(BoolGoal(key, disp_name = label).to_card(rand).to_json([], True))
         return card
 
+BREADTH_ZONES = ["Glades", "Grove", "Grotto", "Blackroot", "Swamp", "Ginso", "Valley", "Misty", "Forlorn", "Sorrow", "Horu"]
+
+class BreadthGoal(BingoGoal):
+    """"Collect P pickups each in Z zones": a count over the zone pickup counters, each done at P."""
+    goalType = "multi"
+    def __init__(self, each_func, zones_func):
+        self.name = "Breadth"
+        self.each_func = each_func
+        self.zones_func = zones_func
+        self.tags = set()
+        self.help_lines = [
+            "A zone counts once you have collected that many pickups in it. Any zones will do.",
+            "Unfinished zones show how many pickups you have there so far.",
+            "Mapstone turn-ins are not in any zone.",
+        ]
+
+    def to_card(self, rand, banned = {}):
+        each, zones = self.each_func(), self.zones_func()
+        if each <= 2:
+            # few pickups in few zones is a square the seed completes for you
+            zones = max(zones, 7)
+        free = len([zone for zone in BREADTH_ZONES if zone not in ZONE_NEEDS])
+        card = self.card(
+            needs = set(ZONE_NEEDS.values()) if zones > free else (),
+            name = self.name,
+            disp_name = "Collect a pickup in %s zones" % zones if each == 1 else "Collect %s pickups each in %s zones" % (each, zones),
+            help_lines = self.help_lines[:],
+            goal_type = "multi",
+            target = zones,
+            early = False
+        )
+        card.goal_method = "count"
+        for zone in BREADTH_ZONES:
+            sub = IntGoal("PickupsIn%s" % zone, zone, [], lambda: each).to_card(rand)
+            card.subgoals.append(sub.to_json([], True))
+        return card
+
+# the client's counter, the area, its areas.ori locations, the needs of the hardest of them, and what the help says counts
+CLEAR_OUT_AREAS = [
+    ("ClearDeathGauntlet", "Death Gauntlet",
+     ("DeathGauntletExp", "DeathGauntletEnergyCell", "DeathGauntletStompSwim", "DeathGauntletSwimEnergyDoor",
+      "DeathGauntletRoofHealthCell", "DeathGauntletRoofPlant"), ("Blue",),
+     "The Exp orb and energy cell inside, the two pickups in its water, and the health cell and plant on its roof."),
+    ("ClearSpiderLake", "Spider Lake",
+     ("GroveSpiderWaterSwim", "GroveAboveSpiderWaterExp", "GroveAboveSpiderWaterHealthCell", "GroveAboveSpiderWaterEnergyCell"),
+     ("Grenade",),
+     "The pickup underwater, and the Exp orb, health cell and energy cell above the water."),
+    ("ClearOuterSwamp", "Outer Swamp",
+     ("OuterSwampAbilityCell", "OuterSwampStompExp", "OuterSwampHealthCell", "OuterSwampMortarPlant", "OuterSwampGrenadeExp",
+      "OuterSwampMortarAbilityCell"), ("Grenade",),
+     "Two ability cells, two Exp orbs, the health cell and the plant. The pickups at the Swamp entrance are not part of it."),
+    ("ClearInnerSwamp", "Inner Swamp",
+     ("InnerSwampDrainExp", "InnerSwampHiddenSwimExp", "InnerSwampSwimLeftKeystone", "InnerSwampSwimRightKeystone",
+      "InnerSwampSwimMapstone", "InnerSwampStompExp", "InnerSwampEnergyCell"), ("Stomp",),
+     "Three Exp orbs, two keystones, the mapstone and the energy cell."),
+]
+# too rough for anything but a hard board
+CLEAR_OUT_HARD = {"ClearInnerSwamp"}
+
+class ClearOutGoal(BingoGoal):
+    """"Clear out <area>": every pickup in one named corner of the map, counted by the client."""
+    goalType = "int"
+    def __init__(self, areas):
+        self.name = "ClearOut"
+        self.areas = areas
+        self.tags = set()
+
+    def to_card(self, rand, banned = {}):
+        name, area, locs, needs, what = rand.choice(self.areas)
+        return self.card(
+            needs = needs,
+            name = name,
+            disp_name = "Clear out %s" % area,
+            help_lines = ["Collect every pickup in the area.", what],
+            goal_type = "int",
+            target = len(locs),
+            early = False
+        )
+
 def namef(verb, noun = None, plural_form = None):
     """A list goal's heading: join is "any" or "each" of its subgoals, or "" for one or a count."""
     if noun and not plural_form:
@@ -596,6 +675,8 @@ class BingoGenerator(object):
             zone_pickups("Forlorn",    (3, 6),   (5, 9),   (8, 10)),
             zone_pickups("Sorrow",     (7, 14),  (8, 19),  (16, 26)),
             zone_pickups("Horu",       (4, 10),  (7, 15),  (10, 19)),
+            BreadthGoal(r((1, 3), (2, 5), (4, 8), flat=True), r((6, 8), (7, 10), (9, 11), flat=True)),
+            ClearOutGoal([area for area in CLEAR_OUT_AREAS if hard or area[0] not in CLEAR_OUT_HARD]),
             GoalGroup(
                 name = "CompleteHoruRoom", 
                 name_func = namef("Complete", "Horu room"),
@@ -748,11 +829,25 @@ class BingoGenerator(object):
                 goals = [
                     BoolGoal(name = "Forlorn Ruins", help_lines = ["Completed once you reach the plant at the end of the Forlorn escape"], needs = ["Forlorn"]),
                     BoolGoal(name = "Ginso Tree", help_lines = ["Completed once you recieve the pickup at vanilla clean water" if rando else "Completed once you recieve clean water"], needs = ["Ginso"]),
-                    BoolGoal(name = "Mount Horu", help_lines = ["Completed once you finish the last room of the Horu escape. If this is not your last goal, Alt+R once you regain control of Ori!"], needs = ["Horu"]),
+                    BoolGoal(name = "Mount Horu", help_lines = ["Completed once you finish the last room of the Horu escape. With your board unfinished, that returns you to your last save."], needs = ["Horu"]),
                 ],
                 methods = [
                     ("or",    r((1, 3), (1, 2), (1, 1), flat=True)),
                     ("and",   r((1, 1), (1, 2), (2, 3), flat=True)),
+                ]
+            ),
+            # Ginso's escape cannot be run twice, so a clean run of it would be missable
+            GoalGroup(
+                name = "CleanEscape",
+                name_func = lambda join, plural: "Escape %s dungeon unharmed" % join if join else "Escape unharmed",
+                help_lines = ["Take no damage from the start of the escape to its end. Dying gives you a fresh attempt."],
+                goals = [
+                    BoolGoal(name = "Forlorn Ruins", help_lines = ["The escape can be restarted from the room it begins in"], needs = ["Forlorn"]),
+                    BoolGoal(name = "Mount Horu", help_lines = ["Finishing the escape with your board unfinished returns you to your last save, so you can run it again"], needs = ["Horu"]),
+                ],
+                methods = [
+                    ("or",    r((1, 2), (1, 2), (1, 1), flat=True)),
+                    ("and",   r((1, 1), (1, 1), (1, 2), flat=True)),
                 ]
             ),
             GoalGroup(
@@ -959,7 +1054,35 @@ class BingoGenerator(object):
                         ],
                     tags=["early", "meta", "symmetry"]
                     ),
+                    # placement picks its two lines and names it after them
+                    BoolGoal("Balance",
+                    disp_name = "Balance two lines",
+                    help_lines = [
+                        "Two lines are balanced when they have the same number of completed squares.",
+                        "You can regain and lose this square based on changes to your bingo board."
+                        ],
+                    tags=["early", "meta", "symmetry"]
+                    ),
                 ]
+            # counted from the board: placement keeps meta squares out of what they count
+            goals += [
+                GoalGroup(
+                    name = "Corners",
+                    name_func = namef("Activate", "corner"),
+                    help_lines = ["The corners are A1, E1, A5, and E5.", "To activate a square, complete the goal specified on that square."],
+                    goals = [BoolGoal(corner) for corner in ["A1", "E1", "A5", "E5"]],
+                    methods = [("count", r((2, 3), (3, 4), (4, 4), flat=True))],
+                    tags = ["meta"]
+                ),
+                GoalGroup(
+                    name = "Neighbors",
+                    name_func = namef("Activate", "neighbor"),
+                    help_lines = ["Neighbors are the squares directly above, below, left, and right of this one.", "To activate a square, complete the goal specified on that square."],
+                    goals = [BoolGoal(side) for side in ["Above", "Below", "Left", "Right"]],
+                    methods = [("count", r((2, 3), (2, 3), (3, 4), flat=True))],
+                    tags = ["meta"]
+                ),
+            ]
             goals.append(GoalGroup(
                     name = "Activate Squares",
                     name_func = namef("Activate", "square"),
@@ -1046,7 +1169,8 @@ class BingoGenerator(object):
                 banned["methods"].append(card.goal_method)
                 card.goal_method = card.goal_method.strip('_')
                 banned["goals"] += [subgoal["name"] for subgoal in card.subgoals]
-            if "symmetry" in goal.tags and rand.random()<.8:
+            # a second card closes the family, so a board never holds three
+            if "symmetry" in goal.tags and (rand.random()<.8 or any(c.name in SYMMETRY_FAMILY for c in cards)):
                  # (you can have both at most 20% of the time. bc it kinda sucks.)
                 goals = [goal for goal in goals if not "symmetry" in goal.tags]
             groupSeen[goal.name] = (repeats+1, banned["goals"], banned["methods"])
@@ -1099,6 +1223,32 @@ class BingoGenerator(object):
                         [row_3.remove(i) for i in [10, 14] if i in row_3]
                     i = rand.choice(row_3)
                     cards[h_sym], cards[i] = cards[i], cards[h_sym]
+            find = lambda name: next((i for i, card in enumerate(cards) if card.name == name), None)
+            def move(i, spots):
+                j = rand.choice(spots)
+                cards[i], cards[j] = cards[j], cards[i]
+                return j
+            # the squares Corners and Neighbors count stay plain, as Activate Squares targets do
+            fixed = {i for i, card in enumerate(cards) if card.name in SYMMETRY_PAIRS}
+            plain_only = set(CORNERS) if find("Corners") is not None else set()
+            n = find("Neighbors")
+            if n is not None:
+                # enough sides for its count, and none of them a symmetry square, which can't move away
+                fits = [i for i in range(25) if i not in fixed | plain_only and len(touching(i)) >= cards[n].target and not fixed & set(touching(i))]
+                if n not in fits:
+                    n = move(n, fits)
+                plain_only |= set(touching(n))
+            for i in range(25):
+                if cards[i].meta and i in plain_only:
+                    move(i, [j for j in range(25) if not cards[j].meta and j not in plain_only])
+            b = find("Balance")
+            if b is not None:
+                # HorizSym balances rows by itself and VertSym columns, so Balance takes the other kind
+                kind = "Col" if find("HorizSym") is not None else "Row" if find("VertSym") is not None else rand.choice(["Row", "Col"])
+                # never its own line or a symmetry square's: it must not read itself, or a square that reads it
+                lines = [name for name, line in lines_by_index.items() if name.startswith(kind) and not set(line) & (fixed | {b})]
+                cards[b].lines = sorted(rand.sample(lines, 2))
+                cards[b].disp_name = "Balance %s %s and %s" % ("rows" if kind == "Row" else "columns", cards[b].lines[0][-1], cards[b].lines[1][-1])
             # activate squares needs to target non-meta squares
             if "Activate Squares" in metas_by_name:
                 non_metas = set([i for i, card in enumerate(cards) if not card.meta])
@@ -1106,7 +1256,7 @@ class BingoGenerator(object):
                                 for row in range(5) for (col,col_name) in enumerate(["A","B","C","D","E"]) # cartesian product - all squares 
                                 if 5*row+col in non_metas] # i wanted to just have the non_metas definition here but it'd recalc every time...
                 rand.shuffle(subgoals_json)
-                cards_to_update = metas_by_name["Activate Squares"]
+                cards_to_update = [i for i, card in enumerate(cards) if card.name == "Activate Squares"]
                 while cards_to_update:
                     c = cards[cards_to_update.pop()]
                     c.subgoals = [subgoals_json.pop() for _ in c.subgoals]

@@ -9,9 +9,9 @@ Run from the repo root:  python3 -m unittest test.bingogen_test -v
 import random
 import unittest
 
-from bingo import (BingoGenerator, BoolGoal, DefeatGoal, GoalGroup, JourneyGoal, a_kind, defeat_key, defeat_zones, journey_key,
-                   journey_pairs, namef, spawn_early_zones, DEFEAT_HELP, DEFEAT_ZONES, EARLY_DEFEATS, SPAWN_AREAS,
-                   SPAWN_CLUSTER, SPAWN_TELEPORTERS)
+from bingo import (BingoGenerator, BoolGoal, ClearOutGoal, DefeatGoal, GoalGroup, JourneyGoal, a_kind, defeat_key, defeat_zones,
+                   journey_key, journey_pairs, namef, spawn_early_zones, CLEAR_OUT_AREAS, CLEAR_OUT_HARD, DEFEAT_HELP,
+                   DEFEAT_ZONES, EARLY_DEFEATS, SPAWN_AREAS, SPAWN_CLUSTER, SPAWN_TELEPORTERS)
 
 # BingoEnemyKinds.Kinds and RandomizerTrackedDataManager.Zones in the client, verbatim:
 # a Defeat subgoal named outside these never completes.
@@ -26,6 +26,10 @@ CLIENT_TELEPORTERS = [
     "swamp", "sorrowPass", "sunkenGlades", "moonGrotto", "mangroveFalls", "valleyOfTheWind",
     "spiritTree", "mangroveB", "horuFields", "ginsoTree", "forlorn", "mountHoru",
 ]
+
+# The Clear out counters in BingoController.Init, with how many locations each counts.
+# A card asking for more than its counter holds never completes.
+CLIENT_CLEAR_OUT = {"ClearDeathGauntlet": 6, "ClearSpiderLake": 4, "ClearOuterSwamp": 6, "ClearInnerSwamp": 7}
 
 
 def make_goal(easy=False, hard=False, pairs=None, disp=None):
@@ -287,8 +291,8 @@ class TestSpawnEarlyZones(unittest.TestCase):
 class TestClusterEarlyGoals(unittest.TestCase):
     """Spidersack and Blackroot-crusher goals assume the opening cluster."""
 
-    def _early_names(self, spawn, group):
-        return {sg["name"] for card in roll_boards(spawn, boards=120)
+    def _early_names(self, spawn, group, boards=120):
+        return {sg["name"] for card in roll_boards(spawn, boards=boards)
                 if card.name == group and card.early for sg in card.subgoals}
 
     def test_pickup_locations_are_early_only_in_the_cluster(self):
@@ -316,7 +320,8 @@ class TestClusterEarlyGoals(unittest.TestCase):
         self.assertFalse(self._early_names("Valley", "VanillaEventLocs"))
 
     def test_defeat_pairs_are_early_only_in_the_cluster(self):
-        early = self._early_names("Glades", "Defeat")
+        # early Defeat cards are rare enough that a short roll can miss every one
+        early = self._early_names("Glades", "Defeat", boards=400)
         self.assertTrue(early)
         self.assertLessEqual(early, EARLY_DEFEATS)
         self.assertFalse(self._early_names("Forlorn", "Defeat"))
@@ -616,3 +621,56 @@ class TestHeadings(unittest.TestCase):
                         self.assertIn(" %s" % j["join"], j["disp_name"])
                     for old in ("EITHER", "BOTH", "EACH", "ANY", " this "):
                         self.assertNotIn(old, j["disp_name"])
+
+
+def difficulty_boards(difficulty, boards=80):
+    for seed in range(boards):
+        yield BingoGenerator.get_cards(random.Random("%s%s" % (difficulty, seed)), 25, rando=seed % 2 == 0, difficulty=difficulty)
+
+
+class TestClearOut(unittest.TestCase):
+    def dealt(self, difficulty):
+        return [[c.name for c in cards if c.name in CLIENT_CLEAR_OUT] for cards in difficulty_boards(difficulty)]
+
+    def test_every_area_is_one_the_client_counts(self):
+        self.assertEqual({name: len(locs) for name, _, locs, _, _ in CLEAR_OUT_AREAS}, CLIENT_CLEAR_OUT)
+
+    def test_a_board_holds_one_at_most(self):
+        for difficulty in ("easy", "normal", "hard"):
+            self.assertEqual({len(names) for names in self.dealt(difficulty)}, {0, 1}, difficulty)
+
+    def test_the_rough_areas_are_hard_only(self):
+        seen = {difficulty: {name for names in self.dealt(difficulty) for name in names} for difficulty in ("easy", "normal", "hard")}
+        self.assertEqual(seen["hard"], set(CLIENT_CLEAR_OUT))
+        self.assertEqual(seen["normal"], set(CLIENT_CLEAR_OUT) - CLEAR_OUT_HARD)
+        self.assertEqual(seen["easy"], set(CLIENT_CLEAR_OUT) - CLEAR_OUT_HARD)
+
+    def test_a_card_wants_every_pickup_in_its_area(self):
+        for area in CLEAR_OUT_AREAS:
+            name, place, locs, _, what = area
+            card = ClearOutGoal([area]).to_card(random.Random(1))
+            self.assertEqual((card.name, card.goal_type, card.target, card.disp_name), (name, "int", len(locs), "Clear out " + place))
+            self.assertEqual(card.help_lines, ["Collect every pickup in the area.", what])
+
+
+class TestCleanEscape(unittest.TestCase):
+    def group(self, difficulty="normal"):
+        return {g.name: g for g in BingoGenerator.goal_pool(random.Random(1), rando=True, difficulty=difficulty)}["CleanEscape"]
+
+    def cards(self, difficulty):
+        group = self.group(difficulty)
+        return [group.to_card(random.Random(seed), banned={"methods": [], "goals": []}) for seed in range(100)]
+
+    def test_only_the_escapes_that_can_be_run_again(self):
+        self.assertEqual([goal.name for goal in self.group().goals], ["Forlorn Ruins", "Mount Horu"])
+
+    def test_only_hard_asks_for_both(self):
+        shapes = lambda difficulty: {(card.goal_method, len(card.subgoals)) for card in self.cards(difficulty)}
+        self.assertEqual(shapes("easy"), {("or", 1), ("or", 2), ("and", 1)})
+        self.assertEqual(shapes("normal"), {("or", 1), ("or", 2), ("and", 1)})
+        self.assertEqual(shapes("hard"), {("or", 1), ("and", 1), ("and", 2)})
+
+    def test_the_heading_names_the_join(self):
+        names = {(card.goal_method, len(card.subgoals)): card.disp_name for difficulty in ("normal", "hard") for card in self.cards(difficulty)}
+        self.assertEqual(names, {("or", 1): "Escape unharmed", ("and", 1): "Escape unharmed",
+                                 ("or", 2): "Escape any dungeon unharmed", ("and", 2): "Escape each dungeon unharmed"})

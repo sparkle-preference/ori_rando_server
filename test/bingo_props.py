@@ -12,11 +12,12 @@ from collections import Counter
 
 from hypothesis import assume, example, given, note, settings, strategies as st
 
-from bingo import (DEFEAT_NEEDS, DEFEAT_ZONES, NEEDS, NEEDS_BUDGET, SPAWN_AREAS, SPAWN_TELEPORTERS, ZONE_NEEDS,
-                   BingoGenerator, BoolGoal, DefeatGoal, GoalGroup, IntGoal, JourneyGoal, journey_pairs,
-                   with_implied)
+from bingo import (BREADTH_ZONES, CLEAR_OUT_HARD, DEFEAT_NEEDS, DEFEAT_ZONES, NEEDS, NEEDS_BUDGET, SPAWN_AREAS,
+                   SPAWN_TELEPORTERS, ZONE_NEEDS, BingoGenerator, BoolGoal, BreadthGoal, ClearOutGoal, DefeatGoal,
+                   GoalGroup, IntGoal, JourneyGoal, journey_pairs, with_implied)
 from cache import MemcachedCache, _with_marks
-from models import BingoCard, BingoGameData, _pid, lines_by_index, pick_discovery_squares
+from models import (CORNERS, SYMMETRY_FAMILY, SYMMETRY_PAIRS, BingoCard, BingoGameData, _pid, lines_by_index,
+                    pick_discovery_squares, touching)
 from test.bingo_marks_test import _FakeMemcache
 from test.js_bridge import call
 from test.ndb_base import NdbTestCase
@@ -45,12 +46,18 @@ def triangle_peaks_past_the_top(group):
     return (group.range_func.min + group.range_func.max) * 3 / 5 > group.range_func.max
 
 
+def card_names(goal):
+    """The names a goal's cards carry: its own, except a Clear out card, named for its area's counter."""
+    return [area[0] for area in goal.areas] if isinstance(goal, ClearOutGoal) else [goal.name]
+
+
 def assert_board(tc, cards, opts):
     """Caps, needs budget and soundness, journeys, spawn squares, meta placement and discovery layout."""
     pool = pool_for(opts)
     tops = {}
     for g in pool:
-        tops.setdefault(g.name, []).append(g)
+        for name in card_names(g):
+            tops.setdefault(name, []).append(g)
     subs = {(g.name, s.name): s for g in pool for s in getattr(g, "goals", [])}
     hard, easy = opts["difficulty"] == "hard", opts["difficulty"] == "easy"
 
@@ -60,6 +67,7 @@ def assert_board(tc, cards, opts):
         tc.assertIn(name, tops)
         tc.assertLessEqual(n, 2 if name == "Defeat" else max(g.max_repeats for g in tops[name]), name)
     tc.assertLessEqual(sum(n for name, n in names.items() if name.startswith("PickupsIn")), 2)
+    tc.assertLessEqual(sum(n for name, n in names.items() if isinstance(tops[name][0], ClearOutGoal)), 1)
     need_counts = Counter(n for c in cards for n in c.needs)
     for need, most in NEEDS_BUDGET[opts["difficulty"]].items():
         tc.assertLessEqual(need_counts[need], most, need)
@@ -108,6 +116,19 @@ def assert_board(tc, cards, opts):
             tc.assertIn((frm, to), journey_pairs(group.disp_names, easy, hard))
             owed = with_implied(set(group.well_needs.get(frm, ())) | set(group.well_needs.get(to, ())))
             tc.assertTrue(owed <= c.needs, (frm, to, owed, c.needs))
+        elif isinstance(group, ClearOutGoal):
+            _, _, locs, needs, _ = next(area for area in group.areas if area[0] == c.name)
+            tc.assertEqual((c.goal_type, c.target, c.needs), ("int", len(locs), with_implied(set(needs))), c.name)
+            tc.assertTrue(hard or c.name not in CLEAR_OUT_HARD, c.name)
+        elif isinstance(group, BreadthGoal):
+            tc.assertEqual((c.goal_method, [s["name"] for s in c.subgoals]),
+                           ("count", ["PickupsIn%s" % zone for zone in BREADTH_ZONES]))
+            (each,) = {s["target"] for s in c.subgoals}
+            tc.assertTrue(group.each_func.min <= each <= group.each_func.max, each)
+            tc.assertTrue(group.zones_func.min <= c.target <= group.zones_func.max, c.target)
+            tc.assertTrue(each > 2 or c.target >= 7, (each, c.target))
+            free = [zone for zone in BREADTH_ZONES if zone not in ZONE_NEEDS]
+            tc.assertEqual(c.needs, set(ZONE_NEEDS.values()) if c.target > len(free) else set())
         elif isinstance(group, DefeatGoal):
             tc.assertEqual(bool(c.early), all(s["name"] in group.early for s in c.subgoals), c.name)
             for s in c.subgoals:
@@ -144,8 +165,18 @@ def assert_board(tc, cards, opts):
             tc.assertIn(c.square, COL_C)
         if c.name == "HorizSym":
             tc.assertIn(c.square, ROW_3)
-        if c.name in ("VertSym", "HorizSym"):
+        if c.name in SYMMETRY_FAMILY:
             tc.assertFalse(opts["lockout"])
+        if c.name == "Corners":
+            tc.assertFalse([i for i in CORNERS if cards[i].meta])
+        if c.name == "Neighbors":
+            tc.assertGreaterEqual(len(touching(c.square)), c.target, c.square)
+            tc.assertFalse([i for i in touching(c.square) if cards[i].meta], c.square)
+        if c.name == "Balance":
+            tc.assertEqual((len(set(c.lines)), len({line[:3] for line in c.lines})), (2, 1), c.lines)
+            read = {i for line in c.lines for i in lines_by_index[line]}
+            tc.assertFalse([i for i in read if i == c.square or cards[i].name in SYMMETRY_PAIRS], (c.square, c.lines))
+    tc.assertLessEqual(len([c for c in cards if c.name in SYMMETRY_FAMILY]), 2)
     targets = [int(s["name"]) for c in cards if c.name == "Activate Squares" for s in c.subgoals]
     tc.assertEqual(len(targets), len(set(targets)), targets)
     for t in targets:
@@ -246,7 +277,7 @@ def check_picks(tc, board, count, picks):
     tc.assertEqual(len(set(picks)), count, picks)
 
 
-board_cells = st.lists(st.tuples(st.booleans(), st.sampled_from(["Goal"] * 6 + ["VertSym", "HorizSym"])),
+board_cells = st.lists(st.tuples(st.booleans(), st.sampled_from(["Goal"] * 6 + list(SYMMETRY_FAMILY))),
                        min_size=25, max_size=25)
 
 
@@ -395,10 +426,10 @@ class UpdateProps(NdbTestCase):
             if cap in was - now:
                 # a loss lands on its player's second down report after an up one
                 self.assertEqual([sq in r for r in history[pid][-3:]], [True, False, False], sq)
-        for sq, (method, targets) in game.metas.items():
+        for sq, (method, targets, count) in game.metas.items():
             for team in [cap] if lockout else game.members:
                 holds = [(owners[t] == team) if lockout else (team in held[t]) for t in targets]
-                want = any(holds) if method == "or" else all(holds)
+                want = any(holds) if method == "or" else all(holds) if method == "and" else sum(holds) >= count
                 self.assertEqual(team in held[sq], want, (sq, team, method, targets))
 
     def check_teams(self, game, sc, cap, held, owners, places, blackouts):

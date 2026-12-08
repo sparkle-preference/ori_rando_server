@@ -22,17 +22,19 @@
 .bingo-body.is-one-line .bingo-subgoal { white-space: nowrap; }
 .bingo-body.is-one-line .bingo-subgoal > span { max-width: none; }
 .bingo-check { margin-right: .3em; font-weight: bold; color: var(--bingo-complete, var(--teal)); }
+.bingo-tally { margin-right: .3em; font-weight: bold; font-variant-numeric: tabular-nums; }
 .bingo-subgoal.is-done > span { opacity: .6; }
 .bingo-subs.is-row { display: flex; flex-wrap: wrap; justify-content: center; }
 .bingo-subs.is-row .bingo-subgoal { white-space: nowrap; margin: 0 .42em; }
-.bingo-subs.is-row .bingo-check { margin-right: .12em; }
+.bingo-subs.is-row .bingo-check, .bingo-subs.is-row .bingo-tally { margin-right: .12em; }
 .bingo-subs.is-cols { display: grid; grid-template-columns: auto auto; justify-content: center; grid-column-gap: .7em; column-gap: .7em; text-align: left; }
 .bingo-subs.is-cols .bingo-subgoal { white-space: nowrap; }
 /* every name in a column keeps a slot for its check, so a finished one doesn't shift */
-.bingo-subs.is-cols .bingo-check { display: inline-block; width: .95em; margin-right: 0; }
-.bingo-subs.is-cols .bingo-subgoal:not(.is-done) > span::before { content: ""; display: inline-block; width: .95em; }
+.bingo-subs.is-cols .bingo-check, .bingo-subs.is-cols .bingo-tally { display: inline-block; width: .95em; margin-right: 0; }
+.bingo-subs.is-cols .bingo-subgoal:not(.is-done):not(.has-tally) > span::before { content: ""; display: inline-block; width: .95em; }
 .bingo-more { opacity: .7; font-size: .9em; }
 .bingo-count { font-weight: bold; font-size: 1.15em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.bingo-count + .bingo-subs { margin-top: .35em; }
 
 .bingo-help { position: absolute; left: 3px; bottom: 3px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%;
   background: rgba(128, 128, 128, .25); color: inherit; font-size: 15px; line-height: 22px; opacity: .85; cursor: pointer; }

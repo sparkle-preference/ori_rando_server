@@ -14,7 +14,7 @@ from bingo import BingoGenerator, bingo_board_url
 from cache import Cache
 from enums import MultiplayerGameType, Variation
 from models import (BingoEvent, BingoGameData, BingoTeam, BingoWorldBoard, Game,
-                    Player, User, bingo_lock, pick_discovery_squares)
+                    Player, User, bingo_lock, pick_discovery_squares, pick_fog_squares)
 from pickups import AbilityCell, EnergyCell, HealthCell, Multiple, Pickup, Skill
 from seedbuilder.seedparams import bingo_worlds
 from seedbuilder.vanilla import seedtext as vanilla_seed
@@ -190,6 +190,8 @@ def _bingo_reroll_board_inner(game_id):
     bingo.disc_squares = []
     if d:
         bingo.discovery_squares(d)
+    bingo.fog = 0 if bingo.boards else _bingo_fog(d)
+    bingo.fog_squares = pick_fog_squares(bingo.board, seed, bingo.fog) if bingo.fog else []
     lines, squares = param_int("lines"), param_int("squares")
     if lines is not None:
         bingo.bingo_count = lines
@@ -376,7 +378,7 @@ def mw_bingo_worlds(params):
 def owner_board_opts(difficulty, d, meta):
     """The create/reroll modal's settings, for the world it was opened on only. The modal
     posts the whole set, so an absent difficulty, discovery or meta counts too."""
-    opts = {"difficulty": difficulty, "discovery": d or 0, "meta": bool(meta)}
+    opts = {"difficulty": difficulty, "discovery": d or 0, "meta": bool(meta), "fog": _bingo_fog(d)}
     lines, squares = param_int("lines"), param_int("squares")
     if lines is not None:
         opts.update(bingo_count=lines, square_count=None, goal="bingos")
@@ -476,6 +478,9 @@ def build_board(gid, game, params, seed, difficulty, d, lockout, meta, teams_fla
     )
     if base_disc and not per_world:
         bingo.discovery_squares(base_disc)
+    if not per_world:
+        bingo.fog = _bingo_fog(base_disc)
+        bingo.fog_squares = pick_fog_squares(bingo.board, seed, bingo.fog) if bingo.fog else []
 
     if bingo.teams_shared and not bingo.teams_allowed:
         log.warning("Teams are required for shared seeds! Overriding invalid config")
@@ -492,7 +497,7 @@ def bingo_boards_for(params, seed, lockout, owner=None, opts=None, base=None):
         wp = params.world_params(w)
         rules = {"difficulty": wp.bingo_diff, "discovery": wp.bingo_disc, "meta": wp.bingo_meta,
                  "bingo_count": wp.bingo_lines, "square_count": wp.bingo_squares,
-                 "goal": wp.bingo_goal}
+                 "goal": wp.bingo_goal, "fog": 0}
         if w in was:
             rules = {k: getattr(was[w], k) for k in rules}
         if opts and w == owner:
@@ -503,6 +508,7 @@ def bingo_boards_for(params, seed, lockout, owner=None, opts=None, base=None):
         out.append(BingoWorldBoard(
             world=w, board=cards,
             disc_squares=pick_discovery_squares(cards, board_seed, rules["discovery"]) if rules["discovery"] else [],
+            fog_squares=pick_fog_squares(cards, board_seed, rules["fog"]) if rules["fog"] else [],
             **rules))
     return out
 
@@ -574,6 +580,8 @@ def bingo_create_game():
         )
         if d:
             bingo.discovery = d
+        bingo.fog = _bingo_fog(d)
+        bingo.fog_squares = pick_fog_squares(bingo.board, seed, bingo.fog) if bingo.fog else []
         eventStr = _bingo_setup_tail(bingo, now, key.id())
         if show_info:
             bingo.subtitle = " | ".join(sw_parts)
@@ -651,6 +659,11 @@ def _bingo_query_opts(per_world=False):
     # separate boards never share a square to take, and a lockout board gets no meta squares
     lockout = bool(param_int("lockout", 0)) and not per_world
     return param_int("discCount", 0, 0, 25), lockout, param_flag("meta") and not lockout
+
+
+def _bingo_fog(d):
+    """How many squares start fogged. Fog is partial discovery, so discovery replaces it."""
+    return 0 if d else param_int("fog", 0, 0, 24)
 
 
 def _bingo_setup_tail(bingo, now, gid, claim=True):

@@ -1,7 +1,7 @@
 // The bingo board's wording and layout helpers (map/src/bingo_text.js). Run from the repo root: node test/bingo_text_test.mjs
 import test from "node:test"
 import assert from "node:assert/strict"
-import {goal_name, split_join, list_layout, journey_legs, text_scale, cell_size, luminance, card_face} from "../map/src/bingo_text.js"
+import {goal_name, split_join, list_layout, journey_legs, text_scale, cell_size, luminance, card_face, touching, in_fog} from "../map/src/bingo_text.js"
 
 test("a new heading passes through", () => {
     for(let name of ["Visit any tree", "Die to each of", "Collect pickups in Grove", "In Misty, defeat each", ""])
@@ -77,4 +77,22 @@ test("a card's face changes with its subgoals and help, not with a copy", () => 
     assert.notEqual(JSON.stringify(card_face({...card, subgoals: {a: {disp_name: "Door A"}, b: {disp_name: "Door Z"}}})), face)
     assert.notEqual(JSON.stringify(card_face({...card, help_lines: ["Doors in Horu count."]})), face)
     assert.deepEqual(card_face({disp_name: "Die"}), ["Die", undefined, undefined, [], []])
+})
+
+test("touching is the squares that share a side", () => {
+    let sides = (i) => touching(i).sort((a, b) => a - b)
+    assert.deepEqual(sides(0), [1, 5])
+    assert.deepEqual(sides(4), [3, 9])
+    assert.deepEqual(sides(12), [7, 11, 13, 17])
+    assert.deepEqual(sides(22), [17, 21, 23])
+})
+
+test("fog lifts once the square or one beside it is held", () => {
+    let holds = (held) => (i) => held.includes(i)
+    assert.equal(in_fog([12], 12, holds([])), true)
+    assert.equal(in_fog([12], 12, holds([6, 8, 16, 18])), true)
+    assert.equal(in_fog([12], 12, holds([7])), false)
+    assert.equal(in_fog([12], 12, holds([12])), false)
+    assert.equal(in_fog([12], 11, holds([])), false)
+    assert.equal(in_fog([4], 4, holds([5])), true)
 })

@@ -10,7 +10,8 @@ from google.cloud import ndb
 from hypothesis import strategies as st
 
 from bingo import SPAWN_TELEPORTERS, BingoGenerator
-from models import BingoCard, BingoCardProgress, BingoGameData, BingoTeam, Player, pick_discovery_squares
+from models import (CORNERS, BingoCard, BingoCardProgress, BingoGameData, BingoTeam, Player, pick_discovery_squares,
+                    touching)
 
 # far above what any finishing board draws, so only a loop that never ends reaches it
 DRAW_CAP = 20000
@@ -106,13 +107,26 @@ ROSTERS = [[[1]], [[1], [2]], [[1, 2]], [[1, 2], [3]], [[1], [2], [3, 4]]]
 
 
 @st.composite
-def activate_cards(draw):
-    """{square: (method, targets)}: up to three Activate Squares cards, each aimed at non-meta squares."""
-    squares = draw(st.lists(st.integers(0, 24), unique=True, max_size=3))
-    others = [i for i in range(25) if i not in squares]
-    return {sq: (draw(st.sampled_from(["or", "and"])),
-                 draw(st.lists(st.sampled_from(others), unique=True, min_size=1, max_size=3)))
-            for sq in squares}
+def meta_cards(draw):
+    """{square: (method, squares read, count)}: up to three Activate Squares cards, a Neighbors and a Corners, all
+    reading non-meta squares. count is None unless the method is "count"."""
+    out = {}
+    neighbors, corners = draw(st.booleans()), draw(st.booleans())
+    free = [i for i in range(25) if not (corners and i in CORNERS)]
+    if neighbors:
+        sq = draw(st.sampled_from(free))
+        out[sq] = ("count", touching(sq), draw(st.integers(1, len(touching(sq)))))
+        free = [i for i in free if i != sq and i not in touching(sq)]
+    if corners:
+        sq = draw(st.sampled_from(free))
+        out[sq] = ("count", list(CORNERS), draw(st.integers(1, 4)))
+        free.remove(sq)
+    squares = draw(st.lists(st.sampled_from(free), unique=True, max_size=3))
+    others = [i for i in range(25) if i not in squares and i not in out]
+    out.update({sq: (draw(st.sampled_from(["or", "and"])),
+                     draw(st.lists(st.sampled_from(others), unique=True, min_size=1, max_size=3)), None)
+                for sq in squares})
+    return out
 
 
 # (index into the roster's pids, replaces that player's last report, else toggles it, squares)
@@ -132,7 +146,7 @@ update_scenarios = st.fixed_dictionaries({
     "lockout": st.booleans(),
     "goal": st.one_of(st.tuples(st.just("squares"), st.integers(1, 25)),
                       st.tuples(st.just("bingos"), st.integers(1, 4))),
-    "metas": activate_cards(),
+    "metas": meta_cards(),
     "reports": report_runs(),
 }).map(lambda sc: dict(sc, metas={}) if sc["lockout"] else sc)
 
@@ -146,7 +160,7 @@ def stub_player_txns(tc):
 
 
 class UpdateGame(object):
-    """A bool board plus Activate Squares cards, teams and players, with datastore writes and the render stubbed."""
+    """A bool board plus meta cards, teams and players, with datastore writes and the render stubbed."""
 
     def __init__(self, sc):
         roster = sc["roster"]
@@ -160,7 +174,11 @@ class UpdateGame(object):
             p.put = lambda *a, **k: None
         bgd = BingoGameData(id=UPDATE_GID)
         bgd.board = [BingoCard(name="S%d" % i, goal_type="bool", square=i) for i in range(25)]
-        for sq, (method, targets) in self.metas.items():
+        for sq, (method, targets, count) in self.metas.items():
+            if method == "count":
+                bgd.board[sq] = BingoCard(name="Corners" if targets == list(CORNERS) else "Neighbors", goal_type="multi",
+                                          goal_method="count", target=count, square=sq, meta=True)
+                continue
             bgd.board[sq] = BingoCard(name="Activate Squares", goal_type="multi", goal_method=method, square=sq,
                                       meta=True, subgoals=[{"name": str(t), "disp_name": str(t)} for t in targets])
         bgd.teams = [BingoTeam(captain=self.players[t[0]].key, teammates=[self.players[p].key for p in t[1:]])

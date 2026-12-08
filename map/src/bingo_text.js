@@ -52,8 +52,14 @@ const luminance = (rgb) => {
     return .2126 * r + .7152 * g + .0722 * b
 }
 
+// the squares sharing a side with square i
+const touching = (i) => [i > 4 && i - 5, i < 20 && i + 5, i % 5 !== 0 && i - 1, i % 5 !== 4 && i + 1].filter(j => j !== false)
+
+// fog lifts from a square once the viewer holds it or a square beside it
+const in_fog = (fog, i, holds) => fog.includes(i) && ![i].concat(touching(i)).some(holds)
+
 // everything a square draws from its card, for its update check
 const card_face = (card) => [card.disp_name, card.join, card.target, card.help_lines || [],
     Object.keys(card.subgoals || {}).map(key => [key, card.subgoals[key].disp_name])]
 
-export {goal_name, split_join, list_layout, journey_legs, text_scale, cell_size, luminance, card_face}
+export {goal_name, split_join, list_layout, journey_legs, text_scale, cell_size, luminance, card_face, touching, in_fog}

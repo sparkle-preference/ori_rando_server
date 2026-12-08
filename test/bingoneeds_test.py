@@ -11,9 +11,9 @@ import random
 import unittest
 from collections import Counter
 
-from bingo import (BingoGenerator, BoolGoal, DefeatGoal, GoalGroup, IntGoal, JourneyGoal, defeat_key,
-                   defeat_zones, namef, roll_func, with_implied, DEFEAT_NEEDS, IMPLIES, LOC_CAPS, NEED_ITEMS,
-                   NEEDS, NEEDS_BUDGET, ZONE_CAPS, ZONE_NEEDS)
+from bingo import (BingoGenerator, BoolGoal, BreadthGoal, DefeatGoal, GoalGroup, IntGoal, JourneyGoal, defeat_key,
+                   defeat_zones, namef, roll_func, with_implied, BREADTH_ZONES, CLEAR_OUT_AREAS, DEFEAT_NEEDS, IMPLIES,
+                   LOC_CAPS, NEED_ITEMS, NEEDS, NEEDS_BUDGET, ZONE_CAPS, ZONE_NEEDS)
 from enums import presets
 from reachable import Map, full_state
 from seedbuilder.oriparse import get_areas
@@ -318,6 +318,33 @@ class TestLogicCanaries(unittest.TestCase):
         group = by_name(pool())["CompleteHoruRoom"]
         for sub in group.goals:
             self._assert_tagged_as_logic_says(sub, "Horu" + sub.name, group.needs)
+
+    def test_breadth_needs_match_logic(self):
+        # a zone is tagged with each need that leaves it short; past the untagged zones a card owes every tag
+        zone_locs = {zone: {name for name, loc in LOCS.items() if loc["zone"] == zone} - ALTARS for zone in BREADTH_ZONES}
+        self.assertEqual(set().union(*zone_locs.values()), set(LOCS) - ALTARS)
+        for difficulty in ("easy", "normal", "hard"):
+            goal = by_name(pool(difficulty=difficulty))["Breadth"]
+            for each in range(goal.each_func.min, goal.each_func.max + 1):
+                tags = {zone: {need for need in NEEDS if len(locs - LOST[need]) < each} for zone, locs in zone_locs.items()}
+                free = len([zone for zone in tags if not tags[zone]])
+                for zones in range(goal.zones_func.min, goal.zones_func.max + 1):
+                    card = BreadthGoal(fixed(each), fixed(zones)).to_card(random.Random(1))
+                    owed = with_implied(set().union(*tags.values())) if card.target > free else set()
+                    self.assertEqual(card.needs, owed, (difficulty, each, zones))
+
+    def test_clear_out_areas(self):
+        for name, _, locs, needs, _ in CLEAR_OUT_AREAS:
+            self.assertEqual(len(set(locs)), len(locs), name)
+            self.assertLessEqual(set(locs), set(LOCS), name)
+            tagged = with_implied(set(needs))
+            for need in NEEDS:
+                self.assertEqual(need in tagged, bool(set(locs) & LOST[need]), (name, need))
+
+    def test_clean_escapes_need_their_dungeons(self):
+        subs = by_name(by_name(pool())["CleanEscape"].goals)
+        self.assertEqual({name: set(sub.needs) for name, sub in subs.items()},
+                         {"Forlorn Ruins": {"Forlorn"}, "Mount Horu": {"Horu"}})
 
     def test_wells_in_dungeons_need_them(self):
         wells = by_name(by_name(pool())["ActivateTeleporter"].goals)

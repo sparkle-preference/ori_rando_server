@@ -13,7 +13,7 @@ import {Cent, ordinal_suffix, doNetRequest, player_icons, get_random_loader, Pic
         seed_link_pref, remember_seed_link} from './common.js'
 import SiteBar from "./SiteBar.js";
 import SiteFooter from "./SiteFooter.js";
-import {goal_name, split_join, list_layout, journey_legs, text_scale, cell_size, luminance, card_face} from './bingo_text.js'
+import {goal_name, split_join, list_layout, journey_legs, text_scale, cell_size, luminance, card_face, in_fog} from './bingo_text.js'
 
 
 const iniUrl = new URL(window.document.URL);
@@ -80,7 +80,7 @@ class BingoCard extends Component {
     componentDidMount() { this.fit() }
     componentDidUpdate() { this.fit() }
 
-    // takes the largest text size that fits; past the smallest, trailing subgoals hide behind "+N more"
+    // takes the largest text size that fits; past the smallest, a list under a count hides whole and any other cuts to "+N more"
     fit() {
         let body = this.body.current
         if(!body || !body.clientHeight)
@@ -88,7 +88,10 @@ class BingoCard extends Component {
         let stack = body.firstChild, more = stack.querySelector(".bingo-more")
         let subs = Array.from(stack.querySelectorAll(".bingo-subgoal")), cols = stack.querySelector(".bingo-subs.is-cols")
         let stacked = !stack.querySelector(".bingo-subs.is-cols, .bingo-subs.is-row")
+        let counted = stack.querySelector(".bingo-count + .bingo-subs")
         subs.forEach(s => { s.style.display = "" })
+        if(counted)
+            counted.style.display = ""
         if(more)
             more.textContent = ""
         this.cut = 0
@@ -97,12 +100,18 @@ class BingoCard extends Component {
         let over = (oneLine) => stack.offsetHeight > room + .5
             || (oneLine && stacked && subs.some(s => s.firstChild.offsetWidth > s.clientWidth + .5))
             || (cols && cols.scrollWidth > cols.clientWidth + .5)
-        for(let i = 0; i < FIT_STEPS.length; i++) {
-            let [scale, oneLine] = FIT_STEPS[i]
+        let fits = () => FIT_STEPS.some(([scale, oneLine]) => {
             body.style.setProperty("--bingo-fit", scale)
             body.classList.toggle("is-one-line", oneLine)
-            if(!over(oneLine))
-                return
+            return !over(oneLine)
+        })
+        if(fits())
+            return
+        if(counted) {
+            counted.style.display = "none"
+            this.cut = subs.length
+            fits()
+            return
         }
         while(more && over(false) && subs.length - this.cut > 1) {
             subs[subs.length - 1 - this.cut].style.display = "none"
@@ -117,15 +126,18 @@ class BingoCard extends Component {
 
         let {open, toggle, i} = help
         let {help_lines, target} = card
+        // a subgoal with a target of its own is a count: its number stands where the check will go
         let subgoals = Object.keys(card.subgoals || {}).map(key => (
-            {key: key, text: card.subgoals[key].disp_name, done: !!progress.subgoals && progress.subgoals.includes(key)}
+            {key: key, text: card.subgoals[key].disp_name, done: !!progress.subgoals && progress.subgoals.includes(key),
+             count: card.subgoals[key].target ? (progress.sub_counts || {})[key] || 0 : null}
         ))
+        let tally = !!target && subgoals.length > 0 && subgoals[0].count !== null
         let done = subgoals.filter(s => s.done).length
         let [before, join, after] = split_join(goal_name(card.disp_name), card.join)
         let legs = subgoals.length === 1 ? journey_legs(subgoals[0].text) : null
         let line = (s, lead) => (
-            <div className={"bingo-subgoal" + (s.done ? " is-done" : "")} key={s.key}>
-                <span>{s.done ? (<span className="bingo-check">{"✓"}</span>) : null}{lead}{s.text}</span>
+            <div className={"bingo-subgoal" + (s.done ? " is-done" : s.count ? " has-tally" : "")} key={s.key}>
+                <span>{s.done ? (<span className="bingo-check">{"✓"}</span>) : s.count ? (<span className="bingo-tally">{s.count}</span>) : null}{lead}{s.text}</span>
             </div>
         )
 
@@ -142,8 +154,9 @@ class BingoCard extends Component {
             )
         } else if(subgoals.length > 0) {
             let layout = list_layout(subgoals.map(s => s.text))
-            filled = card.join === "each" ? done / subgoals.length : 0
-            detail = (<div className={"bingo-subs" + (layout === "stack" ? "" : ` is-${layout}`)}>{subgoals.map(s => line(s))}</div>)
+            filled = tally ? Math.min(1, (progress.count || 0) / target) : card.join === "each" ? done / subgoals.length : 0
+            let list = (<div className={"bingo-subs" + (layout === "stack" ? "" : ` is-${layout}`)}>{subgoals.map(s => line(s))}</div>)
+            detail = tally ? (<React.Fragment><div className="bingo-count">{progress.count || 0} / {target}</div>{list}</React.Fragment>) : list
         } else if(target) {
             filled = Math.min(1, (progress.count || 0) / target)
             detail = (<div className="bingo-count">{progress.count || 0} / {target}</div>)
@@ -171,7 +184,7 @@ class BingoCard extends Component {
         else {
             let helpLines = (help_lines || []).map((l, n) => (<div key={`help-line-${n}`}>{l}</div>))
             // a list the square had to cut short is spelled out here
-            let fullList = this.cut > 0 ? subgoals.map(s => (<div key={`help-sub-${s.key}`}>{s.done ? "✓ " : ""}{s.text}</div>)) : []
+            let fullList = this.cut > 0 ? subgoals.map(s => (<div key={`help-sub-${s.key}`}>{s.done ? "✓ " : s.count ? `${s.count} ` : ""}{s.text}</div>)) : []
             let hasHelp = helpLines.length > 0 || subgoals.length > 1
             footer = (
                 <React.Fragment>
@@ -247,10 +260,12 @@ class BingoBoard extends Component {
         return {helpOpen: prev.helpOpen}
     })
     render() {
-        let {cards, bingos, hiddenPlayers, activePlayer, activeTeam, dark, discovery, marks, onMark, lineMarks, onMarkLine} = this.props
+        let {cards, bingos, hiddenPlayers, activePlayer, activeTeam, dark, discovery, fog, marks, onMark, lineMarks, onMarkLine} = this.props
         if(!cards || cards.length < 25) {
             return null
         }
+        let holds = (j) => cards[j].completed_by.includes(activePlayer) || cards[j].completed_by.includes(activeTeam)
+        let fogged = (j) => !iniUrl.searchParams.has("SHOWALLSQUARES") && in_fog(fog, j, holds)
         let hide = false, showSquares = [].concat(discovery);
         if(discovery.length > 0 && !iniUrl.searchParams.has("SHOWALLSQUARES"))
         {
@@ -297,7 +312,7 @@ class BingoBoard extends Component {
                 // temp bullshit
                 progress.completed = card.completed_by.includes(activePlayer) || card.completed_by.includes(activeTeam)
                 let sq = i
-                let hidden = hide && !showSquares.includes(i), isMarked = (marks & (1 << i)) !== 0
+                let hidden = (hide && !showSquares.includes(i)) || fogged(i), isMarked = (marks & (1 << i)) !== 0
                 let sig = JSON.stringify([card_face(card), progress, players, !!locked, isMarked, hidden, this.state.helpOpen[i], !!onMark, cell, font, lightFill, layout])
                 row.push((<td key={i} className="bingo-cell"><BingoCard sig={sig} hide={hidden} marked={isMarked} onMark={onMark ? () => onMark(sq) : null} card={card} progress={progress} help={{i: i, open: this.state.helpOpen[i], toggle: this.helpToggle(i)}} players={players} locked={locked} lightFill={lightFill} /></td>))
                 i++
@@ -572,6 +587,7 @@ export default class Bingo extends React.Component {
         this.state = {
                       cards: [], haveGame: false, creatingGame: false, createModalOpen: true, offset: 0, mpWait: false, mpWaiting: false, ready: [],
                       discovery: iniUrl.searchParams.has("disc"), discCount: parseInt(iniUrl.searchParams.get("disc") || 2, 10), discSquares: [], lockout: false,
+                      fog: false, fogCount: 5, fogSquares: [],
                       activePlayer: 1, showInfo: false, user: user, loadingText: "Loading...", paramId: -1, squareCount: squareCount, seed: seed,
                       dark: dark, specLink: spectateLink(gameId), testIters: 0,
                       fails: 0, gameId: gameId, startSkills: 3, startCells: 4, startMisc: "MU|TP/Swamp/TP/Valley", goalMode: goalMode,
@@ -884,7 +900,7 @@ export default class Bingo extends React.Component {
         }
     }
     createGame = () => {
-        let {isRandoBingo, discovery, discCount, mpWait, targetCount, goalMode, lockout, squareCount, randoGameId, gameId,
+        let {isRandoBingo, discovery, discCount, fog, fogCount, mpWait, targetCount, goalMode, lockout, squareCount, randoGameId, gameId,
             startSkills, startCells, startMisc, showInfo, difficulty, teamsDisabled, seed, meta, testIters, rerollingBoard,
             activePlayer} = this.state;
         let url
@@ -908,6 +924,8 @@ export default class Bingo extends React.Component {
             url += "&mpWait=1"
         if(discovery && discCount > 0)
             url += `&discCount=${discCount}`
+        else if(fog && fogCount > 0)
+            url += `&fog=${fogCount}`
         if(meta)
             url += `&meta=1`
         if(testIters)
@@ -960,7 +978,8 @@ export default class Bingo extends React.Component {
                 squareCount: wb.square_count, goalMode: wb.goal,
                 dispDiff: wb.difficulty || prev.dispDiff, meta: !!wb.meta,
                 discCount: wb.disc_count || 0, discovery: !!wb.disc_count,
-                discSquares: wb.discovery || []}
+                discSquares: wb.discovery || [],
+                fog: !!wb.fog_count, fogCount: wb.fog_count || prev.fogCount, fogSquares: wb.fog || []}
     })
 
     createCallback = ({status, responseText}) => {
@@ -1008,6 +1027,7 @@ export default class Bingo extends React.Component {
                               cards: (mine && mine.cards) || this.firstBoard(res) || res.cards, events: res.events,
                               targetCount: (mine && mine.bingo_count) || res.bingo_count, fromGen: false, teamMax: res.teamMax || -1,
                               discSquares: (mine && mine.discovery) || res.discovery || [],
+                              fogSquares: (mine && mine.fog) || res.fog || [],
                               lockout: res.lockout || false, startTime: res.start_time_posix, isOwner: res.is_owner, mpWaiting: !!res.mp_wait, ready: res.ready || [], teamsDisabled: !res.teams_allowed,
                               apWorlds: res.ap_worlds || 0, rerollingBoard: false, marks: res.marks || {}, lineMarks: res.line_marks || {}, pendingMarks: {}, noMarks: res.no_marks || [],
                               // the settings the modal reopens on, so a reroll only changes what was asked for
@@ -1016,7 +1036,9 @@ export default class Bingo extends React.Component {
                               goalMode: mine ? mine.goal : (res.square_count > 0 ? "squares" : "bingos"),
                               squareCount: (mine && mine.square_count) || res.square_count || this.state.squareCount,
                               discovery: !!(mine ? mine.disc_count : res.disc_count),
-                              discCount: (mine ? mine.disc_count : res.disc_count) || this.state.discCount}, this.updateUrl);
+                              discCount: (mine ? mine.disc_count : res.disc_count) || this.state.discCount,
+                              fog: !!(mine ? mine.fog_count : res.fog_count),
+                              fogCount: (mine ? mine.fog_count : res.fog_count) || this.state.fogCount}, this.updateUrl);
             } catch (e) {
                 NotificationManager.error(`error encountered when attempting to initiate response`, "error", 5000);
                 console.log("failed to handle callback properly: ", e, status, responseText);
@@ -1104,13 +1126,13 @@ export default class Bingo extends React.Component {
     getSquareName = (sq) => {
         let col = {0: "A", 1: "B", 2: "C", 3: "D", 4: "E"}[(sq % 5)]
         let row = Math.floor(sq / 5) + 1
-        if(this.state.discSquares.length > 0)
+        if(this.state.discSquares.length > 0 || this.state.fogSquares.includes(sq))
            return  `${col}${row}`
         return `${this.state.cards[sq].disp_name} (${col}${row})`
     }
     render = () => {
         let {specLink, viewOnly, isOwner, dark, activePlayer, startTime, paramId, teamsDisabled, userBoardParams,
-            subtitle, cards, haveGame, gameId, user, dispDiff, teams, loadingText, userBoard, discSquares, lockout, apWorlds} = this.state
+            subtitle, cards, haveGame, gameId, user, dispDiff, teams, loadingText, userBoard, discSquares, fogSquares, lockout, apWorlds} = this.state
         let s = getComputedStyle(document.body);
         let inputStyle = {'borderColor': s.getPropertyValue('--dark'), 'backgroundColor': s.getPropertyValue("background-color"), 'color': s.getPropertyValue("color")}
         // a player marks from their own board page; spectators and userboards just show them
@@ -1198,7 +1220,7 @@ export default class Bingo extends React.Component {
         let bingoContent = haveGame ? (
             <Row className="justify-content-center align-items-center">
                 <Col xs="auto">
-                    <BingoBoard {...markProps} discovery={discSquares} lockout={lockout} dark={dark} cards={cards} activePlayer={activePlayer} activeTeam={this.getCap(activePlayer)} bingos={bingos} hiddenPlayers={hiddenPlayers}/>
+                    <BingoBoard {...markProps} discovery={discSquares} fog={fogSquares} lockout={lockout} dark={dark} cards={cards} activePlayer={activePlayer} activeTeam={this.getCap(activePlayer)} bingos={bingos} hiddenPlayers={hiddenPlayers}/>
                 </Col>
                     <PlayerList {...this.state} onPlayerListAction={this.onPlayerListAction} onSeedTaken={this.onSeedTaken}/>
             </Row>
@@ -1233,7 +1255,7 @@ export default class Bingo extends React.Component {
 
                     <Row className="flex-nowrap p-0 m-0">
                         <Col className="p-0 m-0">
-                            <BingoBoard {...markProps} discovery={discSquares} lockout={lockout} dark={dark} cards={cards} activePlayer={activePlayer} activeTeam={this.getCap(activePlayer)} bingos={bingos} hiddenPlayers={hiddenPlayers}/>
+                            <BingoBoard {...markProps} discovery={discSquares} fog={fogSquares} lockout={lockout} dark={dark} cards={cards} activePlayer={activePlayer} activeTeam={this.getCap(activePlayer)} bingos={bingos} hiddenPlayers={hiddenPlayers}/>
                         </Col>
                         <Col>
                             {rows}
@@ -1380,7 +1402,7 @@ export default class Bingo extends React.Component {
 
     createModal = (style) => {
         let {discovery, difficulty, isRandoBingo, seed, fromGen, teamMax, randoGameId, targetCount, startSkills, meta, testIters,
-            discCount, startCells, startMisc, showInfo, teamsDisabled, mpWait, squareCount, goalMode, lockout, user, rerollingBoard} = this.state
+            discCount, fog, fogCount, startCells, startMisc, showInfo, teamsDisabled, mpWait, squareCount, goalMode, lockout, user, rerollingBoard} = this.state
         // a reroll keeps the seed it handed out, so seed-changing rows are off the table
         let seedRows = !rerollingBoard
         let randoInput = fromGen ? (
@@ -1502,6 +1524,28 @@ export default class Bingo extends React.Component {
                                 <Input style={style} type="number" value={discCount} onChange={(e) => this.setState({discCount: parseInt(e.target.value, 10)})}/>
                             </Col>
                         </Row>
+                    </Collapse>
+                    <Collapse isOpen={!discovery}>
+                        <Row className="p-1">
+                            <Col xs="4" className="p-1 border">
+                                <Cent>Fog</Cent>
+                            </Col>
+                            <Col xs="6">
+                                <ButtonGroup>
+                                    <Button active={fog} outline={!fog} onClick={() => this.setState({fog: true})}>Enabled</Button>
+                                    <Button active={!fog} outline={fog} onClick={() => this.setState({fog: false})}>Disabled</Button>
+                                </ButtonGroup>
+                            </Col>
+                        </Row>
+                        <Collapse isOpen={fog}>
+                            <Row className="p-1">
+                                <Col xs="4" className="p1 border">
+                                    <Cent>Fogged Squares</Cent>
+                                </Col><Col xs="4">
+                                    <Input style={style} type="number" min="1" max="24" value={fogCount} onChange={(e) => this.setState({fogCount: parseInt(e.target.value, 10)})}/>
+                                </Col>
+                            </Row>
+                        </Collapse>
                     </Collapse>
                     {timerrow}
                     <Row className="p-1">

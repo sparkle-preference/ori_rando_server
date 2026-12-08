@@ -163,6 +163,14 @@ SYMMETRY_PAIRS = {
     "VertSym": [(row + a, row + b) for row in range(0, 25, 5) for a, b in [(0, 4), (1, 3)]],
     "HorizSym": [(col + a, col + b) for col in range(5) for a, b in [(0, 20), (5, 15)]],
 }
+# cards judged on the board's shape: held from the start, and losable
+SYMMETRY_FAMILY = ("VertSym", "HorizSym", "Balance")
+CORNERS = (0, 4, 20, 24)
+
+def touching(square):
+    """The squares sharing a side with this one."""
+    steps = [(-5, square > 4), (5, square < 20), (-1, square % 5 != 0), (1, square % 5 != 4)]
+    return [square + step for step, on_board in steps if on_board]
 
 
 class BingoCardProgress(ndb.Model):
@@ -170,6 +178,8 @@ class BingoCardProgress(ndb.Model):
     completed = ndb.BooleanProperty(default=False)
     count = ndb.IntegerProperty(default=0)
     completed_subgoals = ndb.StringProperty(repeated=True)
+    # each subgoal's own count, in card order, where subgoals are int goals
+    sub_counts = ndb.IntegerProperty(repeated=True)
     # a regression (un-completing a square) applies only once a second update confirms it
     pending_loss = ndb.BooleanProperty(default=False)
 
@@ -1086,6 +1096,7 @@ class BingoCard(ndb.Model):
     owner = ndb.IntegerProperty(default=0)
     early = ndb.BooleanProperty()  # i hate this but w/e
     meta = ndb.BooleanProperty(default=False)
+    lines = ndb.StringProperty(repeated=True)  # the lines_by_index keys a Balance card compares
 
     def bingothon_json(self, player):
         name = self.disp_name
@@ -1132,6 +1143,17 @@ class BingoCard(ndb.Model):
         return "any" if self.goal_method.startswith("or") else "each" if self.goal_method.startswith("and") else None
 
 
+    def counts_ints(self):
+        """A count card whose subgoals are int goals, each done at its own target."""
+        return self.goal_method == "count" and bool(self.subgoals) and all(sub.get("target") for sub in self.subgoals)
+
+    def read_ints(self, bingo_data, player):
+        """A counts_ints card's data, from the int goals it names; keeps each count on the player's progress."""
+        counts = [min(int((bingo_data.get(sub["name"]) or {}).get("value") or 0), sub["target"]) for sub in self.subgoals]
+        self.progress(player).sub_counts = counts
+        done = {sub["name"]: {"value": count >= sub["target"]} for sub, count in zip(self.subgoals, counts)}
+        return {"value": done, "total": len([sub for sub in done.values() if sub["value"]])}
+
     def journey_origin(self):
         """Origin well of a journey card, or None. Subgoal keys are 'origin-destination'."""
         if self.name != "Journey" or not self.subgoals:
@@ -1140,6 +1162,8 @@ class BingoCard(ndb.Model):
 
     def prog_json(self, player):
         res = player.bingo_prog[self.square].to_json()
+        if self.counts_ints():
+            res["sub_counts"] = dict(zip([sub["name"] for sub in self.subgoals], player.bingo_prog[self.square].sub_counts))
         origin = self.journey_origin()
         if origin:
             # standing at the origin with nothing touched since: the card is live
@@ -1277,7 +1301,7 @@ def pick_discovery_squares(board, seed, square_count=2):
             squares = rand.sample(noncounts, square_count)
         else:
             squares = noncounts + rand.sample([s for s in range(25) if s not in noncounts], square_count - len(noncounts))
-        if all("Sym" in board[card].name for card in squares): # girl noooooo
+        if all(board[card].name in SYMMETRY_FAMILY for card in squares): # girl noooooo
             i += 1
             continue
         # todo - i think this code might be useless?
@@ -1288,6 +1312,20 @@ def pick_discovery_squares(board, seed, square_count=2):
         else:
             break
     return squares[:]
+
+
+def pick_fog_squares(board, seed, count):
+    """Which squares start fogged. Never one a team holds from the start; by preference those
+    beside the fewest squares that are early or held from the start."""
+    rand = random.Random()
+    rand.seed("fog:%s" % seed)
+    family = {card.square for card in board if card.name in SYMMETRY_FAMILY}
+    quick = family | {card.square for card in board if card.early}
+    squares = [s for s in range(25) if s not in family]
+    rand.shuffle(squares)
+    # a stable sort, so ties keep the shuffle's order
+    squares.sort(key=lambda s: len(quick & set(touching(s))))
+    return sorted(squares[:max(0, count)])
 
 
 class BingoWorldBoard(ndb.Model):
@@ -1301,6 +1339,8 @@ class BingoWorldBoard(ndb.Model):
     meta         = ndb.BooleanProperty(default=False)
     discovery    = ndb.IntegerProperty(default=0)
     disc_squares = ndb.IntegerProperty(repeated=True)
+    fog          = ndb.IntegerProperty(default=0)
+    fog_squares  = ndb.IntegerProperty(repeated=True)
 
     def to_json(self, players, initial=False):
         # progress is per-square per-player; another world's marks on the same
@@ -1310,9 +1350,11 @@ class BingoWorldBoard(ndb.Model):
         if initial:
             out.update({"bingo_count": self.bingo_count, "square_count": self.square_count,
                         "goal": self.goal, "difficulty": self.difficulty, "meta": self.meta,
-                        "disc_count": self.discovery})
+                        "disc_count": self.discovery, "fog_count": self.fog})
             if self.disc_squares:
                 out["discovery"] = list(self.disc_squares)
+            if self.fog_squares:
+                out["fog"] = list(self.fog_squares)
         return out
 
 
@@ -1343,6 +1385,8 @@ class BingoGameData(ndb.Model):
     discovery        = ndb.IntegerProperty()
     lockout          = ndb.BooleanProperty(default=False)
     disc_squares     = ndb.IntegerProperty(repeated=True)
+    fog              = ndb.IntegerProperty(default=0)
+    fog_squares      = ndb.IntegerProperty(repeated=True)
     rand_dat         = ndb.TextProperty(compressed=True)
     meta             = ndb.BooleanProperty(default=False)
     ev_chunk         = ndb.IntegerProperty(default=0)  # next evlog archive index
@@ -1498,6 +1542,9 @@ class BingoGameData(ndb.Model):
             res["disc_count"] = self.discovery
             if self.discovery or len(self.disc_squares):
                 res["discovery"] = self.discovery_squares()
+            res["fog_count"] = self.fog
+            if self.fog_squares:
+                res["fog"] = list(self.fog_squares)
 
             game = self.game.get()
             if game.params:
@@ -1517,13 +1564,21 @@ class BingoGameData(ndb.Model):
     def goals_line(self, pid):
         goals = OrderedDict()
         goals[""] = []
+        # one target per int goal: the client keeps the last it reads, and posts promptly below it
+        targets = OrderedDict()
         for card in self.board_for(pid):
-            if card.subgoals:
+            if card.counts_ints():
+                for subgoal in card.subgoals:
+                    targets[subgoal["name"]] = max(subgoal["target"], targets.get(subgoal["name"], 0))
+            elif card.subgoals:
                 goals[card.name] = [subgoal["name"] for subgoal in card.subgoals] + goals.get(card.name, [])
             elif card.goal_method == "count":
                 goals[card.name] = goals.get(card.name, []) + ["COUNT"]
+            elif card.target:
+                targets[card.name] = max(card.target, targets.get(card.name, 0))
             else:
-                goals[""].append(card.name + ("-%s" % card.target if card.target else ""))
+                goals[""].append(card.name)
+        goals[""] += ["%s-%s" % goal for goal in targets.items()]
         return "Goals" + "/".join(["%s:%s" % (goal, ",".join(set(subgoals))) for (goal, subgoals) in goals.items()]) + "\n"
 
     def get_seed(self, pid):
@@ -1686,8 +1741,9 @@ class BingoGameData(ndb.Model):
             if card.meta:
                 meta_cards.append(card)
                 continue
-            if card.name in bingo_data:
-                ev = card.update(bingo_data[card.name], player, teammates, team.captain)
+            card_data = card.read_ints(bingo_data, player) if card.counts_ints() else bingo_data.get(card.name)
+            if card_data is not None:
+                ev = card.update(card_data, player, teammates, team.captain)
                 if ev:
                     need_write = True
                     handle_event(ev)
@@ -1700,7 +1756,11 @@ class BingoGameData(ndb.Model):
             meta_data={}
             cards_data = {str(i) : {"value":  (cpid == card.owner) if self.lockout else (cpid in self.board_for(cpid)[i].completed_by)} for i in range(25)}
             meta_data["Activate Squares"] = {"value": cards_data, "total": len([0 for p in cards_data.values() if p["value"]])}
+            count_held = lambda squares: len([i for i in squares if cards_data[str(i)]["value"]])
+            meta_data["Corners"] = {"value": {}, "total": count_held(CORNERS)}
             for card in meta_cards:
+                if card.name == "Neighbors":
+                    meta_data["Neighbors"] = {"value": {}, "total": count_held(touching(card.square))}
                 if card.name in meta_data:
                     ev = card.update(meta_data[card.name], player, teammates, team.captain)
                     if ev:
@@ -1708,10 +1768,13 @@ class BingoGameData(ndb.Model):
                         handle_event(ev)
                     if (cpid == card.owner) if self.lockout else (cpid in card.completed_by):
                         team.score += 1
-            # the center square breaks neither symmetry, so with both rolled it goes last
-            for card in sorted((c for c in meta_cards if c.name in SYMMETRY_PAIRS), key=lambda c: c.square == 12):
+            # Balance reads no symmetry square, so it goes first; the center square breaks neither symmetry, so it goes last
+            for card in sorted((c for c in meta_cards if c.name in SYMMETRY_FAMILY), key=lambda c: (c.name != "Balance", c.square == 12)):
                 held = [cpid in c.completed_by for c in self.board_for(cpid)]
-                value = all(held[a] == held[b] for a, b in SYMMETRY_PAIRS[card.name])
+                if card.name == "Balance":
+                    value = len({sum(held[i] for i in lines_by_index[line]) for line in card.lines}) < 2
+                else:
+                    value = all(held[a] == held[b] for a, b in SYMMETRY_PAIRS[card.name])
                 ev = card.update({"value": value}, player, teammates, team.captain)
                 if ev:
                     need_write = True

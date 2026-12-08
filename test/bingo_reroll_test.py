@@ -228,6 +228,17 @@ class RerollTestCase(unittest.TestCase):
         self.assertIsNone(bingo.discovery)
         self.assertEqual(bingo.disc_squares, [])
 
+    def test_fog_squares_are_redrawn(self):
+        bingo = self.make_board()
+        self.assertEqual(self.reroll(fog=5).status_code, 200)
+        self.assertEqual((bingo.fog, len(bingo.fog_squares)), (5, 5))
+        first = list(bingo.fog_squares)
+        self.assertEqual(self.reroll(fog=5).status_code, 200)
+        self.assertNotEqual(bingo.fog_squares, first)
+        # discovery hides the whole board already
+        self.assertEqual(self.reroll(fog=5, discCount=3).status_code, 200)
+        self.assertEqual((bingo.fog, bingo.fog_squares), (0, []))
+
     def test_a_vanilla_board_has_no_seed_to_reroll(self):
         self.game = _FakeGame()
         res = self.client.get("/bingo/game/%s/reroll" % GID)
