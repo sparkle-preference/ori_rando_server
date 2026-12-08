@@ -829,7 +829,7 @@ class BingoGenerator(object):
                 goals = [
                     BoolGoal(name = "Forlorn Ruins", help_lines = ["Completed once you reach the plant at the end of the Forlorn escape"], needs = ["Forlorn"]),
                     BoolGoal(name = "Ginso Tree", help_lines = ["Completed once you recieve the pickup at vanilla clean water" if rando else "Completed once you recieve clean water"], needs = ["Ginso"]),
-                    BoolGoal(name = "Mount Horu", help_lines = ["Completed once you finish the last room of the Horu escape. With your board unfinished, that returns you to your last save."], needs = ["Horu"]),
+                    BoolGoal(name = "Mount Horu", help_lines = ["Completed once you finish the last room of the Horu escape. With your board unfinished, that returns you to the start of the escape."], needs = ["Horu"]),
                 ],
                 methods = [
                     ("or",    r((1, 3), (1, 2), (1, 1), flat=True)),
@@ -843,7 +843,7 @@ class BingoGenerator(object):
                 help_lines = ["Take no damage from the start of the escape to its end. Dying gives you a fresh attempt."],
                 goals = [
                     BoolGoal(name = "Forlorn Ruins", help_lines = ["The escape can be restarted from the room it begins in"], needs = ["Forlorn"]),
-                    BoolGoal(name = "Mount Horu", help_lines = ["Finishing the escape with your board unfinished returns you to your last save, so you can run it again"], needs = ["Horu"]),
+                    BoolGoal(name = "Mount Horu", help_lines = ["Finishing the escape with your board unfinished returns you to its start, so you can run it again"], needs = ["Horu"]),
                 ],
                 methods = [
                     ("or",    r((1, 2), (1, 2), (1, 1), flat=True)),
