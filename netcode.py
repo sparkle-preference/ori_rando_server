@@ -25,6 +25,11 @@ def _code(status):
     return status, str(status)
 
 
+# the version warnings' fixed starts: a queued one may carry an older SITE_HOST
+_NAG = "msg:@dll out of date."
+_MUST_UPDATE = "msg:@Update the randomizer to play this game:"
+
+
 def _warn_signal(p, signal):
     """Queue a warning via a fresh-read txn, never a put of the handler's copy."""
     if Player.signal_send_txn(p.key, signal):
@@ -387,12 +392,14 @@ def connect(game_id, player_id, payload):
         multiworld = game.mode == MultiplayerGameType.MULTIWORLD
         # an old dll misreads bingo and multiworld seeds: those games nag on every connect
         must_update = outdated and (multiworld or bool(game.bingo_data))
-        nag = ("msg:@dll out of date. (%s/dll)@" % SITE_HOST
+        nag = ("%s (%s/dll)@" % (_NAG, SITE_HOST)
                if p.can_nag and outdated and not must_update else None)
-        if Player.connect_update_txn(p.key, vers, nag):
+        # a warning queued for an older dll must not reach a current one
+        outgrown = (_NAG, _MUST_UPDATE) if vers and not outdated else ()
+        if Player.connect_update_txn(p.key, vers, nag, outgrown):
             Cache.clear_seen_checksum(p.idpts())
         if must_update:
-            _warn_signal(p, "msg:@Update the randomizer to play this game: %s/dll@" % SITE_HOST)
+            _warn_signal(p, "%s %s/dll@" % (_MUST_UPDATE, SITE_HOST))
         params = game.fetch_params() if multiworld else None
         if params and params.predates_format_2():
             _warn_signal(p, "msg:@%s@" % OLD_MULTIWORLD)

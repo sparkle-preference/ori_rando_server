@@ -859,12 +859,16 @@ class Player(ndb.Model):
 
     @staticmethod
     @ndb.transactional(retries=5)
-    def connect_update_txn(pkey, vers, nag_signal=None):
-        """connect's write, on a fresh read: dll version and the out-of-date nag."""
+    def connect_update_txn(pkey, vers, nag_signal=None, drop_prefixes=()):
+        """connect's write, on a fresh read: dll version, the out-of-date nag, and dropped signals."""
         p = pkey.get()
         if p is None:
             return False
         changed = p.note_version(vers)
+        kept = [s for s in p.signals if not s.startswith(tuple(drop_prefixes))]
+        if kept != p.signals:
+            p.signals = kept
+            changed = True
         if nag_signal and p.can_nag:
             if nag_signal not in p.signals:
                 p.signals.append(nag_signal)

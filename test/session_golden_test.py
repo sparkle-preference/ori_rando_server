@@ -152,9 +152,13 @@ class SessionTestCase(NdbTestCase):
             p.put()
             return True
 
-        def fake_connect_txn(pkey, vers, nag_signal=None):
+        def fake_connect_txn(pkey, vers, nag_signal=None, drop_prefixes=()):
             p = _fresh(pkey)
             changed = p.note_version(vers)
+            kept = [s for s in p.signals if not s.startswith(tuple(drop_prefixes))]
+            if kept != p.signals:
+                p.signals = kept
+                changed = True
             if nag_signal and p.can_nag:
                 if nag_signal not in p.signals:
                     p.signals.append(nag_signal)
@@ -485,7 +489,19 @@ class TestConnect(SessionTestCase):
                 netcode.connect(gid, 1, {"version": "0.0.1"})
                 self.assertEqual(p.signals, ["msg:@Update the randomizer to play this game: %s/dll@" % util.SITE_HOST])
             netcode.connect(gid, 1, {"version": "%s.%s.%s" % tuple(util.VER)})
-            self.assertEqual(len(p.signals), 1, "a current dll hears nothing new")
+            self.assertEqual(p.signals, [], "a current dll drops the warning")
+
+    def test_a_current_dll_drops_version_warnings_queued_for_an_older_one(self):
+        queued = ["msg:@dll out of date. (old.example/dll)@", "win:gg",
+                  "msg:@Update the randomizer to play this game: old.example/dll@", "msg:@hi@"]
+        p = make_player(1250, 1, can_nag=False, signals=list(queued))
+        self.game = FakeGame(players={1: p})
+        netcode.connect(1250, 1, {})
+        self.assertEqual(p.signals, queued, "no version, no verdict")
+        netcode.connect(1250, 1, {"version": "0.0.1"})
+        self.assertEqual(p.signals, queued)
+        netcode.connect(1250, 1, {"version": "%s.%s.%s" % tuple(util.MIN_VER)})
+        self.assertEqual(p.signals, ["win:gg", "msg:@hi@"])
 
     def test_a_multiworld_stored_in_format_1_says_so_on_connect(self):
         old = SeedGenParams(placements=[Placement(location="-2", zone="", stuff=[Stuff(code="MW", id="2,SK,0", player="1")])])
