@@ -22,7 +22,7 @@ up-to-date randomizer install and an internet connection.
   [Archipelago releases page](https://github.com/ArchipelagoMW/Archipelago/releases/latest).
 * **`oride.apworld`**, the file this guide comes with. The current build is always a download away on the seed
   page — see step 1.
-* Join the [Ori Discord](https://bf.orirando.com/discord) — it is the best place to get help.
+* Join the [Ori Discord](https://orirando.com/discord) — it is the best place to get help.
 
 Every Ori player needs the game and the randomizer dll. Only the person generating the Archipelago session
 needs Archipelago itself and this apworld.
@@ -134,4 +134,4 @@ block was emptied. Download it again from the seed page.
 **The room panel is stuck on "reconnecting"** — bf.orirando.com cannot reach the room. The error line under the
 status usually says exactly why. Use an archipelago.gg room if you are not sure.
 
-**Some other issue** - come tell us about it in [our discord](https://bf.orirando.com/discord).
+**Some other issue** - come tell us about it in [our discord](https://orirando.com/discord).

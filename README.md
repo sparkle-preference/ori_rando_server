@@ -48,7 +48,7 @@ python -m unittest discover -s test -p "*_test.py"
 ```
 These run on the host rather than in Docker, and need Python 3.12+ - older versions can't parse `main.py`.
 
-For additional help, you can contact me (Eiko) in the [Ori Randomizer Discord](https://bf.orirando.com/discord).
+For additional help, you can contact me (Eiko) in the [Ori Randomizer Discord](https://orirando.com/discord).
 
 
 ## Related Projects 
