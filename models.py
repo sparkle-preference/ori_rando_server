@@ -59,6 +59,8 @@ trees_by_coords = {
 }
 
 dedup_bonus_ids = [17, 19, 21, 28] + list(range(300, 312))
+# where the nine mapstone turn-ins land
+MAP_TURN_INS = frozenset(range(24, 60, 4))
 
 zone_translate = {
     "Valley": "valleyOfTheWind",
@@ -230,7 +232,7 @@ def hl_dedup_key(hl):
 
 class HistoryChunk(ndb.Model):
     """A fixed-size slice of one player's history, a child of the Game (same entity group).
-    Read only by Game.history()."""
+    Read by Game.history() and Player.used_map_altars()."""
     lines = ndb.LocalStructuredProperty(HistoryLine, repeated=True)
 
     @staticmethod
@@ -545,6 +547,15 @@ class Player(ndb.Model):
     def have_coords(self):
         return bfields_to_coords(self.have_bflds) + [2]
 
+    def used_map_altars(self):
+        """Logic names of the pedestals this save's turn-ins used, as far as its history chunks say."""
+        gid, _, pid = self.key.id().partition(".")
+        keys = [HistoryChunk.key_for(self.key.parent(), gid, pid, n) for n in range((self.hist_chunk or 0) + 1)]
+        # a turn-in can be reported again from another pedestal (a death, a fresh save): the newest line stands
+        altars = {hl.coords: hl.map_coords for chunk in ndb.get_multi(keys) if chunk for hl in chunk.lines if hl.map_coords}
+        have = self.have_coords()
+        return {pbc[altar].area for turn_in, altar in altars.items() if turn_in in have}
+
     # --- multiworld slots ---
     def mark_slot(self, slot, delay_put=False):
         """Set a slot bit. Returns True if it was newly set (caller busts the
@@ -565,6 +576,24 @@ class Player(ndb.Model):
         if not self.slot_bflds:
             return False
         return bool((self.slot_bflds[slot // 32] >> (slot % 32)) & 1)
+
+    def delivered_items(self, params):
+        """(code, id) of each item that reached this player off the map: found slots, then slotless AP items."""
+        items = []
+        if any(self.slot_bflds or []):
+            for loc, code, id, _zone in params.get_seed_data(self.pid()):
+                if code == "MW" and is_mw_manifest_loc(loc) and self.slot_check(-int(loc) - 2):
+                    parts = id.split(",", 3)  # finder, holder, code, id
+                    if len(parts) == 4:
+                        items.append((parts[2], parts[3]))
+        return items + [(code, id) for _index, code, id in self.extra_items or []]
+
+    def clear_delivery_caches(self):
+        """A delivered item changes the tick body, the map's reach and the item tracker."""
+        gpid = self.idpts()
+        Cache.clear_seen_checksum(gpid)
+        Cache.clear_reach(*gpid)
+        Cache.clear_items(*gpid)
 
     @staticmethod
     @ndb.transactional(retries=5)
@@ -2266,21 +2295,24 @@ class Game(ndb.Model):
     def get_inventories(self, players, include_unshared_prog=False, use_have=False):
         inventories = {}
 
-        def relevant(p, personal=False):
+        def relevant(p, personal=False, delivered=False):
             if personal:
-                return (not p.is_shared(self.shared)) and (p.code in ["AC", "KS", "HC", "EC", "SK", "EV", "TP"] or (p.code == "RB" and p.id in dedup_bonus_ids))
+                # a delivered item is its owner's alone, whatever the game shares
+                return (delivered or not p.is_shared(self.shared)) and (p.code in ["AC", "KS", "HC", "EC", "SK", "EV", "TP", "MS"] or (p.code == "RB" and p.id in dedup_bonus_ids))
             return p.is_shared(self.shared)
 
-        def add_pick_to_inv(inv, code, pid, coord, zone, personal=False):
+        def add_pick_to_inv(inv, code, pid, coord, zone, personal=False, delivered=False):
             pick = Pickup.n(code, pid)
             if not pick:
                 return
             if pick.code == "MU":
                 for c in pick.children:
-                    if relevant(c, personal):
+                    if relevant(c, personal, delivered):
                         inv[(c.code, c.id)] =  1 + inv.get((c.code, c.id), 0)
-            if relevant(pick, personal):
+            if relevant(pick, personal, delivered):
                 inv[(pick.code, pick.id)] =  1 + inv.get((pick.code, pick.id), 0)
+            if delivered:
+                return  # no location, so no tree and no relic zone
             if personal or ShareType.MISC in self.shared:
                 if coord in trees_by_coords:
                     tree_pick = trees_by_coords[coord]
@@ -2291,6 +2323,10 @@ class Game(ndb.Model):
                         inv[(pick.code, pick.id)] = 1
                     else:
                         log.error("Unknown relic zone %s" % zone)
+
+        def line_of(s):
+            # another world's item placed here is nothing of ours
+            return ("NO", "1") if s.owner and s.owner != s.player else (s.code, s.id)
 
         params  = self.fetch_params()
         groups = []
@@ -2338,7 +2374,7 @@ class Game(ndb.Model):
                                         continue
                                     else:
                                         shards.add(coord)
-                                add_pick_to_inv(inv, stuff[0].code, stuff[0].id, coord, p.zone)
+                                add_pick_to_inv(inv, *line_of(stuff[0]), coord, p.zone)
             inventories[group] = inv
         if include_unshared_prog:
             inventories["unshared"] = {}
@@ -2353,7 +2389,9 @@ class Game(ndb.Model):
                         if(len(stuff) != 1):
                             log.warning("stuff not found in %s", p)
                         else:
-                            add_pick_to_inv(inv, stuff[0].code, stuff[0].id, coord, p.zone, True)
+                            add_pick_to_inv(inv, *line_of(stuff[0]), coord, p.zone, True)
+                for code, item_id in player.delivered_items(params):
+                    add_pick_to_inv(inv, code, item_id, None, None, True, True)
                 inventories["unshared"][pid] = inv
         return inventories
 
@@ -2508,7 +2546,7 @@ class Game(ndb.Model):
             if newly:
                 released += newly
                 gained[owner_pid] += newly
-                Cache.clear_seen_checksum(owner.idpts())
+                owner.clear_delivery_caches()
             netperf("mw_release_owner", t_owner, gid=self.key.id(), owner=owner_pid, slots=len(slots), newly=newly)
         for pid, count in gained.items():
             if pid == finisher_pid or not count:
@@ -2684,7 +2722,7 @@ class Game(ndb.Model):
                 owner = self.player(pickup.owner)
                 if Player.mark_slot_txn(owner.key, pickup.slot):
                     # or an idle owner's fast path never shows the flip
-                    Cache.clear_seen_checksum(owner.idpts())
+                    owner.clear_delivery_caches()
             elif share:
                 # shared singleton: grant every world. The finder's client
                 # already granted itself; its server entity converges here too.
@@ -2716,7 +2754,7 @@ class Game(ndb.Model):
 
     def record_history(self, finder, pickup, coords, removed, zone=""):
         hl = HistoryLine(pickup_code=pickup.code, timestamp=utcnow(), pickup_id=str(pickup.id), coords=coords, removed=removed, player=finder.pid())
-        if coords in range(24, 60, 4) and zone in map_coords_by_zone:
+        if coords in MAP_TURN_INS and zone in map_coords_by_zone:
             hl.map_coords = map_coords_by_zone[zone]
         if Player.append_hl_chunked_txn(finder.key, hl):
             if not self.has_history:
@@ -2729,6 +2767,9 @@ class Game(ndb.Model):
                     log.exception("could not mark game %s as played", self.key.id())
         if hl.map_coords or coords in trees_by_coords:
             Cache.clear_items(self.key.id(), finder.pid())
+        if hl.map_coords:
+            # the map reads used pedestals off these lines, and the tick's clear can come first
+            Cache.clear_reach(self.key.id(), finder.pid())
 
     def clean_up(self):
         # chunks are children nothing lists, so they are found by ancestor

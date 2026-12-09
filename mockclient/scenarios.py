@@ -9,6 +9,7 @@ from mockclient.aproom import ApRoom, IMAGE as AP_IMAGE, docker_ok
 from mockclient.client import LegacyClient, WsClient
 from mockclient.scenario import Judge, Rolled, base_params, run_clients
 from mockclient.seedfile import goal_shapes_from
+from pickups import Event, Pickup
 
 
 def _ap_status(stack, gid):
@@ -34,6 +35,20 @@ def _ap_locs(client, players, picks=None):
     pickups = client.seed.pickups if picks is None else [client.seed.pickups[i] for i in picks]
     return sum(1 for p in pickups
                if p["code"] == "MW" and not -257 <= int(p["loc"]) <= -2 and p["id"].startswith(shadow))
+
+
+TRACKER_LISTS = {"SK": "skills", "TP": "teleporters", "EV": "events"}
+
+
+def _tracker_misses(stack, gid, client):
+    """(skills, teleporters and events the client was sent, those of them its item tracker leaves out)"""
+    r = requests.get("%s/tracker/game/%s/fetch/items/%s" % (stack.base_url, gid, client.pid), timeout=60)
+    listed = r.json() if r.status_code == 200 else {}
+    got = [i.split("|", 1) for i in client.received_items if i[:2] in TRACKER_LISTS]
+    got = [(code, id) for code, id in got if not (code == "EV" and int(id) in Event.untracked)]
+    # the tracker drops the " teleporter" off a name
+    return got, [(code, id) for code, id in got
+                 if Pickup.name(code, id).replace(" teleporter", "") not in listed.get(TRACKER_LISTS[code], [])]
 
 
 def solo_ws(stack):
@@ -93,7 +108,11 @@ def mw2(stack):
     for c in cs:
         # collect every pickup that belongs to someone else, plus a few of our own
         mine = [i for i, p in enumerate(c.seed.pickups) if p["code"] != "MW"][:5]
-        theirs = [i for i, p in enumerate(c.seed.pickups) if p["code"] == "MW"][:6]
+        theirs = [i for i, p in enumerate(c.seed.pickups)
+                  if p["code"] == "MW" and not -257 <= int(p["loc"]) <= -2]
+        # what the item tracker lists first, so the check on it below has something to read
+        theirs.sort(key=lambda i: c.seed.pickups[i]["id"].split(",")[2] not in TRACKER_LISTS)
+        theirs = theirs[:6]
         c.plan = [(2 + n * 2, "collect", (i,)) for n, i in enumerate(mine + theirs)]
         for i in theirs:
             sent[c.pid].append(c.seed.pickups[i])
@@ -107,6 +126,9 @@ def mw2(stack):
         got = len(owner.received_items)
         j.check("%s's %d cross-world sends reached %s" % (finder.label, want, owner.label),
                 got >= want, "owner saw %d pickup: signals: %r" % (got, owner.received_items))
+        tracked, missing = _tracker_misses(stack, rolled.game_id, owner)
+        j.check("%s's item tracker lists the skills, teleporters and events it was sent (%d)"
+                % (owner.label, len(tracked)), tracked and not missing, "missing %r of %r" % (missing, tracked))
     j.check("names field rode the multiworld tick",
             cs[0].last_tick and len(cs[0].last_tick.fields) >= 8,
             "fields: %r" % (cs[0].last_tick.fields if cs[0].last_tick else None))
@@ -344,6 +366,10 @@ def ap_real_room(stack):
         # the room narrates one line per location it takes
         j.equal("... and the room's own log agrees", after.get("checks_done"),
                 [room.logs().count(") Ori%s sent " % w) for w in (1, 2)])
+        for c in (c1, c2):
+            tracked, missing = _tracker_misses(stack, rolled.game_id, c)
+            j.check("%s's item tracker lists what the room sent it (%d)" % (c.label, len(tracked)),
+                    not missing, "missing %r of %r" % (missing, tracked))
     return j
 
 

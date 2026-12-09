@@ -462,6 +462,17 @@ class TestMultiworldFoundPickup(NdbTestCase):
         # no re-flip: the owner's rearmed cache survives the duplicate
         self.assertEqual(Cache.get_seen_checksum(owner.idpts()), 123)
 
+    def test_a_find_or_release_clears_the_owners_map_and_item_caches(self):
+        from cache import Cache
+        g, finder, owner = self._game()
+        for deliver in (lambda: g.found_pickup(1, Pickup.n("MW", "2,17,Bash"), 555, False, False, "Glades"),
+                        lambda: g.mw_release(1, params=self._FakeParams())):
+            Cache.set_reachable(77, {1: {"m": ["a"]}, 2: {"m": ["b"]}})
+            Cache.set_items(77, 2, ({"skills": []}, {}))
+            deliver()
+            self.assertEqual(Cache.get_reachable(77), {1: {"m": ["a"]}, 2: {}})
+            self.assertEqual(Cache.get_items(77, 2), ({}, {}))
+
     def test_own_world_find_is_server_passive(self):
         g, finder, owner = self._game()
         status = g.found_pickup(1, Pickup.n("SK", "0"), 999, False, False, "Glades")

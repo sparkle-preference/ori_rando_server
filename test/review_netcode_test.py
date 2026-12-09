@@ -82,6 +82,39 @@ class TickPayload(NdbTestCase):
         self.assertIn(status, (200, 400))
 
 
+class TickHaveBits(NdbTestCase):
+    """The tracker reads its inventory off the have bits, so a tick that changes them drops its caches."""
+
+    def setUp(self):
+        super().setUp()
+        self.addCleanup(setattr, Game, "with_id", Game.__dict__["with_id"])
+        self.addCleanup(setattr, Player, "tick_update_txn", Player.__dict__["tick_update_txn"])
+
+    def _caches_after(self, gid, **bits):
+        """The tracker's cached map and items after a tick with these words for seen_0 and have_0."""
+        player = make_player(gid, 1, seen_bflds=8 * [0], have_bflds=8 * [0], signals=[])
+        game = FakeGame(players={1: player})
+        Game.with_id = staticmethod(lambda _gid: game)
+
+        def txn(pkey, vers, seen, have, doors=None):
+            player.seen_bflds, player.have_bflds = seen, have
+            return player
+        Player.tick_update_txn = staticmethod(txn)
+        Cache.clear_seen_checksum((gid, 1))
+        Cache.set_reachable(gid, {1: {"m": ["a"]}})
+        Cache.set_items(gid, 1, ({"skills": ["Bash"]}, {}))
+        payload = _tick_payload()
+        payload.update({"%s_0" % kind: str(word) for kind, word in bits.items()})
+        self.assertEqual(netcode.tick(gid, 1, payload)[0], 200)
+        return Cache.get_reachable(gid)[1], Cache.get_items(gid, 1)[0]
+
+    def test_new_have_bits_drop_the_trackers_map_and_items(self):
+        self.assertEqual(self._caches_after(9106, seen=4, have=4), ({}, {}))
+
+    def test_new_seen_bits_alone_leave_them(self):
+        self.assertEqual(self._caches_after(9107, seen=4), ({"m": ["a"]}, {"skills": ["Bash"]}))
+
+
 class BingoAutoStart(NdbTestCase):
     def test_first_report_persists_the_clock(self):
         from models import BingoGameData, BingoTeam

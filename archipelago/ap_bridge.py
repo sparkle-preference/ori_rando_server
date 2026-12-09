@@ -242,7 +242,7 @@ def _apply_grants(gid, world, slots, senders=None):
         player.key, slots, signal_for=lambda fresh: _apfrom_signal(senders, fresh),
         signal_latest_only=True)
     if newly:
-        Cache.clear_seen_checksum(player.idpts())
+        player.clear_delivery_caches()
     return newly
 
 
@@ -255,7 +255,7 @@ def _apply_extras(gid, world, entries):
     player = game.player(world)
     added, refused = Player.add_extra_items_txn(player.key, entries)
     if added:
-        Cache.clear_seen_checksum(player.idpts())
+        player.clear_delivery_caches()
     return refused
 
 

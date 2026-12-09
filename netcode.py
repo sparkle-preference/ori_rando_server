@@ -125,13 +125,17 @@ def _tick_slow(game_id, player_id, payload):
     have = [int(payload.get("have_%s" % i, 0)) for i in range(8)]
     doors = _entrance_doors(payload)
     doors_changed = doors is not None and p.entrance_doors != doors
+    have_changed = p.have_bflds != have
     # a fresh-read txn on tick-owned fields: a put of this copy would erase concurrent grants
-    if (vers and p.dll_version != vers) or p.seen_bflds != seen or p.have_bflds != have or doors_changed:
+    if (vers and p.dll_version != vers) or p.seen_bflds != seen or have_changed or doors_changed:
         if vers and p.dll_version != vers:
             log.info("NETPERF dll_version gid=%s pid=%s vers=%s was=%s", game_id, player_id, vers, p.dll_version)
         p = Player.tick_update_txn(p.key, vers, seen, have, doors)
-        if doors_changed:
+        # the tracker's inventory is read off the have bits, which can land after the pickup's report
+        if doors_changed or have_changed:
             Cache.clear_reach(game_id, player_id)
+        if have_changed:
+            Cache.clear_items(game_id, player_id)
         # set_have has merge semantics — pass only our own entry
         Cache.set_have(game_id, {p.pid(): p.have_coords()})
     return 200, _body(game, p)

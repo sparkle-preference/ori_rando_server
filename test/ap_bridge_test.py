@@ -1899,6 +1899,17 @@ class TestGoldenRealTouchpoints(unittest.TestCase):
         self.assertEqual(Cache.get_seen_checksum((self.GID, self.WORLD)), 222)  # no re-bust
         self.assertEqual(self.recvs[-1], (self.GID, self.WORLD, 3))
 
+    def test_a_grant_clears_the_worlds_map_and_item_caches(self):
+        # the replay marks no new slot, so its third Bash clears them as a slotless item
+        third_bash = dict(self.BATCH, items=self.BATCH["items"] + [
+            {"item": 524288, "location": 94, "player": 2, "flags": 1}])
+        for batch in (self.BATCH, third_bash):
+            Cache.set_reachable(self.GID, {self.WORLD: {"m": ["a"]}})
+            Cache.set_items(self.GID, self.WORLD, ({"skills": []}, {}))
+            self.run_session(self.make_session(), [ROOMINFO, [connected(), dict(batch)]])
+            self.assertEqual(Cache.get_reachable(self.GID)[self.WORLD], {})
+            self.assertEqual(Cache.get_items(self.GID, self.WORLD), ({}, {}))
+
     def test_slotless_items_reach_tick_field_10_once(self):
         # a third Bash and a warp this manifest never exported have no slot
         batch = dict(self.BATCH, items=self.BATCH["items"] + [

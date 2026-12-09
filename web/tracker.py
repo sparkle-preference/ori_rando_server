@@ -10,7 +10,7 @@ from google.cloud import ndb
 
 from cache import Cache
 from enums import KeyMode, MultiplayerGameType, ShareType, Variation
-from models import BingoGameData, Game, User
+from models import MAP_TURN_INS, BingoGameData, Game, User
 from pickups import Event, Pickup
 from reachable import Map, PlayerState
 from seedbuilder.entrances import known_edges, parse_entrances
@@ -217,8 +217,10 @@ def tracker_update_map(game_id):
             game = Game.with_id(game_id)
             if not game:
                 return json_resp({"error": "Game %s not found" % game_id}, 404)
+        visible = game.visible_players()
         if not inventories:
-            inventories = game.get_inventories(game.visible_players(), True, True)
+            inventories = game.get_inventories(visible, True, True)
+        seats = {pl.pid(): pl for pl in visible}
         from archipelago.convert import keystone_tier_map
         params = game.fetch_params()
         spawn = params.spawn or "Glades"
@@ -237,6 +239,7 @@ def tracker_update_map(game_id):
             inventory = [(pcode, pid, count, False) for ((pcode, pid), count) in inventories["unshared"].get(p, {}).items()]
             inventory  += [(pcode, pid, count, False) for group, inv in inventories.items()  if group != "unshared" and p in group for ((pcode, pid), count) in inv.items()]
             state = PlayerState(inventory)
+            stones = state.has["MS"]
             # AP seeds charge the room's door tiers; the spend model and its
             # standard-mode keystone cushion are for seeds our own walk placed
             tiers = keystone_tier_map(params, p)
@@ -244,7 +247,16 @@ def tracker_update_map(game_id):
                 state.has["KS"] += 2 * (state.has["KS"] - 8)
             if p not in reach:
                 reach[p] = {}
-            reach[p][modes] = Map.get_reachable_areas(state, walk_modes, spawn, False, ks_tiers=tiers, door_edges=door_edges)
+            areas = Map.get_reachable_areas(state, walk_modes, spawn, False, ks_tiers=tiers, door_edges=door_edges)
+            # the page never marks a pedestal found, so one is in logic only while unused with a turn-in left
+            seat = seats.get(int(p))
+            turn_ins = len(MAP_TURN_INS.intersection(seat.have_coords())) if seat else 0
+            if turn_ins >= min(stones, len(MAP_TURN_INS)):
+                areas = [a for a in areas if not a.endswith("Map")]
+            elif turn_ins:
+                used = seat.used_map_altars()
+                areas = [a for a in areas if a not in used]
+            reach[p][modes] = areas
         # merge write: only the recomputed players, so entries written meanwhile survive
         Cache.set_reachable(game_id, {p: reach[p] for p in need_reach_updates})
     # iterate rendered players: the merge write never prunes, so reach can hold stale pids
@@ -318,7 +330,7 @@ def _get_item_tracker_items(coords, game, player=1):
         data['events'].add("Sunstone")
     for thing in ['trees', 'skills', 'events', 'relics_found', 'teleporters']:
         data[thing] = list(data[thing])
-    data['maps'] = len([1 for c in coords if c in range(24, 60, 4)])
+    data['maps'] = len([1 for c in coords if c in MAP_TURN_INS])
     Cache.set_items(game.key.id(), player, (data, inventories), game.is_race)
     return data, inventories
 @bp.route('/tracker/game/<int:game_id>/fetch/player/<int:player_id>/seed')
