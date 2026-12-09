@@ -2505,7 +2505,7 @@ export default class MainPage extends React.Component {
                                     <Col className={namesReady ? "text-center text-success" : "text-center text-warning"}>
                                         {namesReady
                                             ? "Item names are ready: seeds are safe to download."
-                                            : "Seeds downloaded now say \"AP Item #n\" instead of the real item."}
+                                            : "Item names not loaded yet; wait for connection to get a seed with item names."}
                                     </Col>
                                 </Row>
                                 {apStatus.last_error ? (

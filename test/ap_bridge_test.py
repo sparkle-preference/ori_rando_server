@@ -2644,7 +2644,7 @@ class TestPreflight(unittest.TestCase):
     """An unroutable room must fail in seconds with an address in the message,
     not hold the thread for the OS SYN ladder."""
 
-    def test_unreachable_port_fails_fast_and_names_the_room(self):
+    def test_refused_port_fails_fast_as_a_room_that_is_not_running(self):
         import socket as socket_mod
         from time import monotonic
         # a closed port on loopback refuses immediately; the point is that the
@@ -2657,8 +2657,20 @@ class TestPreflight(unittest.TestCase):
         with self.assertRaises(OSError) as caught:
             ap_bridge._preflight("127.0.0.1", port)
         self.assertLess(monotonic() - start, ap_bridge.CONNECT_TIMEOUT + 5)
-        self.assertIn("127.0.0.1:%s" % port, str(caught.exception))
-        self.assertIn("orirando", str(caught.exception))
+        self.assertEqual(str(caught.exception), ap_bridge.ROOM_DOWN_MSG % ("127.0.0.1", port))
+        self.assertFalse(ap_bridge.room_closed_for_good(caught.exception), "a sleeping room must be retried")
+
+    def test_any_other_failure_names_the_room_and_the_reason(self):
+        def timed_out(*args, **kwargs):
+            raise TimeoutError("timed out")
+        saved = ap_bridge.socket.create_connection
+        ap_bridge.socket.create_connection = timed_out
+        try:
+            with self.assertRaises(OSError) as caught:
+                ap_bridge._preflight("ap.example", 38281)
+        finally:
+            ap_bridge.socket.create_connection = saved
+        self.assertEqual(str(caught.exception), "can't reach ap.example:38281 from orirando (timed out)")
 
     def test_open_socket_preflights_before_dialing(self):
         calls = []

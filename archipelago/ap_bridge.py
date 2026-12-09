@@ -408,7 +408,8 @@ _RETRY_STATES = ("reconnecting", "refused", "idle")
 
 # deliberate closes (1000 normal, 1001 going away) are terminal, not retried
 _ROOM_CLOSED_CODES = (1000, 1001)
-ROOM_CLOSED_MSG = "The Archipelago room closed. Connect again once you have a new one."
+ROOM_CLOSED_MSG = "The Archipelago room closed or went to sleep. Refresh its room page to wake it, then Connect again."
+ROOM_DOWN_MSG = "no room is running at %s:%s. Refresh its room page to wake it."
 _REFUSALS = {
     "InvalidSlot": "The room has no slot named '%s'. Generate the room from this game's yaml.",
     "InvalidGame": "The room's '%s' slot isn't Ori DE Rando. Generate the room from this game's yaml.",
@@ -703,6 +704,8 @@ def _preflight(host, port):
     """simple_websocket has no connect timeout, so reach the port ourselves."""
     try:
         socket.create_connection((host, port), timeout=CONNECT_TIMEOUT).close()
+    except ConnectionRefusedError:
+        raise OSError(ROOM_DOWN_MSG % (host, port))
     except OSError as e:
         raise OSError("can't reach %s:%s from orirando (%s)" % (host, port, e))
 
