@@ -1,7 +1,7 @@
 // The bingo board's wording and layout helpers (map/src/bingo_text.js). Run from the repo root: node test/bingo_text_test.mjs
 import test from "node:test"
 import assert from "node:assert/strict"
-import {goal_name, split_join, list_layout, journey_legs, text_scale, cell_size, luminance, card_face, touching, in_fog} from "../map/src/bingo_text.js"
+import {goal_name, split_join, list_layout, journey_legs, text_scale, cell_size, luminance, card_face, touching, in_fog, keep_boards} from "../map/src/bingo_text.js"
 
 test("a new heading passes through", () => {
     for(let name of ["Visit any tree", "Die to each of", "Collect pickups in Grove", "In Misty, defeat each", ""])
@@ -95,4 +95,19 @@ test("fog lifts once the square or one beside it is held", () => {
     assert.equal(in_fog([12], 12, holds([12])), false)
     assert.equal(in_fog([12], 11, holds([])), false)
     assert.equal(in_fog([4], 4, holds([5])), true)
+})
+
+test("a poll keeps a world's rules and card text", () => {
+    let first = {1: {cards: [{name: "A", disp_name: "Visit tree", completed_by: []}], bingo_count: 3, disc_count: 2, discovery: [7, 18]}}
+    let held = keep_boards(undefined, first)
+    assert.deepEqual(held, first)
+    held = keep_boards(held, {1: {cards: [{name: "A", completed_by: [1]}]}})
+    assert.deepEqual(held[1].discovery, [7, 18])
+    assert.equal(held[1].bingo_count, 3)
+    assert.deepEqual(held[1].cards[0], {name: "A", disp_name: "Visit tree", completed_by: [1]})
+})
+
+test("a first fetch replaces a world's rules", () => {
+    let held = keep_boards({1: {cards: [], disc_count: 2, discovery: [7, 18]}}, {1: {cards: [], disc_count: 0}})
+    assert.equal(held[1].discovery, undefined)
 })

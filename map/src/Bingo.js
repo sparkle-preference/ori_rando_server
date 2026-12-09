@@ -13,7 +13,7 @@ import {Cent, ordinal_suffix, doNetRequest, player_icons, get_random_loader, Pic
         seed_link_pref, remember_seed_link} from './common.js'
 import SiteBar from "./SiteBar.js";
 import SiteFooter from "./SiteFooter.js";
-import {goal_name, split_join, list_layout, journey_legs, text_scale, cell_size, luminance, card_face, in_fog} from './bingo_text.js'
+import {goal_name, split_join, list_layout, journey_legs, text_scale, cell_size, luminance, card_face, in_fog, keep_boards} from './bingo_text.js'
 
 
 const iniUrl = new URL(window.document.URL);
@@ -955,19 +955,7 @@ export default class Bingo extends React.Component {
         return worlds.length ? res.boards[worlds[0]].cards : null
     }
 
-    // only the first fetch carries card text, so a tick's progress lands over what we hold
-    keepBoardText = (fresh) => {
-        let was = this.state.boardsByWorld || {}
-        let out = {}
-        Object.keys(fresh || {}).forEach(w => {
-            let old = was[w]
-            out[w] = !old ? fresh[w] : {...fresh[w], cards: (fresh[w].cards || []).map((c, i) => {
-                let had = (old.cards || [])[i]
-                return had && had.name === c.name ? {...had, ...c} : c
-            })}
-        })
-        return out
-    }
+    keepBoardText = (fresh) => keep_boards(this.state.boardsByWorld, fresh)
 
     // swap the displayed board and the rules it finishes by
     showBoard = (world) => this.setState(prev => {

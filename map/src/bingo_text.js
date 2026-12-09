@@ -62,4 +62,18 @@ const in_fog = (fog, i, holds) => fog.includes(i) && ![i].concat(touching(i)).so
 const card_face = (card) => [card.disp_name, card.join, card.target, card.help_lines || [],
     Object.keys(card.subgoals || {}).map(key => [key, card.subgoals[key].disp_name])]
 
-export {goal_name, split_join, list_layout, journey_legs, text_scale, cell_size, luminance, card_face, touching, in_fog}
+// only a first fetch carries a world's rules and card text, so a poll's progress lands over what we hold
+const keep_boards = (was, fresh) => {
+    let out = {}
+    Object.keys(fresh || {}).forEach(w => {
+        let old = (was || {})[w]
+        let rules = old && !("disc_count" in fresh[w]) ? old : {}
+        out[w] = !old ? fresh[w] : {...rules, ...fresh[w], cards: (fresh[w].cards || []).map((c, i) => {
+            let had = (old.cards || [])[i]
+            return had && had.name === c.name ? {...had, ...c} : c
+        })}
+    })
+    return out
+}
+
+export {goal_name, split_join, list_layout, journey_legs, text_scale, cell_size, luminance, card_face, touching, in_fog, keep_boards}
