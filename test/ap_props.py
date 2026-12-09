@@ -194,12 +194,15 @@ class Delivery(RuleBasedStateMachine):
         self.hide_stored = {w: False for w in worlds}
         self.degraded = {w: False for w in worlds}
         self.recv = {w: 0 for w in worlds}
+        self.counts = {w: None for w in worlds}
+        self.told = {w: None for w in worlds}   # the checks the room named to w's sessions; None = no connect yet
         self.drops = []
         self.reroute.bridge(
             _apply_grants=lambda gid, w, slots, senders=None: sum(1 for s in slots if self.holders[w].mark(s)),
             _apply_extras=lambda gid, w, entries: self.holders[w].add_extras(entries)[1],
             _inbox_gaps=lambda gid, w, slots, extras: self.holders[w].missing_grants(slots, extras),
             _persist_recv=self.persist_recv,
+            _persist_check_counts=lambda gid, w, total, done: self.counts.__setitem__(w, (total, done)),
             _persist_names=self.persist_names,
             _persist_drop=lambda gid, w, entry: self.drops.append((w, entry)) or True,
             _persist_promises=self.persist_promises,
@@ -255,6 +258,7 @@ class Delivery(RuleBasedStateMachine):
         self.hide_stored[w] = mode == "degraded"
         self.sessions[w] = session
         self.room_sent[w] = len(self.room.stream(w))
+        self.told[w] = set(self.room.checked_by(w))
         session._handshake(session.sock)
         if mode in ("stored", "degraded"):
             session.promises_deadline = ap_bridge.monotonic() - 1
@@ -352,6 +356,17 @@ class Delivery(RuleBasedStateMachine):
         self.sessions[w]._flush_grants()
         self.sessions[w]._audit_inbox()
 
+    @precondition(lambda self: self.sessions)
+    @rule(data=st.data())
+    def the_room_echoes_checks(self, data):
+        """Any of the world's checked locations, heard before or not."""
+        w = data.draw(st.sampled_from(sorted(self.sessions)))
+        checked = self.room.checked_by(w)
+        locs = data.draw(st.lists(st.sampled_from(checked), unique=True)) if checked else []
+        self.told[w] |= set(locs)
+        s = self.sessions[w]
+        s._dispatch({"cmd": "RoomUpdate", "checked_locations": locs}, s.sock)
+
     @rule(data=st.data())
     def client_touches_own_location(self, data):
         w = data.draw(st.integers(1, self.room.k))
@@ -400,6 +415,12 @@ class Delivery(RuleBasedStateMachine):
                 owner, ap_item = self.room.placed[(w, self.room.maps.outbox[w][shadow])]
                 assert owner == w, "world %s promised slot %s for slot %s's item" % (w, slot, owner)
                 assert self.room.export_key.get((w, slot)) == ap_bridge.ITEM_KEY_BY_AP_ID.get(ap_item)
+
+    @invariant()
+    def the_link_counts_the_checks_the_room_named(self):
+        for w, told in getattr(self, "told", {}).items():
+            want = None if told is None else (len(self.room.own_locs(w)), len(told))
+            assert self.counts[w] == want, "world %s reports %s, the room named %s" % (w, self.counts[w], want)
 
     @invariant()
     def nothing_is_dropped(self):

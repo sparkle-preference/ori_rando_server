@@ -28,6 +28,14 @@ def _collect_plan(client, count, start=2, spacing=2):
     return picks
 
 
+def _ap_locs(client, players, picks=None):
+    """How many Archipelago locations the client's seed holds, or how many of the picked pickups are one."""
+    shadow = "%s," % (players + client.seed.player_id)
+    pickups = client.seed.pickups if picks is None else [client.seed.pickups[i] for i in picks]
+    return sum(1 for p in pickups
+               if p["code"] == "MW" and not -257 <= int(p["loc"]) <= -2 and p["id"].startswith(shadow))
+
+
 def solo_ws(stack):
     """One current-profile client plays a tracked solo seed end to end."""
     j = Judge("solo_ws")
@@ -314,17 +322,28 @@ def ap_real_room(stack):
 
         c1 = WsClient(stack.base_url, rolled.seed_text(1), tick_period=0.12, rng_seed=1)
         c2 = WsClient(stack.base_url, rolled.seed_text(2), tick_period=0.12, rng_seed=2)
-        _collect_plan(c1, 14)
-        _collect_plan(c2, 4)
+        picks = [_collect_plan(c1, 14), _collect_plan(c2, 4)]
         run_clients(c1, c2)
         j.check("the clients played without errors", not c1.errors and not c2.errors,
                 "%r %r" % (c1.errors, c2.errors))
         j.check("what a world found reached the room",
                 room.wait_for("sent", timeout=45),
                 "room never narrated an item send:\n%s" % room.logs()[-800:])
-        after = _ap_status(stack, rolled.game_id)
+        found = [_ap_locs(c, 2, p) for c, p in zip((c1, c2), picks)]
+        deadline = time.time() + 30
+        while True:
+            after = _ap_status(stack, rolled.game_id)
+            if after.get("checks_done") == found or time.time() > deadline:
+                break
+            time.sleep(0.5)
         j.check("the link stayed healthy through play", not after.get("last_error"),
                 repr(after.get("last_error")))
+        j.equal("the status counts every Archipelago location a world found", after.get("checks_done"), found)
+        j.equal("... out of the locations its seed holds", after.get("checks_total"),
+                [_ap_locs(c1, 2), _ap_locs(c2, 2)])
+        # the room narrates one line per location it takes
+        j.equal("... and the room's own log agrees", after.get("checks_done"),
+                [room.logs().count(") Ori%s sent " % w) for w in (1, 2)])
     return j
 
 

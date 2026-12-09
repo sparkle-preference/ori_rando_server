@@ -163,6 +163,39 @@ class NameCountsTestCase(APEmulatorTestCase):
         self.assertEqual(self.reload().last_activity, before)
 
 
+class CheckCountsTestCase(APEmulatorTestCase):
+
+    def test_counts_land_at_the_right_world_and_leave_the_names_alone(self):
+        from archipelago import ap_bridge
+        self.link()
+        ap_bridge._persist_name_counts(self.GID, 1, 30, 12)
+        ap_bridge._persist_check_counts(self.GID, 2, 40, 7)
+        row = self.reload()
+        self.assertEqual((row.check_totals, row.check_counts), ([-1, 40], [-1, 7]))
+        self.assertEqual((row.name_totals, row.name_counts), ([30], [12]))
+
+    def test_an_unchanged_write_is_a_no_op(self):
+        from archipelago import ap_bridge
+        self.link()
+        ap_bridge._persist_check_counts(self.GID, 1, 40, 7)
+        before = self.reload().last_activity
+        ap_bridge._persist_check_counts(self.GID, 1, 40, 7)
+        self.assertEqual(self.reload().last_activity, before)
+
+    def test_a_new_check_stamps_the_link(self):
+        from archipelago import ap_bridge
+        self.link()
+        ap_bridge._persist_check_counts(self.GID, 1, 40, 7)
+        before = self.reload().last_activity
+        ap_bridge._persist_check_counts(self.GID, 1, 40, 8)
+        self.assertGreater(self.reload().last_activity, before)
+
+    def test_no_link_is_survivable(self):
+        from archipelago import ap_bridge
+        ap_bridge._persist_check_counts(self.GID, 1, 40, 7)   # must not raise
+        self.assertIsNone(self.reload())
+
+
 class HintClaimTestCase(EmulatorTestCase):
     """A hint costs points the player cannot earn back, so the claim is the
     thing that must be exactly-once across processes and reconnects."""

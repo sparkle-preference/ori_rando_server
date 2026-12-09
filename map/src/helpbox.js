@@ -554,7 +554,7 @@ const getHelpHelper = (category, option, whose = "your seed") => {
                     title = "Archipelago Status"
                     lines = [
                         "The bridge's view of the Archipelago room: connection status, the room address, and per-world progress.",
-                        "Each world row shows its Archipelago slot name, how many items the room has sent it so far, how many of its Archipelago locations it can name, and whether it has finished its goal.",
+                        "Each world row shows its Archipelago slot name, how many items the room has sent it so far, how many of its checks the room has, how many of its Archipelago locations it can name, and whether it has finished its goal.",
                         "If the connection fails, the most recent error shows up here. The display refreshes every few seconds."
                     ]
                 break;

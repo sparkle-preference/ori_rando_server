@@ -270,6 +270,7 @@ class SessionTestCase(unittest.TestCase):
         self.extras_refused = False  # whether _apply_extras reports them past the cap
         self.lost = (set(), set())   # (slots, extra stream indexes) the player's row stopped holding
         self.audits = []             # (slots, extras) _inbox_gaps was asked about
+        self.check_counts = []       # (room's locations, room-held checks) as persisted
         self._orig = (ap_bridge._shadow_slots, ap_bridge._apply_grants,
                       ap_bridge._persist_recv, ap_bridge._persist_status,
                       ap_bridge._goal_worlds, ap_bridge._persist_names,
@@ -279,7 +280,9 @@ class SessionTestCase(unittest.TestCase):
                       ap_bridge._load_scout_row, ap_bridge._persist_drop,
                       ap_bridge._notify_drop, ap_bridge._persist_promises,
                       ap_bridge._persist_price, ap_bridge._apply_extras,
-                      ap_bridge._inbox_gaps)
+                      ap_bridge._inbox_gaps, ap_bridge._persist_check_counts)
+        ap_bridge._persist_check_counts = lambda gid, world, total, done: (
+            self.check_counts.append((total, done)))
         ap_bridge._apply_extras = lambda gid, world, entries: (
             self.extras.extend(list(e) for e in entries)
             or (list(entries) if self.extras_refused else []))
@@ -329,7 +332,7 @@ class SessionTestCase(unittest.TestCase):
          ap_bridge._load_scout_row, ap_bridge._persist_drop,
          ap_bridge._notify_drop, ap_bridge._persist_promises,
          ap_bridge._persist_price, ap_bridge._apply_extras,
-         ap_bridge._inbox_gaps) = self._orig
+         ap_bridge._inbox_gaps, ap_bridge._persist_check_counts) = self._orig
         ap_bridge._notice_at.clear()
 
     def no_waits(self):
@@ -792,6 +795,74 @@ class TestSteadyState(SessionTestCase):
         sock = StopAfterHandshake([ROOMINFO, [connected()]])
         session.run(sock)  # returns instead of raising ConnectionClosed
         self.assertTrue(session.authed)
+
+
+class TestCheckCounts(SessionTestCase):
+    """The link carries the room's own count of a world's checks: a check
+    counts once the room says it holds it, never when it is only sent."""
+
+    def test_a_connect_reports_what_the_room_holds(self):
+        session = self.make_session()
+        self.run_session(session, [ROOMINFO, [connected(checked=[524542], missing=[524541, 524543])]])
+        self.assertEqual(self.check_counts, [(3, 1)])
+
+    def test_a_sent_check_waits_for_the_rooms_echo(self):
+        self.shadow = {524541}
+        session = self.make_session()
+        sock = self.run_session(session, [ROOMINFO, [connected(missing=[524541, 524542])]])
+        self.assertIn([{"cmd": "LocationChecks", "locations": [524541]}], sock.sent)
+        session._report_checks()
+        self.assertEqual(self.check_counts, [(2, 0)])
+        session._dispatch({"cmd": "RoomUpdate", "checked_locations": [524541]}, sock)
+        self.assertEqual(self.check_counts, [(2, 0), (2, 1)])
+
+    def test_a_check_the_room_made_itself_counts(self):
+        session = self.make_session()
+        self.run_session(session, [ROOMINFO, [connected(missing=[524541, 524542])],
+                                   [{"cmd": "RoomUpdate", "checked_locations": [524542]}]])
+        self.assertEqual(self.check_counts, [(2, 0), (2, 1)])
+
+    def test_an_echo_heard_twice_counts_once(self):
+        session = self.make_session()
+        echo = {"cmd": "RoomUpdate", "checked_locations": [524541]}
+        self.run_session(session, [ROOMINFO, [connected(missing=[524541])], [echo], [dict(echo)]])
+        self.assertEqual(self.check_counts, [(1, 0), (1, 1)])
+
+    def test_a_roomupdate_without_checks_writes_nothing(self):
+        session = self.make_session()
+        self.run_session(session, [ROOMINFO, [connected(missing=[524541])],
+                                   [{"cmd": "RoomUpdate", "hint_points": 4}]])
+        self.assertEqual(self.check_counts, [(1, 0)])
+
+    def test_a_reconnect_starts_from_the_rooms_list(self):
+        session = self.make_session()
+        self.run_session(session, [ROOMINFO, [connected(missing=[524541, 524542])],
+                                   [{"cmd": "RoomUpdate", "checked_locations": [524541, 524542]}]])
+        self.run_session(session, [ROOMINFO, [connected(checked=[524541], missing=[524542])]])
+        self.assertEqual(self.check_counts, [(2, 0), (2, 2), (2, 1)])
+
+    def test_the_link_beat_repeats_nothing(self):
+        self.no_waits()
+        session = self.make_session()
+        session._recheck_link = lambda sock: True
+        self.run_session(session, [ROOMINFO, [connected(checked=[524541])], None, None])
+        self.assertEqual(self.check_counts, [(1, 1)])
+
+    def test_a_failed_write_is_tried_again_on_the_link_beat(self):
+        self.no_waits()
+        record, failures = ap_bridge._persist_check_counts, [RuntimeError("datastore")]
+
+        def flaky(gid, world, total, done):
+            if failures:
+                raise failures.pop()
+            record(gid, world, total, done)
+        ap_bridge._persist_check_counts = flaky
+        session = self.make_session()
+        session._recheck_link = lambda sock: True
+        with self.assertLogs(level="ERROR"):
+            self.run_session(session, [ROOMINFO, [connected(checked=[524541])], None])
+        self.assertTrue(session.authed)
+        self.assertEqual(self.check_counts, [(1, 1)])
 
 
 class TestScouting(SessionTestCase):
@@ -1709,7 +1780,9 @@ class TestGoldenRealTouchpoints(unittest.TestCase):
             Cache.clear_ap_row(self.GID, w)
         self.recvs, self.goals, self.counts = [], [], []
         self._orig = (ap_bridge._persist_recv, ap_bridge._persist_status,
-                      ap_bridge._goal_worlds, ap_bridge._persist_name_counts)
+                      ap_bridge._goal_worlds, ap_bridge._persist_name_counts,
+                      ap_bridge._persist_check_counts)
+        ap_bridge._persist_check_counts = lambda gid, world, total, done: None
         ap_bridge._persist_recv = lambda gid, world, count: self.recvs.append((gid, world, count))
         ap_bridge._persist_status = lambda gid, status, error: None
         ap_bridge._goal_worlds = lambda gid: list(self.goals)
@@ -1780,7 +1853,8 @@ class TestGoldenRealTouchpoints(unittest.TestCase):
     def tearDown(self):
         from ap_models import APHints, APNames
         (ap_bridge._persist_recv, ap_bridge._persist_status,
-         ap_bridge._goal_worlds, ap_bridge._persist_name_counts) = self._orig
+         ap_bridge._goal_worlds, ap_bridge._persist_name_counts,
+         ap_bridge._persist_check_counts) = self._orig
         (ap_bridge._claim_hint, ap_bridge._persist_hint,
          Player.set_ap_hints_txn) = self._hintfns
         del APNames.put

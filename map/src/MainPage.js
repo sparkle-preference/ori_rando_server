@@ -2107,8 +2107,8 @@ export default class MainPage extends React.Component {
     // the link row, so a redundant put would read as news
     apStatusSignature = (r) => JSON.stringify(r && [
         r.enabled, r.status, r.host, r.port, r.slots, r.recv_index,
-        r.goal_worlds, r.names_total, r.names_resolved, r.deathlinks_in,
-        r.last_error, r.dropped])
+        r.goal_worlds, r.names_total, r.names_resolved, r.checks_total, r.checks_done,
+        r.deathlinks_in, r.last_error, r.dropped])
 
     apNoteActivity = (report) => {
         let sig = this.apStatusSignature(report)
@@ -2389,6 +2389,15 @@ export default class MainPage extends React.Component {
 
     apNamesDone = (i) => (this.state.apStatus && this.state.apStatus.names_resolved ? this.state.apStatus.names_resolved[i] : 0) || 0
 
+    // the room's own count; blank until a world's bridge has been in the room
+    apChecksSent = (i) => {
+        let {apStatus} = this.state
+        let total = apStatus && apStatus.checks_total ? apStatus.checks_total[i] : -1
+        if(typeof total !== "number" || total < 0)
+            return ""
+        return `${(apStatus.checks_done || [])[i] || 0}/${total}`
+    }
+
     apNamesReady = () => {
         let {apStatus} = this.state
         return !!apStatus && apStatus.slots.length > 0 && apStatus.slots.every((_, i) => this.apNamesTotal(i) >= 0 && this.apNamesDone(i) >= this.apNamesTotal(i))
@@ -2414,6 +2423,15 @@ export default class MainPage extends React.Component {
         }
         let namesTotal = this.apNamesTotal, namesDone = this.apNamesDone
         let namesReady = this.apNamesReady()
+        let worldStat = (key, content, className = "") => (
+            <Col key={key} xs="2" className={"text-center pl-1 pr-1 " + className}>{content}</Col>
+        )
+        let worldHead = apStatus ? (
+            <Row className="p-1 pb-0 align-items-end">
+                <Col xs="4" />
+                {["Items received", "Checks sent", "Item names"].map(head => worldStat(head, <small className="text-muted">{head}</small>))}
+            </Row>
+        ) : null
         let worldRows = apStatus ? apStatus.slots.map((slot, i) => (
             <Row key={`ap-world-${i}`} className="p-1 align-items-center border-bottom">
                 <Col xs="1">
@@ -2422,15 +2440,11 @@ export default class MainPage extends React.Component {
                 <Col xs="3">
                     <span className="align-middle">Player {i + 1} ({slot})</span>
                 </Col>
-                <Col xs="3">
-                    <span className="align-middle">{apStatus.recv_index[i] || 0} items received</span>
-                </Col>
-                <Col xs="3">
-                    <span className={"align-middle " + (namesTotal(i) >= 0 && namesDone(i) >= namesTotal(i) ? "text-success" : "text-muted")}>
-                        {namesTotal(i) >= 0 ? `${namesDone(i)}/${namesTotal(i)} item names` : "item names pending"}
-                    </span>
-                </Col>
-                <Col xs="2">
+                {worldStat("received", apStatus.recv_index[i] || 0)}
+                {worldStat("sent", this.apChecksSent(i))}
+                {worldStat("names", namesTotal(i) >= 0 ? `${namesDone(i)}/${namesTotal(i)}` : "pending",
+                           namesTotal(i) >= 0 && namesDone(i) >= namesTotal(i) ? "text-success" : "text-muted")}
+                <Col xs="2" className="pl-1 pr-1">
                     <span className="align-middle text-success">{apStatus.goal_worlds.includes(i + 1) ? "Goal complete!" : ""}</span>
                 </Col>
             </Row>
@@ -2485,12 +2499,13 @@ export default class MainPage extends React.Component {
                                         <small className="text-muted">{lastActStr}</small>
                                     </Col>
                                 </Row>
+                                {worldHead}
                                 {worldRows}
                                 <Row className="p-1" onMouseLeave={this.helpLeave} onMouseEnter={this.helpEnter("seedTab", "apNames")}>
                                     <Col className={namesReady ? "text-center text-success" : "text-center text-warning"}>
                                         {namesReady
-                                            ? "Item names are ready: seeds downloaded from now on show what each Archipelago location really holds."
-                                            : "Seeds downloaded before the room is connected show \"AP Item #n\" placeholders. Once every world reports its item names, download the seeds again to see the real ones."}
+                                            ? "Item names are ready: seeds are safe to download."
+                                            : "Seeds downloaded now say \"AP Item #n\" instead of the real item."}
                                     </Col>
                                 </Row>
                                 {apStatus.last_error ? (

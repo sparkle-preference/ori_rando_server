@@ -498,16 +498,25 @@ def _bump_death_in(gid, world):
 
 @_busts_report
 @ndb.transactional(retries=5)
-def _persist_name_counts(gid, world, total, resolved):
+def _persist_per_world(gid, world, **values):
+    """Set world's entry in each named -1-padded list; no put when nothing moves."""
     link = APLink.with_id(gid)
     if link is None:
         return
-    totals = _at_world(link.name_totals, world, total)
-    counts = _at_world(link.name_counts, world, resolved)
-    if (list(link.name_totals or []), list(link.name_counts or [])) == (totals, counts):
+    new = {name: _at_world(getattr(link, name), world, value) for name, value in values.items()}
+    if all(list(getattr(link, name) or []) == entries for name, entries in new.items()):
         return
-    link.name_totals, link.name_counts = totals, counts
+    for name, entries in new.items():
+        setattr(link, name, entries)
     link.put()
+
+
+def _persist_name_counts(gid, world, total, resolved):
+    _persist_per_world(gid, world, name_totals=total, name_counts=resolved)
+
+
+def _persist_check_counts(gid, world, total, done):
+    _persist_per_world(gid, world, check_totals=total, check_counts=done)
 
 
 def _persist_names(gid, world, total, names, ap_slot=None):
@@ -780,6 +789,8 @@ class ApSession(object):
         self.goal_event = goal_event
         self.ctx = ctx or _nullctx
         self.checked = set()   # room-acknowledged + optimistically sent
+        self.room_checked = set()   # room-acknowledged only
+        self.checks_written = None  # (total, room-acknowledged) as last persisted
         self.fill = {}         # match_key -> next cursor into free_slots
         self.recv_count = 0    # AP's ReceivedItems index contract
         self.pending = []      # slots buffered for the next grant flush
@@ -869,6 +880,7 @@ class ApSession(object):
                     if not self._recheck_link(sock):
                         return
                     self._safe("inbox audit", self._audit_inbox)
+                    self._safe("check counts", self._report_checks)
                 if now >= next_idle:
                     next_idle = now + IDLE_CHECK_SECS
                     if _idle_stale(self.gid):
@@ -929,6 +941,7 @@ class ApSession(object):
         except (TypeError, ValueError):
             self.our_slot = None
         self.checked = set(msg.get("checked_locations") or [])
+        self.room_checked = set(self.checked)
         missing = msg.get("missing_locations") or []
         # scouting a location outside this list crashes the room's handler
         self.our_locations = self.checked | set(missing)
@@ -951,6 +964,16 @@ class ApSession(object):
                  self.gid, self.world, self.slot_name, len(self.checked), len(missing))
         with self.ctx():
             _persist_status(self.gid, "connected", None)
+        self._safe("check counts", self._report_checks)
+
+    def _report_checks(self):
+        """The room's count of this world's checks onto the link, when it moved."""
+        counts = (len(self.our_locations), len(self.room_checked))
+        if counts == self.checks_written:
+            return
+        with self.ctx():
+            _persist_check_counts(self.gid, self.world, *counts)
+        self.checks_written = counts
 
     @staticmethod
     def _as_int(value, default=0):
@@ -1010,6 +1033,8 @@ class ApSession(object):
             locs = msg.get("checked_locations")
             if locs:
                 self.checked.update(locs)
+                self.room_checked.update(locs)
+                self._safe("check counts", self._report_checks)
             if "hint_points" in msg:
                 points = self._as_int(msg.get("hint_points"), self.hint_points)
                 if points > self.hint_points:

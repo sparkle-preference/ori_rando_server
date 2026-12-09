@@ -290,7 +290,8 @@ class SlotHolder(object):
 TOUCHPOINTS = ("_shadow_slots", "_apply_grants", "_apply_extras", "_inbox_gaps", "_persist_recv", "_persist_status",
                "_goal_worlds", "_persist_names", "_load_hints", "_persist_drop", "_notify_drop",
                "_persist_promises", "_load_scout_row", "_scout_rows", "_claim_hint", "_persist_hint",
-               "_apply_hint_text", "_hint_notice", "_persist_price", "_persist_name_counts")
+               "_apply_hint_text", "_hint_notice", "_persist_price", "_persist_name_counts",
+               "_persist_check_counts")
 
 _MISSING = object()
 
@@ -337,7 +338,8 @@ class Reroute(object):
                  "_apply_hint_text": lambda *a, **kw: None,
                  "_hint_notice": lambda *a, **kw: None,
                  "_persist_price": lambda *a, **kw: None,
-                 "_persist_name_counts": lambda *a, **kw: None}
+                 "_persist_name_counts": lambda *a, **kw: None,
+                 "_persist_check_counts": lambda *a, **kw: None}
         inert.update(fns)
         for name in TOUCHPOINTS:
             self.set(ap_bridge, name, inert[name])
@@ -414,6 +416,9 @@ class FilledRoom(object):
     def own_locs(self, w):
         return sorted(loc for (v, loc) in self.placed if v == w)
 
+    def checked_by(self, w):
+        return [loc for (v, loc) in self.checked if v == w]
+
     def location_info(self, w, locs):
         return {"cmd": "LocationInfo", "locations": [
             {"item": self.placed[(w, loc)][1], "location": loc, "player": self.placed[(w, loc)][0], "flags": 0}
@@ -421,7 +426,7 @@ class FilledRoom(object):
 
     def hello(self, w):
         own = self.own_locs(w)
-        checked = [l for (v, l) in self.checked if v == w]
+        checked = self.checked_by(w)
         return hello(w, self.k, checked=checked, missing=[l for l in own if l not in checked],
                      items=self.stream(w))
 

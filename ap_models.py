@@ -91,6 +91,9 @@ class APLink(ndb.Model):
     # scouted/named counts per world, -1 = not reported yet (names: APNames)
     name_totals   = ndb.IntegerProperty(repeated=True)
     name_counts   = ndb.IntegerProperty(repeated=True)
+    # the room's locations for each world and how many it holds as checked, -1 = no connect yet
+    check_totals  = ndb.IntegerProperty(repeated=True)
+    check_counts  = ndb.IntegerProperty(repeated=True)
     # index w-1 = DeathLinks delivered to world w; only grows, and is the signal's token
     dl_in         = ndb.IntegerProperty(repeated=True)
     # JSON list of undeliverable ReceivedItems, unique per (w, i):
@@ -149,6 +152,8 @@ class APLink(ndb.Model):
             "goal_worlds": list(self.goal_worlds),
             "names_total": list(self.name_totals),
             "names_resolved": list(self.name_counts),
+            "checks_total": list(self.check_totals),
+            "checks_done": list(self.check_counts),
             "deathlinks_in": list(self.dl_in),
             "last_error": self.last_error,
             "last_activity": self.last_activity.isoformat() if self.last_activity else None,

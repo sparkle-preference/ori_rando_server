@@ -1016,6 +1016,7 @@ class TestAPLink(NdbTestCase):
         # scout progress: empty until the bridge has been in the room
         self.assertEqual(rep["names_total"], [])
         self.assertEqual(rep["names_resolved"], [])
+        self.assertEqual((rep["checks_total"], rep["checks_done"]), ([], []))
 
     def test_report_carries_name_counts(self):
         from ap_models import APLink
@@ -1024,6 +1025,13 @@ class TestAPLink(NdbTestCase):
         rep = link.report()
         self.assertEqual(rep["names_total"], [111, 108])
         self.assertEqual(rep["names_resolved"], [111, 0])
+
+    def test_report_carries_check_counts(self):
+        from ap_models import APLink
+        link = APLink.make(46, 2)
+        link.check_totals, link.check_counts = [-1, 108], [-1, 9]
+        rep = link.report()
+        self.assertEqual((rep["checks_total"], rep["checks_done"]), ([-1, 108], [-1, 9]))
 
 
 class TestDisplayNames(unittest.TestCase):
