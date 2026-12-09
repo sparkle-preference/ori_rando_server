@@ -587,6 +587,48 @@ def ap_bingo_goal(stack):
     return j
 
 
+def ap_board_after_connect(stack):
+    """A bingo board made once a real room has already delivered items: the boards start blank and
+    the items stay, with no reconnect to ask the room for them again."""
+    j = Judge("ap_board_after_connect")
+    if not docker_ok():
+        j.check("skipped: docker or %s missing" % AP_IMAGE, True)
+        return j
+    params = base_params("mock-ap-late-board", players=2, apMode=True,
+                         apExport=["skills", "teleporters", "events"], variations=["Bingo", "ForceTrees"])
+    rolled = Rolled(stack, params)
+    with ApRoom(stack, rolled.param_id) as room:
+        r = requests.post("%s/netcode/game/%s/ap/connect" % (stack.base_url, rolled.game_id),
+                          data={"host": room.host, "port": str(room.port), "password": ""}, timeout=90)
+        j.equal("ap/connect took the room", r.status_code, 200)
+        j.check("the room says our slot joined", room.wait_for(" has joined.", timeout=60), room.logs()[-600:])
+        early = [WsClient(stack.base_url, rolled.seed_text(w), tick_period=0.12, rng_seed=w) for w in (1, 2)]
+        for c in early:
+            _collect_plan(c, 40)
+        run_clients(*early)
+        # a bingo seed opened before its board has no goals to fetch
+        j.check("the clients played, short only of a board",
+                all(set(c.errors) <= {"server err frame: goals:404"} for c in early),
+                repr([c.errors for c in early]))
+        held = [set(c._granted_slots) for c in early]
+        j.check("the room delivered items before any board existed", held[0] and held[1], repr(held))
+        before = _ap_status(stack, rolled.game_id)
+
+        rolled.start_bingo(lines=1, difficulty="easy")
+        j.equal("a board per world", sorted((rolled.fetch_board().get("boards") or {}).keys()), ["1", "2"])
+        late = [WsClient(stack.base_url, rolled.seed_text(w), tick_period=0.12, rng_seed=w + 2) for w in (1, 2)]
+        run_clients(*late)
+        j.check("the clients came back without errors", not any(c.errors for c in late),
+                repr([c.errors for c in late]))
+        for w, c in enumerate(late, 1):
+            j.equal("world %s still holds what the room sent it" % w, set(c._granted_slots), held[w - 1])
+        after = _ap_status(stack, rolled.game_id)
+        j.equal("the room was not asked again", after.get("recv_index"), before.get("recv_index"))
+        j.check("the link stayed healthy", after.get("status") == "connected" and not after.get("last_error"),
+                "%r %r" % (after.get("status"), after.get("last_error")))
+    return j
+
+
 def _lobby_board(stack, j, players=(1, 2), **extra):
     """A lobby board with these seats; returns its game id."""
     params = {"difficulty": "normal", "lines": 3, "seed": "wait"}
@@ -772,7 +814,8 @@ def bingo_clock_backdate(stack):
 
 
 ALL = [solo_ws, solo_legacy, mw2, mw_bingo_solo_optin, mw_bingo_two_boards,
-       mw_bingo_no_owner, ap_real_room, ap_enemy_rando, ap_bingo_goal, bingo_reroll_flow,
+       mw_bingo_no_owner, ap_real_room, ap_enemy_rando, ap_bingo_goal, ap_board_after_connect,
+       bingo_reroll_flow,
        mw4_concurrency, shared_bingo_teams, ws_fallback_limit,
        mp_wait_bingo, mp_wait_start_now, mp_wait_older_dll, mp_wait_older_dlls_only,
        bingo_clock_backdate]

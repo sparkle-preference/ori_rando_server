@@ -273,6 +273,9 @@ class SlotHolder(object):
     def add_extras(self, entries):
         return Player.add_extra_items(self, entries)
 
+    def missing_grants(self, slots, entries):
+        return Player.missing_grants(self, slots, entries)
+
     def put(self):
         pass
 
@@ -284,7 +287,7 @@ class SlotHolder(object):
         return Counter((e[1], e[2].split(",")[0] if e[1] == "TW" else e[2]) for e in self.extra_items or [])
 
 
-TOUCHPOINTS = ("_shadow_slots", "_apply_grants", "_apply_extras", "_persist_recv", "_persist_status",
+TOUCHPOINTS = ("_shadow_slots", "_apply_grants", "_apply_extras", "_inbox_gaps", "_persist_recv", "_persist_status",
                "_goal_worlds", "_persist_names", "_load_hints", "_persist_drop", "_notify_drop",
                "_persist_promises", "_load_scout_row", "_scout_rows", "_claim_hint", "_persist_hint",
                "_apply_hint_text", "_hint_notice", "_persist_price", "_persist_name_counts")
@@ -318,6 +321,7 @@ class Reroute(object):
         inert = {"_shadow_slots": lambda gid, world, maps: set(),
                  "_apply_grants": lambda gid, world, slots, senders=None: 0,
                  "_apply_extras": lambda gid, world, entries: [],
+                 "_inbox_gaps": lambda gid, world, slots, extras: ([], []),
                  "_persist_recv": lambda gid, world, count: None,
                  "_persist_status": lambda gid, status, error: None,
                  "_goal_worlds": lambda gid: [],

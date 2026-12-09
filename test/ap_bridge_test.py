@@ -268,6 +268,8 @@ class SessionTestCase(unittest.TestCase):
         self.drop_notices = []       # (gid, world, text) from _notify_drop
         self.extras = []             # [stream index, code, id] handed to _apply_extras
         self.extras_refused = False  # whether _apply_extras reports them past the cap
+        self.lost = (set(), set())   # (slots, extra stream indexes) the player's row stopped holding
+        self.audits = []             # (slots, extras) _inbox_gaps was asked about
         self._orig = (ap_bridge._shadow_slots, ap_bridge._apply_grants,
                       ap_bridge._persist_recv, ap_bridge._persist_status,
                       ap_bridge._goal_worlds, ap_bridge._persist_names,
@@ -276,10 +278,14 @@ class SessionTestCase(unittest.TestCase):
                       ap_bridge._hint_notice, ap_bridge._scout_rows,
                       ap_bridge._load_scout_row, ap_bridge._persist_drop,
                       ap_bridge._notify_drop, ap_bridge._persist_promises,
-                      ap_bridge._persist_price, ap_bridge._apply_extras)
+                      ap_bridge._persist_price, ap_bridge._apply_extras,
+                      ap_bridge._inbox_gaps)
         ap_bridge._apply_extras = lambda gid, world, entries: (
             self.extras.extend(list(e) for e in entries)
             or (list(entries) if self.extras_refused else []))
+        ap_bridge._inbox_gaps = lambda gid, world, slots, extras: (
+            self.audits.append((list(slots), [list(e) for e in extras]))
+            or ([s for s in slots if s in self.lost[0]], [e for e in extras if e[0] in self.lost[1]]))
         ap_bridge._load_scout_row = lambda gid, world: self.scout_row
         ap_bridge._persist_drop = lambda gid, world, entry: (
             self.drops.append(entry) or self.drop_new)
@@ -322,8 +328,16 @@ class SessionTestCase(unittest.TestCase):
          ap_bridge._hint_notice, ap_bridge._scout_rows,
          ap_bridge._load_scout_row, ap_bridge._persist_drop,
          ap_bridge._notify_drop, ap_bridge._persist_promises,
-         ap_bridge._persist_price, ap_bridge._apply_extras) = self._orig
+         ap_bridge._persist_price, ap_bridge._apply_extras,
+         ap_bridge._inbox_gaps) = self._orig
         ap_bridge._notice_at.clear()
+
+    def no_waits(self):
+        """Every flush window and link beat is already due."""
+        saved = (ap_bridge.LINK_RECHECK_SECS, ap_bridge.COALESCE_SECS)
+        self.addCleanup(lambda: setattr(ap_bridge, "LINK_RECHECK_SECS", saved[0]))
+        self.addCleanup(lambda: setattr(ap_bridge, "COALESCE_SECS", saved[1]))
+        ap_bridge.LINK_RECHECK_SECS = ap_bridge.COALESCE_SECS = 0.0
 
     def make_session(self, **kw):
         # slot 0 and 3 take Bash (524288); slot 1 takes 50 experience (524349)
@@ -1207,6 +1221,95 @@ class TestExtraItems(ExtraItemsTestCase):
         self.assertEqual(self.drops, [])
 
 
+class TestInboxAudit(ExtraItemsTestCase):
+    """The room resends items only on a connect, so the session grants again
+    whatever the player's row stops holding."""
+
+    BASH = 524288   # ("SK", "0"): pool [0, 3]
+
+    def frames(self, resends=0):
+        """Bash from Questy on slot 0, our own experience on slot 1, an extra at stream index 2."""
+        batch = {"cmd": "ReceivedItems", "index": 0, "items": [
+            {"item": self.BASH, "location": 90, "player": 3},
+            {"item": self.EX50, "location": 91, "player": 1},
+            {"item": self.EX50, "location": -2, "player": 0}]}
+        return [roominfo(),
+                [connected(slot_info={"1": {"name": "Ori1", "game": "Ori DE Rando"},
+                                      "3": {"name": "TestQuest", "game": "Clique"}},
+                           players=[{"slot": 3, "alias": "Questy", "name": "TestQuest"}])]
+                ] + [[dict(batch)] for _ in range(1 + resends)]
+
+    def granted_session(self, resends=0):
+        session = self.make_session()
+        self.run_session(session, self.frames(resends))
+        self.assertEqual(self.senders[0], {0: "Questy", 1: ""})
+        return session
+
+    def test_nothing_granted_reads_nothing(self):
+        session = self.make_session()
+        self.run_session(session, [roominfo(), [connected()]])
+        session._audit_inbox()
+        self.assertEqual(self.audits, [])
+
+    def test_a_row_that_holds_everything_is_left_alone(self):
+        session = self.granted_session()
+        session._audit_inbox()
+        self.assertEqual(self.audits, [([0, 1], [[2, "EX", "50"]])])
+        self.assertEqual(self.grants, [(self.GID, self.WORLD, [0, 1])])
+        self.assertEqual(self.extras, [[2, "EX", "50"]])
+
+    def test_lost_slots_are_granted_again_under_their_senders(self):
+        session = self.granted_session()
+        self.lost = ({0, 1}, set())
+        session._audit_inbox()
+        self.assertEqual(self.grants[1:], [(self.GID, self.WORLD, [0, 1])])
+        self.assertEqual(self.senders[-1], {0: "Questy", 1: ""})
+        self.assertEqual(self.extras, [[2, "EX", "50"]])
+
+    def test_only_what_was_lost_is_granted_again(self):
+        session = self.granted_session()
+        self.lost = ({1}, {2})
+        session._audit_inbox()
+        self.assertEqual(self.grants[1:], [(self.GID, self.WORLD, [1])])
+        self.assertEqual(self.senders[-1], {1: ""})
+        self.assertEqual(self.extras, [[2, "EX", "50"]] * 2)
+
+    def test_an_extra_refused_for_the_cap_is_never_asked_about(self):
+        self.extras_refused = True
+        session = self.granted_session()
+        self.lost = (set(), {2})
+        session._audit_inbox()
+        self.assertEqual(self.audits, [([0, 1], [])])
+        self.assertEqual(self.extras, [[2, "EX", "50"]])
+
+    def test_a_resend_leaves_one_entry_per_item(self):
+        session = self.granted_session(resends=1)
+        session._audit_inbox()
+        self.assertEqual(self.audits, [([0, 1], [[2, "EX", "50"]])])
+
+    def test_every_flush_of_the_connection_is_remembered(self):
+        self.no_waits()
+        session = self.make_session()
+        session._recheck_link = lambda sock: True
+        frames = self.frames()
+        items = frames[-1][0]["items"]
+        self.run_session(session, frames[:-1] + [
+            [{"cmd": "ReceivedItems", "index": 0, "items": items[:1]}],
+            [{"cmd": "ReceivedItems", "index": 1, "items": items[1:]}]])
+        self.assertEqual(self.grants, [(self.GID, self.WORLD, [0]), (self.GID, self.WORLD, [1])])
+        session._audit_inbox()
+        self.assertEqual(self.audits[-1], ([0, 1], [[2, "EX", "50"]]))
+
+    def test_the_link_beat_runs_the_audit(self):
+        self.no_waits()
+        session = self.make_session()
+        session._recheck_link = lambda sock: True
+        self.lost = ({0}, set())
+        self.run_session(session, self.frames())
+        self.assertEqual(self.grants, [(self.GID, self.WORLD, [0, 1]), (self.GID, self.WORLD, [0])])
+        self.assertEqual(self.senders[-1], {0: "Questy"})
+
+
 class HintTestCase(SessionTestCase):
     """Progressive hints. World 1 exports one Water Vein (slot 5), two Glades
     Pool keystones (slots 6 and 7) and one Stomp (slot 8); slot 1 is a plain
@@ -1742,6 +1845,35 @@ class TestGoldenRealTouchpoints(unittest.TestCase):
         fields = self.real.output(include_slots=True).split(",")
         self.assertEqual(fields[8:], ["", "0", "SK|0;TW|Warp to Spidersack Energy Door"
                                       "%2C70%2C-110%2CSpiderSacEnergyDoorWarp"])
+
+    def test_a_wiped_row_gets_its_grants_back(self):
+        # a third Bash has no slot left, so it rides tick field 10
+        batch = dict(self.BATCH, items=self.BATCH["items"] + [
+            {"item": 524288, "location": 94, "player": 2, "flags": 1}])
+        session = self.make_session()
+        self.run_session(session, [ROOMINFO, [connected(), dict(batch)]])
+        named, self.signals[:] = list(self.signals), []
+        self.real.slot_bflds, self.real.extra_items = [], None
+        Cache.set_seen_checksum((self.GID, self.WORLD), 111)
+        session._audit_inbox()
+        self.assertEqual(self.real.slot_bflds, [0b1011] + [0] * 7)
+        self.assertEqual(self.real.extra_items, [[3, "SK", "0"]])
+        self.assertEqual(self.signals, named, "the same senders are named again")
+        self.assertIsNone(Cache.get_seen_checksum((self.GID, self.WORLD)))  # tick rearmed
+        # nothing is missing now, so a second pass leaves the tick alone
+        Cache.set_seen_checksum((self.GID, self.WORLD), 222)
+        session._audit_inbox()
+        self.assertEqual(Cache.get_seen_checksum((self.GID, self.WORLD)), 222)
+        self.assertEqual(self.signals, named)
+
+    def test_the_audit_makes_no_row_for_a_player_who_is_gone(self):
+        session = self.make_session()
+        self.run_session(session, [ROOMINFO, [connected(), dict(self.BATCH)]])
+        asked = []
+        ndb.Key.get = lambda k, *a, **kw: None
+        models.Game.with_id = staticmethod(lambda gid: asked.append(gid))
+        session._audit_inbox()
+        self.assertEqual(asked, [])
 
     def test_reconnect_reconcile(self):
         # bits set during an outage + the room's own checked list reconcile

@@ -408,18 +408,15 @@ def seat_board(bingo, game, params, worlds, per_world, now, gid):
         # the boards are per-world like any multiworld's; this only marks
         # that winning one is its world's Archipelago goal
         bingo.ap_worlds = int(params.players)
-    # wipe before seating, or the wipe eats the captains seated below and
-    # their bare lazy replacements break every later board fetch
-    for p in game.get_players():
-        # spares the AP shadows (pid > K) too: they hold the bridge's outbox
-        if per_world and p.pid() not in worlds:
-            continue
-        game.remove_player(p.key.id())
     if per_world:
         # the board's pids ARE the multiworld's worlds, and the seeds went out
         # with those numbers in them, so the roster is settled here
         for w in worlds:
-            bingo.teams.append(BingoTeam(captain=bingo.init_player(w).key, teammates=[]))
+            # a world's row holds its multiworld slots: it stays, with blank progress
+            bingo.teams.append(BingoTeam(captain=bingo.init_player(w, fresh=True).key, teammates=[]))
+    else:
+        for p in game.get_players():
+            game.remove_player(p.key.id())
 
 
 def preroll_board(game, params):

@@ -248,7 +248,7 @@ class _SeatBingo(object):
         self.bingo_count, self.square_count, self.lockout = 3, 0, False
         self.creator, self.mp_wait, self.ap_worlds = None, False, 0
 
-    def init_player(self, pid):
+    def init_player(self, pid, fresh=False):
         return _SeatUser("world-%s" % pid)
 
 

@@ -259,6 +259,12 @@ def _apply_extras(gid, world, entries):
     return refused
 
 
+def _inbox_gaps(gid, world, slots, extras):
+    """The (slots, extras) REAL player w's row lacks. A missing row lacks nothing: nobody is created here."""
+    player = ndb.Key("Game", int(gid), "Player", "%s.%s" % (int(gid), int(world))).get()
+    return player.missing_grants(slots, extras) if player else ([], [])
+
+
 _tw_full_ids = {}
 
 
@@ -780,6 +786,8 @@ class ApSession(object):
         self.pending_from = {}  # slot -> sender display name ("" = yourself)
         self.pending_extra = []  # (stream index, code, id, item) with no slot, same flush
         self.flush_at = None   # monotonic deadline for that flush
+        self.granted = {}        # slot -> sender, everything this connection flushed
+        self.granted_extra = {}  # stream index -> [index, code, id], likewise
         # None until the scout settles; ReceivedItems wait in deferred_msgs meanwhile
         self.promised = None       # {ap location id: manifest slot}
         self.free_slots = None     # {match_key: [unpromised slot, asc]}
@@ -860,6 +868,7 @@ class ApSession(object):
                     next_link = now + LINK_RECHECK_SECS
                     if not self._recheck_link(sock):
                         return
+                    self._safe("inbox audit", self._audit_inbox)
                 if now >= next_idle:
                     next_idle = now + IDLE_CHECK_SECS
                     if _idle_stale(self.gid):
@@ -927,6 +936,7 @@ class ApSession(object):
         self.recv_count = 0
         self.pending, self.pending_from, self.flush_at = [], {}, None
         self.pending_extra = []
+        self.granted, self.granted_extra = {}, {}
         self.promised, self.free_slots, self.deferred_msgs = None, None, []
         self.promises_deadline = monotonic() + PROMISES_TIMEOUT
         self.scouted, self.dp_pending, self.named, self.scout_total = {}, set(), None, 0
@@ -1624,10 +1634,28 @@ class ApSession(object):
             if extras:
                 refused = _apply_extras(self.gid, self.world, [e[:3] for e in extras])
             _persist_recv(self.gid, self.world, self.recv_count)
+        self.granted.update((s, senders.get(s, "")) for s in slots)
+        full = {entry[0] for entry in refused}
+        self.granted_extra.update((e[0], list(e[:3])) for e in extras if e[0] not in full)
         items = {e[0]: e[3] for e in extras}
         for entry in refused:
             log.error("APBRIDGE extra items full gid=%s world=%s", self.gid, self.world)
             self._note_drop(entry[0], items[entry[0]])
+
+    def _audit_inbox(self):
+        """Grant again what the player's row lost: the room resends only on a connect."""
+        if not self.granted and not self.granted_extra:
+            return
+        with self.ctx():
+            slots, extras = _inbox_gaps(self.gid, self.world, sorted(self.granted),
+                                        [self.granted_extra[i] for i in sorted(self.granted_extra)])
+            if slots:
+                _apply_grants(self.gid, self.world, slots, {s: self.granted[s] for s in slots})
+            if extras:
+                _apply_extras(self.gid, self.world, extras)
+        if slots or extras:
+            log.warning("APBRIDGE regrant gid=%s world=%s slots=%s extras=%s",
+                        self.gid, self.world, len(slots), len(extras))
 
     def _poll_outbox(self, sock):
         with self.ctx():

@@ -198,6 +198,7 @@ class Delivery(RuleBasedStateMachine):
         self.reroute.bridge(
             _apply_grants=lambda gid, w, slots, senders=None: sum(1 for s in slots if self.holders[w].mark(s)),
             _apply_extras=lambda gid, w, entries: self.holders[w].add_extras(entries)[1],
+            _inbox_gaps=lambda gid, w, slots, extras: self.holders[w].missing_grants(slots, extras),
             _persist_recv=self.persist_recv,
             _persist_names=self.persist_names,
             _persist_drop=lambda gid, w, entry: self.drops.append((w, entry)) or True,
@@ -341,6 +342,15 @@ class Delivery(RuleBasedStateMachine):
     @rule(data=st.data())
     def disconnect(self, data):
         self.close_session(data.draw(st.sampled_from(sorted(self.sessions))))
+
+    @precondition(lambda self: any(s.promised is not None for s in self.sessions.values()))
+    @rule(data=st.data())
+    def the_row_is_wiped_under_a_session(self, data):
+        """The room resends nothing here: the session's next audit has to put the row back."""
+        w = data.draw(st.sampled_from(sorted(w for w, s in self.sessions.items() if s.promised is not None)))
+        self.holders[w] = SlotHolder()
+        self.sessions[w]._flush_grants()
+        self.sessions[w]._audit_inbox()
 
     @rule(data=st.data())
     def client_touches_own_location(self, data):

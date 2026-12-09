@@ -700,6 +700,11 @@ class Player(ndb.Model):
             p.put()
         return added, refused
 
+    def missing_grants(self, slots, entries):
+        """(slots not marked, extra-item entries whose stream index isn't held)."""
+        held = {e[0] for e in self.extra_items or []}
+        return [s for s in slots if not self.slot_check(s)], [e for e in entries if e[0] not in held]
+
     def clear_progress(self):
         """Everything a reset forgets, minus the put. Seed, identity, ap_hints, extra_items stay."""
         self.can_nag = True
@@ -725,6 +730,16 @@ class Player(ndb.Model):
     def reset(self):
         self.clear_progress()
         self.put()
+
+    @staticmethod
+    @ndb.transactional(retries=5)
+    def fresh_bingo_txn(pkey):
+        """Blank bingo progress on a fresh read; the rest of the row stays."""
+        p = pkey.get()
+        p.bingo_prog = [BingoCardProgress(square=i) for i in range(25)]
+        p.bingo_last_tp = None
+        p.put()
+        return p
 
     def sharetuple(self):
         return (self.skills, self.events, self.teleporters, len(self.bonuses))
@@ -1492,8 +1507,11 @@ class BingoGameData(ndb.Model):
                 self.put()
         return player
 
-    def init_player(self, pid):
+    def init_player(self, pid, fresh=False):
         p = self.player(pid, True, True)
+        if fresh:
+            # a put of this copy could write over a slot grant
+            return Player.fresh_bingo_txn(p.key)
         if p.bingo_prog:
             log.warning("Player %s already had bingo card progress, won't reinit" % pid)
         else:

@@ -1534,9 +1534,8 @@ class ApworldDownloadTests(unittest.TestCase):
 
 
 class BingoBoltOnGateTests(unittest.TestCase):
-    """/bingo/from_game clears the game's roster to seat bingo players, which
-    on an AP game deletes the shadow players the bridge grants through. The
-    board itself is stubbed out; what's under test is which games get one."""
+    """/bingo/from_game seats a per-world game's worlds in place, since their rows hold
+    multiworld slots, and clears any other roster. The board itself is stubbed out."""
 
     @classmethod
     def setUpClass(cls):
@@ -1631,7 +1630,9 @@ class BingoBoltOnGateTests(unittest.TestCase):
                 self.__dict__.update(kw)
                 test.board = self
 
-            def init_player(self, pid):
+            def init_player(self, pid, fresh=False):
+                if fresh:
+                    test.fresh.append(pid)
                 return type("P", (), {"key": pid})()
 
             def get_json(self, first):
@@ -1643,6 +1644,7 @@ class BingoBoltOnGateTests(unittest.TestCase):
                 return "bingo-key"
 
         self.params, self.removed, self.cards, self.board = _Params(), [], 0, None
+        self.fresh = []
         self._orig = (bingo_routes.Game, bingo_routes.User, bingo_routes.BingoGameData, bingo_routes.BingoGenerator.get_cards,
                       bingo_routes.BingoTeam)
         # the real one validates captain is a Key, and the seats here are ints
@@ -1660,12 +1662,12 @@ class BingoBoltOnGateTests(unittest.TestCase):
         (bingo_routes.Game, bingo_routes.User, bingo_routes.BingoGameData,
          bingo_routes.BingoGenerator.get_cards, bingo_routes.BingoTeam) = self._orig
 
-    def test_ap_game_gets_a_board_and_keeps_its_shadows(self):
+    def test_ap_game_gets_a_board_and_keeps_its_players(self):
         self.params.ap_mode = True
         resp = self.client.get("/bingo/from_game/7")
         self.assertEqual(resp.status_code, 200, resp.data.decode())
-        # the humans are wiped and re-seated as worlds; the shadows must survive
-        self.assertEqual(self.removed, [1, 2], "the roster wipe ate the AP shadows")
+        self.assertEqual(self.removed, [], "seating a per-world board removed a player")
+        self.assertEqual(self.fresh, [1, 2], "the worlds are seated, the shadows are not")
         self.assertEqual(self.board.ap_worlds, 2)
         self.assertFalse(self.board.teams_allowed, "AP boards are per-world, not teamed")
         self.assertEqual(self.cards, 2, "one board per world, and no unplayed base")
@@ -1674,13 +1676,13 @@ class BingoBoltOnGateTests(unittest.TestCase):
                          "the board page reads ap_worlds off this response")
 
     def test_a_one_world_ap_game_gets_a_board(self):
-        """K=1 is one Ori world in a room of other games. The wipe is one off
-        from eating the outbox here: the only shadow sits at pid 2."""
+        """K=1 is one Ori world in a room of other games: its only shadow sits at pid 2."""
         self.params.ap_mode = True
         self.params.players = 1
         resp = self.client.get("/bingo/from_game/7")
         self.assertEqual(resp.status_code, 200, resp.data.decode())
-        self.assertEqual(self.removed, [1], "the roster wipe ate the AP shadow")
+        self.assertEqual(self.removed, [], "seating a per-world board removed a player")
+        self.assertEqual(self.fresh, [1], "world 1 is seated, its shadow is not")
         self.assertEqual(self.board.ap_worlds, 1)
         self.assertFalse(self.board.teams_allowed, "AP boards are per-world, not teamed")
         self.assertEqual(self.cards, 1, "world 1's board, and no unplayed base")
@@ -1691,6 +1693,7 @@ class BingoBoltOnGateTests(unittest.TestCase):
         resp = self.client.get("/bingo/from_game/7")
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(self.removed, [1, 2, 3, 4])
+        self.assertEqual(self.fresh, [])
         self.assertEqual(self.cards, 1)
 
 

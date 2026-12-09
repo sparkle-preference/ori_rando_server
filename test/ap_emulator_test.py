@@ -216,5 +216,128 @@ class HintClaimTestCase(EmulatorTestCase):
         self.assertEqual(APHints.load(self.GID, 2).keys(), {self.SLOT})
 
 
+class BoardSeatKeepsTheInboxTestCase(EmulatorTestCase):
+    """A per-world board seats worlds that may already hold grants. The row is the
+    world's multiworld inbox; only its bingo progress is the board's to blank."""
+
+    GID = 701
+
+    def setUp(self):
+        super().setUp()
+        from models import Game, User
+        self._user_get = User.__dict__["get"]
+        User.get = staticmethod(lambda: None)
+        self.game = Game(id=self.GID, players=[], str_mode="Multiworld", has_history=False)
+        self.game.put()
+
+    def tearDown(self):
+        from models import User
+        User.get = self._user_get
+        super().tearDown()
+
+    def granted_world(self, pid=1):
+        """World `pid` as the bridge leaves it, with progress on an older board."""
+        from models import BingoCardProgress, Player
+        player = self.game.player(pid)
+        Player.mark_slots_txn(player.key, [1, 9, 40], signal_for=lambda fresh: "apfrom:1=Questy")
+        Player.add_extra_items_txn(player.key, [[5, "SK", "0"]])
+        Player.set_ap_hints_txn(player.key, {"1": "Bash is in Grotto"})
+        player = player.key.get()
+        player.bingo_prog = [BingoCardProgress(square=i, count=i) for i in range(25)]
+        player.bingo_last_tp = "sunkenGlades"
+        player.put()
+        return player.key
+
+    def seat(self, worlds, players=1):
+        import main
+        from models import BingoGameData
+        from util import utcnow
+        from web import bingo as bingo_routes
+        params = type("_Params", (), {"ap_mode": True, "players": players})()
+        bingo = BingoGameData(id=self.GID, board=[], game=self.game.key, difficulty="normal")
+        with main.app.test_request_context("/"):
+            bingo_routes.seat_board(bingo, self.game, params, list(worlds), True, utcnow(), self.GID)
+        return bingo
+
+    def test_a_seated_world_keeps_what_it_was_granted(self):
+        key = self.granted_world()
+        bingo = self.seat([1])
+        row = key.get(use_cache=False)
+        self.assertEqual(row.slot_bflds, [1 << 1 | 1 << 9, 1 << 8] + [0] * 6)
+        self.assertEqual(row.extra_items, [[5, "SK", "0"]])
+        self.assertEqual(row.ap_hints, {"1": "Bash is in Grotto"})
+        self.assertEqual(row.signals, ["apfrom:1=Questy"])
+        self.assertEqual([t.captain for t in bingo.teams], [key])
+        self.assertEqual(bingo.players, [key])
+
+    def test_the_older_board_s_progress_is_gone(self):
+        key = self.granted_world()
+        self.seat([1])
+        for row in (key.get(), key.get(use_cache=False)):   # this request's copy, and the stored one
+            self.assertEqual([(c.square, c.count) for c in row.bingo_prog], [(i, 0) for i in range(25)])
+            self.assertIsNone(row.bingo_last_tp)
+
+    def test_a_world_nobody_has_played_is_seated_blank(self):
+        from models import Game
+        bingo = self.seat([1, 2], players=2)
+        rows = [t.captain.get(use_cache=False) for t in bingo.teams]
+        self.assertEqual([r.key.id() for r in rows], ["%s.1" % self.GID, "%s.2" % self.GID])
+        self.assertEqual([len(r.bingo_prog) for r in rows], [25, 25])
+        self.assertEqual([r.slot_bflds for r in rows], [[], []])
+        self.assertEqual(Game.get_by_id(self.GID, use_cache=False).players, [r.key for r in rows])
+
+    def test_the_shadow_outbox_is_not_seated_or_touched(self):
+        from models import AP_SHADOW_NICK, Player
+        shadow = self.game.player(2, shadow=True)
+        shadow.nickname = AP_SHADOW_NICK
+        shadow.put()
+        Player.mark_slots_txn(shadow.key, [40, 70])
+        bingo = self.seat([1])
+        self.assertEqual(shadow.key.get(use_cache=False).slot_bflds, [0, 1 << 8, 1 << 6] + [0] * 5)
+        self.assertNotIn(shadow.key, bingo.players)
+
+
+class InboxGapsTestCase(EmulatorTestCase):
+    """What the session's audit reads: the grants a world's row no longer holds."""
+
+    GID = 702
+    SLOTS, EXTRAS = [3, 40], [[5, "SK", "0"]]
+    NEVER = ([41], [[6, "EX", "50"]])   # asked about, never granted
+
+    def setUp(self):
+        super().setUp()
+        from models import Game
+        self.game = Game(id=self.GID, players=[], str_mode="Multiworld", has_history=False)
+        self.game.put()
+        self.grant()
+
+    def grant(self):
+        from archipelago import ap_bridge
+        ap_bridge._apply_grants(self.GID, 1, self.SLOTS, {3: "Questy", 40: ""})
+        ap_bridge._apply_extras(self.GID, 1, self.EXTRAS)
+
+    def gaps(self, world=1):
+        from archipelago import ap_bridge
+        return ap_bridge._inbox_gaps(self.GID, world, self.SLOTS + self.NEVER[0], self.EXTRAS + self.NEVER[1])
+
+    def test_a_row_lacks_only_what_it_was_never_given(self):
+        self.assertEqual(self.gaps(), self.NEVER)
+
+    def test_a_row_made_again_lacks_all_of_it_until_granted_again(self):
+        from models import Game
+        game = Game.get_by_id(self.GID, use_cache=False)
+        game.remove_player("%s.1" % self.GID)
+        key = game.player(1).key
+        self.assertEqual(self.gaps(), (self.SLOTS + self.NEVER[0], self.EXTRAS + self.NEVER[1]))
+        self.grant()
+        self.assertEqual(self.gaps(), self.NEVER)
+        self.assertEqual(key.get(use_cache=False).signals, ["apfrom:3=Questy;40="])
+
+    def test_a_missing_row_lacks_nothing_and_stays_missing(self):
+        from google.cloud import ndb
+        self.assertEqual(self.gaps(world=2), ([], []))
+        self.assertIsNone(ndb.Key("Game", self.GID, "Player", "%s.2" % self.GID).get(use_cache=False))
+
+
 if __name__ == "__main__":
     unittest.main()
