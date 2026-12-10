@@ -395,7 +395,7 @@ class DefeatGoal(BingoGoal):
 BREADTH_ZONES = ["Glades", "Grove", "Grotto", "Blackroot", "Swamp", "Ginso", "Valley", "Misty", "Forlorn", "Sorrow", "Horu"]
 
 class BreadthGoal(BingoGoal):
-    """"Collect P pickups each in Z zones": a count over the zone pickup counters, each done at P."""
+    """"Collect P pickups in Z different zones": a count over the zone pickup counters, each done at P."""
     goalType = "multi"
     def __init__(self, each_func, zones_func):
         self.name = "Breadth"
@@ -403,9 +403,8 @@ class BreadthGoal(BingoGoal):
         self.zones_func = zones_func
         self.tags = set()
         self.help_lines = [
-            "A zone counts once you have collected that many pickups in it. Any zones will do.",
-            "Unfinished zones show how many pickups you have there so far.",
-            "Mapstone turn-ins are not in any zone.",
+            "Progress towards this goal by collecting at least the target number of pickups in different zones.",
+            "(Mapstone turn-ins are not in any zone.)",
         ]
 
     def to_card(self, rand, banned = {}):
@@ -417,7 +416,7 @@ class BreadthGoal(BingoGoal):
         card = self.card(
             needs = set(ZONE_NEEDS.values()) if zones > free else (),
             name = self.name,
-            disp_name = "Collect a pickup in %s zones" % zones if each == 1 else "Collect %s pickups each in %s zones" % (each, zones),
+            disp_name = "Collect a pickup in %s different zones" % zones if each == 1 else "Collect %s pickups in %s different zones" % (each, zones),
             help_lines = self.help_lines[:],
             goal_type = "multi",
             target = zones,
@@ -434,11 +433,11 @@ CLEAR_OUT_AREAS = [
     ("ClearDeathGauntlet", "Death Gauntlet",
      ("DeathGauntletExp", "DeathGauntletEnergyCell", "DeathGauntletStompSwim", "DeathGauntletSwimEnergyDoor",
       "DeathGauntletRoofHealthCell", "DeathGauntletRoofPlant"), ("Blue",),
-     "The Exp orb and energy cell inside, the two pickups in its water, and the health cell and plant on its roof."),
+     "Death Gauntlet is the energy-door-gated area that connects Sunken Glades directly to Moon Grotto. It contains 6 pickups: 2 exp orbs, one EC, one AC, one HC, and one plant."),
     ("ClearSpiderLake", "Spider Lake",
      ("GroveSpiderWaterSwim", "GroveAboveSpiderWaterExp", "GroveAboveSpiderWaterHealthCell", "GroveAboveSpiderWaterEnergyCell"),
      ("Grenade",),
-     "The pickup underwater, and the Exp orb, health cell and energy cell above the water."),
+     "Spider Lake is the water area with 5 vertical posts and 2 spiders that sits below Horu Fields on the map. It contains 4 pickups: an exp orb in the water, another in the left shaft, and then an HC and EC in the right shaft."),
     ("ClearOuterSwamp", "Outer Swamp",
      ("OuterSwampAbilityCell", "OuterSwampStompExp", "OuterSwampHealthCell", "OuterSwampMortarPlant", "OuterSwampGrenadeExp",
       "OuterSwampMortarAbilityCell"), ("Grenade",),
@@ -465,7 +464,7 @@ class ClearOutGoal(BingoGoal):
             needs = needs,
             name = name,
             disp_name = "Clear out %s" % area,
-            help_lines = ["Collect every pickup in the area.", what],
+            help_lines = ["Collect every pickup in the specified area.", what],
             goal_type = "int",
             target = len(locs),
             early = False
@@ -829,7 +828,7 @@ class BingoGenerator(object):
                 goals = [
                     BoolGoal(name = "Forlorn Ruins", help_lines = ["Completed once you reach the plant at the end of the Forlorn escape"], needs = ["Forlorn"]),
                     BoolGoal(name = "Ginso Tree", help_lines = ["Completed once you recieve the pickup at vanilla clean water" if rando else "Completed once you recieve clean water"], needs = ["Ginso"]),
-                    BoolGoal(name = "Mount Horu", help_lines = ["Completed once you finish the last room of the Horu escape. With your board unfinished, that returns you to the start of the escape."], needs = ["Horu"]),
+                    BoolGoal(name = "Mount Horu", help_lines = ["Escape from Kuro outside Mount Horu. (Finishing the Horu escape before completing your bingo objectives will put you back inside the dungeon to let you continue playing the seed.)"], needs = ["Horu"]),
                 ],
                 methods = [
                     ("or",    r((1, 3), (1, 2), (1, 1), flat=True)),
@@ -840,10 +839,10 @@ class BingoGenerator(object):
             GoalGroup(
                 name = "CleanEscape",
                 name_func = lambda join, plural: "Escape %s dungeon unharmed" % join if join else "Escape unharmed",
-                help_lines = ["Take no damage from the start of the escape to its end. Dying gives you a fresh attempt."],
+                help_lines = ["Complete the specified dungeon escape sequence(s) without taking damage."],
                 goals = [
-                    BoolGoal(name = "Forlorn Ruins", help_lines = ["The escape can be restarted from the room it begins in"], needs = ["Forlorn"]),
-                    BoolGoal(name = "Mount Horu", help_lines = ["Finishing the escape with your board unfinished returns you to its start, so you can run it again"], needs = ["Horu"]),
+                    BoolGoal(name = "Forlorn Ruins", help_lines = ["You can always retry the Forlorn escape, even after completing it once."], needs = ["Forlorn"]),
+                    BoolGoal(name = "Mount Horu", help_lines = ["Completing the Horu escape before completing your bingo objectives will put you back inside the dungeon to let you continue playing the seed."], needs = ["Horu"]),
                 ],
                 methods = [
                     ("or",    r((1, 2), (1, 2), (1, 1), flat=True)),
@@ -1069,7 +1068,7 @@ class BingoGenerator(object):
                 GoalGroup(
                     name = "Corners",
                     name_func = namef("Activate", "corner"),
-                    help_lines = ["The corners are A1, E1, A5, and E5.", "To activate a square, complete the goal specified on that square."],
+                    help_lines = ["The corners of the board are A1, E1, A5, and E5.", "To activate a square, complete the goal specified on that square."],
                     goals = [BoolGoal(corner) for corner in ["A1", "E1", "A5", "E5"]],
                     methods = [("count", r((2, 3), (3, 4), (4, 4), flat=True))],
                     tags = ["meta"]
@@ -1077,7 +1076,7 @@ class BingoGenerator(object):
                 GoalGroup(
                     name = "Neighbors",
                     name_func = namef("Activate", "neighbor"),
-                    help_lines = ["Neighbors are the squares directly above, below, left, and right of this one.", "To activate a square, complete the goal specified on that square."],
+                    help_lines = ["A square's neighbors are the squares that it shares an edge with.", "To activate a square, complete the goal specified on that square."],
                     goals = [BoolGoal(side) for side in ["Above", "Below", "Left", "Right"]],
                     methods = [("count", r((2, 3), (2, 3), (3, 4), flat=True))],
                     tags = ["meta"]

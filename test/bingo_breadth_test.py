@@ -56,8 +56,8 @@ class BreadthCardTestCase(unittest.TestCase):
         self.assertTrue(card.counts_ints())
 
     def test_the_heading_says_how_many_in_how_many(self):
-        self.assertEqual(breadth(3, 7).disp_name, "Collect 3 pickups each in 7 zones")
-        self.assertEqual(breadth(1, 8).disp_name, "Collect a pickup in 8 zones")
+        self.assertEqual(breadth(3, 7).disp_name, "Collect 3 pickups in 7 different zones")
+        self.assertEqual(breadth(1, 8).disp_name, "Collect a pickup in 8 different zones")
 
     def test_few_pickups_take_at_least_seven_zones(self):
         self.assertEqual([breadth(each, 6).target for each in (1, 2, 3)], [7, 7, 6])

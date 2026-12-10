@@ -650,7 +650,7 @@ class TestClearOut(unittest.TestCase):
             name, place, locs, _, what = area
             card = ClearOutGoal([area]).to_card(random.Random(1))
             self.assertEqual((card.name, card.goal_type, card.target, card.disp_name), (name, "int", len(locs), "Clear out " + place))
-            self.assertEqual(card.help_lines, ["Collect every pickup in the area.", what])
+            self.assertEqual(card.help_lines, ["Collect every pickup in the specified area.", what])
 
 
 class TestCleanEscape(unittest.TestCase):
