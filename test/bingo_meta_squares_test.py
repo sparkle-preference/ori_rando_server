@@ -8,7 +8,7 @@ import unittest
 from bingo import BingoGenerator
 from models import CORNERS, SYMMETRY_PAIRS, BingoCard, lines_by_index, touching
 from test.ndb_base import NdbTestCase
-from test.strategies.bingo import UpdateGame, quiet_logs, stub_player_txns
+from test.bingo_harness import UpdateGame, quiet_logs, stub_player_txns
 
 SOLO = {"roster": [[1]], "lockout": False, "goal": ("squares", 25), "metas": {}}
 DIFFICULTIES = ("easy", "normal", "hard")

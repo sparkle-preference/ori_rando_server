@@ -8,7 +8,7 @@ import unittest
 from bingo import BREADTH_ZONES, ZONE_NEEDS, BingoGenerator, BreadthGoal
 from models import BingoCard
 from test.ndb_base import NdbTestCase
-from test.strategies.bingo import UPDATE_GID, UpdateGame, quiet_logs, stub_player_txns
+from test.bingo_harness import UPDATE_GID, UpdateGame, quiet_logs, stub_player_txns
 
 SOLO = {"roster": [[1]], "lockout": False, "goal": ("squares", 25), "metas": {}}
 SQUARE = 12
