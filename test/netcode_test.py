@@ -418,7 +418,7 @@ class TestMultiworldFoundPickup(NdbTestCase):
         g.player = lambda pid, create=True, delay_put=False: players[pid]
         g.hist = []
         # bypass the transactional history write
-        Player.append_hl_chunked_txn = staticmethod(lambda pkey, hl: g.hist.append(hl) or True)
+        Player.append_hl_chunked_txn = staticmethod(lambda pkey, hl, once=False: g.hist.append(hl) or True)
         by_key = {p.key: p for p in players.values()}
         Player.mark_slot_txn = staticmethod(lambda pkey, slot: by_key[pkey].mark_slot(slot))
         Player.mark_slots_txn = staticmethod(
@@ -1386,6 +1386,14 @@ class TestChunkedHistory(NdbTestCase):
         self.assertEqual(len(chunks[2].lines), 5)
         self.assertEqual(p.hist_chunk, 2)
 
+    def test_once_skips_a_line_the_tail_still_holds(self):
+        p, chunks = Player(id="82.1"), []
+        self.assertTrue(self._chunked_append(p, chunks, self._line(1000)))
+        self.assertTrue(self._chunked_append(p, chunks, self._line(1000)))
+        self.assertFalse(Player.hl_chunk_append(p, chunks[0], self._line(1000), once=True))
+        self.assertTrue(Player.hl_chunk_append(p, chunks[0], self._line(1001), once=True))
+        self.assertEqual(len(chunks[0].lines), 3)
+
     def test_dedup_state_stays_constant_size(self):
         """The whole point: what rides on the hot Player entity must not grow
         with the game. hist_tail is capped; hist_seen is bounded by the number
@@ -1450,7 +1458,7 @@ class TestHistoryWriteDispatch(NdbTestCase):
         self.marked = []      # kept out of self.calls: the history-write
                               # assertions below are deliberately exact
         Player.append_hl_chunked_txn = staticmethod(
-            lambda pkey, hl: self.calls.append(("chunked", hl.coords)) or True)
+            lambda pkey, hl, once=False: self.calls.append(("chunked", hl.coords)) or True)
         Game.mark_history_txn = staticmethod(lambda key: self.marked.append(key.id()))
 
     def tearDown(self):
@@ -1480,6 +1488,38 @@ class TestHistoryWriteDispatch(NdbTestCase):
         g.found_pickup(1, Pickup.n("EX", "100"), 3000, False, False, "Glades")
         self.assertEqual(self.calls, [("chunked", 3000)])
         self.assertEqual(g.hls, [])
+
+    def _seen_game(self, coords):
+        """A game whose player's ticks have already marked coords seen."""
+        g = self._game()
+        g.player(1).seen_coords = lambda: [coords, 2]
+        return g
+
+    def test_a_find_reported_after_its_tick_is_filed(self):
+        g = self._seen_game(3000)
+        self.assertEqual(g.found_pickup(1, Pickup.n("EX", "100"), 3000, False, False, "Glades"), 200)
+        self.assertEqual(self.calls, [("chunked", 3000)])
+
+    def test_a_find_already_filed_is_not_filed_again(self):
+        g = self._seen_game(3000)
+        filed = models.hl_dedup_key(HistoryLine(pickup_code="EX", pickup_id="100", coords=3000))
+        for where in ("hist_tail", "hist_seen"):
+            p = g.player(1)
+            p.hist_tail, p.hist_seen = [], []
+            setattr(p, where, [filed])
+            g.found_pickup(1, Pickup.n("EX", "100"), 3000, False, False, "Glades")
+        self.assertEqual(self.calls, [])
+
+    def test_a_late_multipickup_files_its_children(self):
+        g = self._seen_game(500)
+        g.found_pickup(1, Pickup.n("MU", "EC/1/SK/4"), 500, False, False, "Grotto")
+        self.assertEqual(self.calls, [("chunked", 500), ("chunked", 500)])
+
+    def test_a_late_shared_find_is_left_to_the_resend_guard(self):
+        g = self._seen_game(300)
+        g.mode, g.shared = MultiplayerGameType.SHARED, [Pickup.n("SK", "12").share_type]
+        self.assertEqual(g.found_pickup(1, Pickup.n("SK", "12"), 300, False, False, "Valley"), 200)
+        self.assertEqual(self.calls, [])
 
 
 class TestEvlogArchive(NdbTestCase):

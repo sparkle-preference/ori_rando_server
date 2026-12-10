@@ -321,7 +321,7 @@ class _ModelsMwCase(unittest.TestCase):
             lambda pkey, slots: sum(1 for s in slots if by_key[pkey].mark_slot(s)))
         Player.signal_send_txn = staticmethod(
             lambda pkey, signal: by_key[pkey].signals.append(signal) or True)
-        Player.append_hl_chunked_txn = staticmethod(lambda pkey, hl: g.hist.append(hl) or True)
+        Player.append_hl_chunked_txn = staticmethod(lambda pkey, hl, once=False: g.hist.append(hl) or True)
         Player.transaction_pickup_batch = staticmethod(
             lambda pkeys, grants: g.grants.append(grants))
         Player.claim_shared_released_txn = staticmethod(

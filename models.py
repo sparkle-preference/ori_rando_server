@@ -1013,11 +1013,17 @@ class Player(ndb.Model):
         p.put()
         return True
 
-    @staticmethod
-    def hl_chunk_append(p, chunk, hl):
-        """Dedup, append, and advance hist_chunk once the chunk fills; False on a dedup skip."""
+    def holds_line(self, hl):
+        """Whether this player's history has a line for the same pickup at the same place, at any age."""
         key = hl_dedup_key(hl)
-        if key in p.hist_seen:
+        return key in self.hist_tail or key in self.hist_seen or any(hl_dedup_key(old) == key for old in self.history)
+
+    @staticmethod
+    def hl_chunk_append(p, chunk, hl, once=False):
+        """Dedup, append, and advance hist_chunk once the chunk fills; False on a dedup skip.
+        once also skips a line the tail still holds."""
+        key = hl_dedup_key(hl)
+        if key in p.hist_seen or (once and p.holds_line(hl)):
             return False
         chunk.lines.append(hl)
         p.hist_tail.append(key)
@@ -1031,13 +1037,13 @@ class Player(ndb.Model):
 
     @staticmethod
     @ndb.transactional(retries=5, xg=True)
-    def append_hl_chunked_txn(pkey, hl):
+    def append_hl_chunked_txn(pkey, hl, once=False):
         # fixed-size child chunks keep Player reads constant-size as the game grows
         p = pkey.get()
         gid, _, pid = pkey.id().partition(".")
         ckey = HistoryChunk.key_for(pkey.parent(), gid, pid, p.hist_chunk or 0)
         chunk = ckey.get() or HistoryChunk(key=ckey)
-        if not Player.hl_chunk_append(p, chunk, hl):
+        if not Player.hl_chunk_append(p, chunk, hl, once):
             return False
         ndb.put_multi([chunk, p])
         return True
@@ -2662,6 +2668,10 @@ class Game(ndb.Model):
                         self.sanity_check()
                     return 200
             else:
+                # a tick can mark a location seen before its report arrives: the report still owes its lines
+                late = [c for c in pickup.children if not c.is_shared(self.shared)] if pickup.code == "MU" else [pickup]
+                for found in late:
+                    self.record_history(finder, found, coords, remove, zone, once=True)
                 return 200
 
         if pickup.code == "MU":
@@ -2752,11 +2762,14 @@ class Game(ndb.Model):
         self.record_history(finder, pickup, coords, remove, zone)
         return retcode
 
-    def record_history(self, finder, pickup, coords, removed, zone=""):
+    def record_history(self, finder, pickup, coords, removed, zone="", once=False):
+        """once: write nothing when the finder's history already has this pickup at these coords."""
         hl = HistoryLine(pickup_code=pickup.code, timestamp=utcnow(), pickup_id=str(pickup.id), coords=coords, removed=removed, player=finder.pid())
+        if once and finder.holds_line(hl):
+            return
         if coords in MAP_TURN_INS and zone in map_coords_by_zone:
             hl.map_coords = map_coords_by_zone[zone]
-        if Player.append_hl_chunked_txn(finder.key, hl):
+        if Player.append_hl_chunked_txn(finder.key, hl, once):
             if not self.has_history:
                 try:
                     Game.mark_history_txn(self.key)

@@ -283,6 +283,28 @@ class MapstoneRoutesTestCase(RoutesCase):
         self.pick_up(24, "EX", "15")
         self.assertNotIn("GladesMap", self.reach(1))
 
+    def lines(self, coords):
+        from models import Game
+        return [hl for hl in Game.with_id(GID).history([1]) if hl.coords == coords]
+
+    def test_an_own_turn_in_reported_after_its_tick_still_takes_it_out(self):
+        self.tick(self.stones[2], 24)
+        self.assertIn("GladesMap", self.reach(1))
+        self.report(24, "EX", "15")
+        self.assertNotIn("GladesMap", self.reach(1))
+
+    def test_a_report_after_its_tick_is_filed_once(self):
+        self.tick(self.stones[0])
+        for _ in range(2):
+            self.report(self.stones[0], "MS", "1")
+        self.assertEqual(len(self.lines(self.stones[0])), 1)
+
+    def test_a_resent_report_is_not_filed_again(self):
+        self.report(self.stones[0], "MS", "1")
+        self.tick(self.stones[0])
+        self.report(self.stones[0], "MS", "1")
+        self.assertEqual(len(self.lines(self.stones[0])), 1)
+
     def test_a_cross_world_turn_in_reported_after_its_tick_still_takes_it_out(self):
         self.tick(self.stones[2], 24)
         self.assertIn("GladesMap", self.reach(1))

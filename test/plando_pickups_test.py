@@ -87,7 +87,7 @@ class NewPickupSharingTests(NdbTestCase):
         g.get_players = lambda: list(players.values())
         g.player = lambda pid, create=True, delay_put=False: players[pid]
         g.hist, g.grants = [], []
-        Player.append_hl_chunked_txn = staticmethod(lambda pkey, hl: g.hist.append(hl) or True)
+        Player.append_hl_chunked_txn = staticmethod(lambda pkey, hl, once=False: g.hist.append(hl) or True)
         Player.transaction_pickup_batch = staticmethod(lambda pkeys, grants: g.grants.append(grants))
         return g, players
 
