@@ -10,7 +10,7 @@ import random
 import unittest
 
 from bingo import (BingoGenerator, BoolGoal, ClearOutGoal, DefeatGoal, GoalGroup, JourneyGoal, a_kind, defeat_key, defeat_zones,
-                   journey_key, journey_pairs, namef, spawn_early_zones, CLEAR_OUT_AREAS, CLEAR_OUT_HARD, DEFEAT_HELP,
+                   journey_key, journey_pairs, namef, spawn_early_zones, CLEAR_OUT_AREAS, DEFEAT_HELP,
                    DEFEAT_ZONES, EARLY_DEFEATS, SPAWN_AREAS, SPAWN_CLUSTER, SPAWN_TELEPORTERS)
 
 # BingoEnemyKinds.Kinds and RandomizerTrackedDataManager.Zones in the client, verbatim:
@@ -29,7 +29,7 @@ CLIENT_TELEPORTERS = [
 
 # The Clear out counters in BingoController.Init, with how many locations each counts.
 # A card asking for more than its counter holds never completes.
-CLIENT_CLEAR_OUT = {"ClearDeathGauntlet": 6, "ClearSpiderLake": 4, "ClearOuterSwamp": 6, "ClearInnerSwamp": 7}
+CLIENT_CLEAR_OUT = {"ClearDeathGauntlet": 6, "ClearSpiderLake": 4}
 
 
 def make_goal(easy=False, hard=False, pairs=None, disp=None):
@@ -639,11 +639,9 @@ class TestClearOut(unittest.TestCase):
         for difficulty in ("easy", "normal", "hard"):
             self.assertEqual({len(names) for names in self.dealt(difficulty)}, {0, 1}, difficulty)
 
-    def test_the_rough_areas_are_hard_only(self):
-        seen = {difficulty: {name for names in self.dealt(difficulty) for name in names} for difficulty in ("easy", "normal", "hard")}
-        self.assertEqual(seen["hard"], set(CLIENT_CLEAR_OUT))
-        self.assertEqual(seen["normal"], set(CLIENT_CLEAR_OUT) - CLEAR_OUT_HARD)
-        self.assertEqual(seen["easy"], set(CLIENT_CLEAR_OUT) - CLEAR_OUT_HARD)
+    def test_every_difficulty_deals_every_area(self):
+        for difficulty in ("easy", "normal", "hard"):
+            self.assertEqual({name for names in self.dealt(difficulty) for name in names}, set(CLIENT_CLEAR_OUT), difficulty)
 
     def test_a_card_wants_every_pickup_in_its_area(self):
         for area in CLEAR_OUT_AREAS:
@@ -653,24 +651,54 @@ class TestClearOut(unittest.TestCase):
             self.assertEqual(card.help_lines, ["Collect every pickup in the specified area.", what])
 
 
-class TestCleanEscape(unittest.TestCase):
-    def group(self, difficulty="normal"):
-        return {g.name: g for g in BingoGenerator.goal_pool(random.Random(1), rando=True, difficulty=difficulty)}["CleanEscape"]
+class DrawsFirst(random.Random):
+    """Draws the named goals from the pool first, in order, then as seeded."""
+    def __init__(self, seed, first):
+        super().__init__(seed)
+        self.first = list(first)
 
-    def cards(self, difficulty):
-        group = self.group(difficulty)
+    def choice(self, seq):
+        names = [getattr(item, "name", None) for item in seq]
+        if self.first and self.first[0] in names:
+            return seq[names.index(self.first.pop(0))]
+        return super().choice(seq)
+
+
+class TestCleanEscape(unittest.TestCase):
+    def pool(self, difficulty):
+        return {g.name: g for g in BingoGenerator.goal_pool(random.Random(1), rando=True, difficulty=difficulty)}
+
+    def cards(self):
+        group = self.pool("hard")["CleanEscape"]
         return [group.to_card(random.Random(seed), banned={"methods": [], "goals": []}) for seed in range(100)]
 
-    def test_only_the_escapes_that_can_be_run_again(self):
-        self.assertEqual([goal.name for goal in self.group().goals], ["Forlorn Ruins", "Mount Horu"])
+    def escapes(self, difficulty, *first):
+        boards = [BingoGenerator.get_cards(DrawsFirst(seed, first), 25, rando=True, difficulty=difficulty) for seed in range(20)]
+        self.assertEqual({len(cards) for cards in boards}, {25})
+        return {tuple(c.name for c in cards if c.name in ("CompleteEscape", "CleanEscape")) for cards in boards}
 
-    def test_only_hard_asks_for_both(self):
-        shapes = lambda difficulty: {(card.goal_method, len(card.subgoals)) for card in self.cards(difficulty)}
-        self.assertEqual(shapes("easy"), {("or", 1), ("or", 2), ("and", 1)})
-        self.assertEqual(shapes("normal"), {("or", 1), ("or", 2), ("and", 1)})
-        self.assertEqual(shapes("hard"), {("or", 1), ("and", 1), ("and", 2)})
+    def test_only_the_escapes_that_can_be_run_again(self):
+        self.assertEqual([goal.name for goal in self.pool("hard")["CleanEscape"].goals], ["Forlorn Ruins", "Mount Horu"])
+
+    def test_hard_boards_only(self):
+        self.assertEqual([difficulty for difficulty in ("easy", "normal", "hard") if "CleanEscape" in self.pool(difficulty)], ["hard"])
+
+    def test_one_escape_or_both(self):
+        self.assertEqual({(card.goal_method, len(card.subgoals)) for card in self.cards()}, {("or", 1), ("and", 1), ("and", 2)})
 
     def test_the_heading_names_the_join(self):
-        names = {(card.goal_method, len(card.subgoals)): card.disp_name for difficulty in ("normal", "hard") for card in self.cards(difficulty)}
-        self.assertEqual(names, {("or", 1): "Escape unharmed", ("and", 1): "Escape unharmed",
-                                 ("or", 2): "Escape any dungeon unharmed", ("and", 2): "Escape each dungeon unharmed"})
+        names = {(card.goal_method, len(card.subgoals)): card.disp_name for card in self.cards()}
+        self.assertEqual(names, {("or", 1): "Escape unharmed", ("and", 1): "Escape unharmed", ("and", 2): "Escape each dungeon unharmed"})
+
+    def test_it_takes_the_plain_escape_squares_place(self):
+        self.assertEqual(self.escapes("hard", "CompleteEscape", "CleanEscape"), {("CleanEscape",)})
+
+    def test_the_plain_escape_square_never_follows_it(self):
+        self.assertEqual(self.escapes("hard", "CleanEscape", "CompleteEscape"), {("CleanEscape",)})
+
+    def test_the_plain_escape_square_stands_below_hard(self):
+        self.assertEqual(self.escapes("normal", "CompleteEscape", "CleanEscape"), {("CompleteEscape",)})
+
+    def test_a_hard_board_holds_either_or_neither(self):
+        held = {tuple(sorted(c.name for c in cards if c.name in ("CompleteEscape", "CleanEscape"))) for cards in difficulty_boards("hard", 200)}
+        self.assertEqual(held, {(), ("CleanEscape",), ("CompleteEscape",)})

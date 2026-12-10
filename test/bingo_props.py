@@ -12,7 +12,7 @@ from collections import Counter
 
 from hypothesis import assume, example, given, note, settings, strategies as st
 
-from bingo import (BREADTH_ZONES, CLEAR_OUT_HARD, DEFEAT_NEEDS, DEFEAT_ZONES, NEEDS, NEEDS_BUDGET, SPAWN_AREAS,
+from bingo import (BREADTH_ZONES, DEFEAT_NEEDS, DEFEAT_ZONES, NEEDS, NEEDS_BUDGET, SPAWN_AREAS,
                    SPAWN_TELEPORTERS, ZONE_NEEDS, BingoGenerator, BoolGoal, BreadthGoal, ClearOutGoal, DefeatGoal,
                    GoalGroup, IntGoal, JourneyGoal, journey_pairs, with_implied)
 from cache import MemcachedCache, _with_marks
@@ -68,6 +68,7 @@ def assert_board(tc, cards, opts):
         tc.assertLessEqual(n, 2 if name == "Defeat" else max(g.max_repeats for g in tops[name]), name)
     tc.assertLessEqual(sum(n for name, n in names.items() if name.startswith("PickupsIn")), 2)
     tc.assertLessEqual(sum(n for name, n in names.items() if isinstance(tops[name][0], ClearOutGoal)), 1)
+    tc.assertLessEqual(names["CompleteEscape"] + names["CleanEscape"], 1)
     need_counts = Counter(n for c in cards for n in c.needs)
     for need, most in NEEDS_BUDGET[opts["difficulty"]].items():
         tc.assertLessEqual(need_counts[need], most, need)
@@ -119,7 +120,6 @@ def assert_board(tc, cards, opts):
         elif isinstance(group, ClearOutGoal):
             _, _, locs, needs, _ = next(area for area in group.areas if area[0] == c.name)
             tc.assertEqual((c.goal_type, c.target, c.needs), ("int", len(locs), with_implied(set(needs))), c.name)
-            tc.assertTrue(hard or c.name not in CLEAR_OUT_HARD, c.name)
         elif isinstance(group, BreadthGoal):
             tc.assertEqual((c.goal_method, [s["name"] for s in c.subgoals]),
                            ("count", ["PickupsIn%s" % zone for zone in BREADTH_ZONES]))

@@ -342,7 +342,7 @@ class TestLogicCanaries(unittest.TestCase):
                 self.assertEqual(need in tagged, bool(set(locs) & LOST[need]), (name, need))
 
     def test_clean_escapes_need_their_dungeons(self):
-        subs = by_name(by_name(pool())["CleanEscape"].goals)
+        subs = by_name(by_name(pool(difficulty="hard"))["CleanEscape"].goals)
         self.assertEqual({name: set(sub.needs) for name, sub in subs.items()},
                          {"Forlorn Ruins": {"Forlorn"}, "Mount Horu": {"Horu"}})
 

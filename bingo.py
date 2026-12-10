@@ -438,17 +438,7 @@ CLEAR_OUT_AREAS = [
      ("GroveSpiderWaterSwim", "GroveAboveSpiderWaterExp", "GroveAboveSpiderWaterHealthCell", "GroveAboveSpiderWaterEnergyCell"),
      ("Grenade",),
      "Spider Lake is the water area with 5 vertical posts and 2 spiders that sits below Horu Fields on the map. It contains 4 pickups: an exp orb in the water, another in the left shaft, and then an HC and EC in the right shaft."),
-    ("ClearOuterSwamp", "Outer Swamp",
-     ("OuterSwampAbilityCell", "OuterSwampStompExp", "OuterSwampHealthCell", "OuterSwampMortarPlant", "OuterSwampGrenadeExp",
-      "OuterSwampMortarAbilityCell"), ("Grenade",),
-     "Two ability cells, two Exp orbs, the health cell and the plant. The pickups at the Swamp entrance are not part of it."),
-    ("ClearInnerSwamp", "Inner Swamp",
-     ("InnerSwampDrainExp", "InnerSwampHiddenSwimExp", "InnerSwampSwimLeftKeystone", "InnerSwampSwimRightKeystone",
-      "InnerSwampSwimMapstone", "InnerSwampStompExp", "InnerSwampEnergyCell"), ("Stomp",),
-     "Three Exp orbs, two keystones, the mapstone and the energy cell."),
 ]
-# too rough for anything but a hard board
-CLEAR_OUT_HARD = {"ClearInnerSwamp"}
 
 class ClearOutGoal(BingoGoal):
     """"Clear out <area>": every pickup in one named corner of the map, counted by the client."""
@@ -675,7 +665,7 @@ class BingoGenerator(object):
             zone_pickups("Sorrow",     (7, 14),  (8, 19),  (16, 26)),
             zone_pickups("Horu",       (4, 10),  (7, 15),  (10, 19)),
             BreadthGoal(r((1, 3), (2, 5), (4, 8), flat=True), r((6, 8), (7, 10), (9, 11), flat=True)),
-            ClearOutGoal([area for area in CLEAR_OUT_AREAS if hard or area[0] not in CLEAR_OUT_HARD]),
+            ClearOutGoal(CLEAR_OUT_AREAS),
             GoalGroup(
                 name = "CompleteHoruRoom", 
                 name_func = namef("Complete", "Horu room"),
@@ -833,20 +823,6 @@ class BingoGenerator(object):
                 methods = [
                     ("or",    r((1, 3), (1, 2), (1, 1), flat=True)),
                     ("and",   r((1, 1), (1, 2), (2, 3), flat=True)),
-                ]
-            ),
-            # Ginso's escape cannot be run twice, so a clean run of it would be missable
-            GoalGroup(
-                name = "CleanEscape",
-                name_func = lambda join, plural: "Escape %s dungeon unharmed" % join if join else "Escape unharmed",
-                help_lines = ["Complete the specified dungeon escape sequence(s) without taking damage."],
-                goals = [
-                    BoolGoal(name = "Forlorn Ruins", help_lines = ["You can always retry the Forlorn escape, even after completing it once."], needs = ["Forlorn"]),
-                    BoolGoal(name = "Mount Horu", help_lines = ["Completing the Horu escape before completing your bingo objectives will put you back inside the dungeon to let you continue playing the seed."], needs = ["Horu"]),
-                ],
-                methods = [
-                    ("or",    r((1, 2), (1, 2), (1, 1), flat=True)),
-                    ("and",   r((1, 1), (1, 1), (1, 2), flat=True)),
                 ]
             ),
             GoalGroup(
@@ -1022,6 +998,20 @@ class BingoGenerator(object):
                     disp_name = "Fast Stompless",
                     help_lines = ["Break the rocks above Kuro's head in the Valley of the Wind with a long-distance spider shot"]
                 ),
+                # Ginso's escape cannot be run twice, so a clean run of it would be missable
+                GoalGroup(
+                    name = "CleanEscape",
+                    name_func = lambda join, plural: "Escape %s dungeon unharmed" % join if join else "Escape unharmed",
+                    help_lines = ["Complete the specified dungeon escape sequence(s) without taking damage."],
+                    goals = [
+                        BoolGoal(name = "Forlorn Ruins", help_lines = ["You can always retry the Forlorn escape, even after completing it once."], needs = ["Forlorn"]),
+                        BoolGoal(name = "Mount Horu", help_lines = ["Completing the Horu escape before completing your bingo objectives will put you back inside the dungeon to let you continue playing the seed."], needs = ["Horu"]),
+                    ],
+                    methods = [
+                        ("or",    r((1, 2), (1, 2), (1, 1), flat=True)),
+                        ("and",   r((1, 1), (1, 1), (1, 2), flat=True)),
+                    ]
+                ),
             ]
         else:
             goals.append(BoolGoal(
@@ -1148,7 +1138,9 @@ class BingoGenerator(object):
             card = goal.to_card(rand, banned = banned)
             if not card:
                 continue
-            if any(needs_left.get(need, 1) <= 0 for need in card.needs):
+            # an unharmed escape square takes the plain one's place, so that card's charges are free to it
+            ousted = next((c for c in cards if c.name == "CompleteEscape"), None) if goal.name == "CleanEscape" else None
+            if any(needs_left.get(need, 1) + (ousted is not None and need in ousted.needs) <= 0 for need in card.needs):
                 if any(needs_left.get(need, 1) <= 0 for need in goal.needs) and goal in goals:
                     goals.remove(goal)  # nothing it makes would be accepted
                 continue
@@ -1175,6 +1167,12 @@ class BingoGenerator(object):
             groupSeen[goal.name] = (repeats+1, banned["goals"], banned["methods"])
             if repeats == goal.max_repeats and goal in goals: # the meta cleanup may already have dropped it
                 goals.remove(goal)
+            if goal.name == "CleanEscape":
+                goals = [g for g in goals if g.name != "CompleteEscape"]
+                cards = [c for c in cards if c is not ousted]
+                for need in (ousted.needs if ousted else ()):
+                    if need in needs_left:
+                        needs_left[need] += 1
             cards.append(card)
         rand.shuffle(cards)
         if is_disc:
