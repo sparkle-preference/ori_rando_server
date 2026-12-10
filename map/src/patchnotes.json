@@ -13,6 +13,138 @@
   "pending": [],
   "releases": [
       {
+        "version": "5.0.7",
+        "date": "2026-12-10",
+        "announce": "all",
+        "changes": [
+          {
+            "text": "Added Fog as a bingo board setting.",
+            "category": "Bingo",
+            "type": "feature",
+            "importance": "major",
+            "sub": [
+              "Fog is essentially Discovery, but for only some squares on the board - Fogged squares are randomly chosen on board creation and hidden until a neighboring square is completed."
+            ]
+          },
+          {
+            "text": "Added several new Bingo squares.",
+            "category": "Bingo",
+            "type": "feature",
+            "importance": "major",
+            "sub": [
+              "Normal bingo: collect a few pickups in each of several zones, collect all pickups inside a sub area.",
+              "Hard bingo: escape a dungeon without taking damage (only enabled for Horu and Forlorn, as those are the dungeon escapes that can be retried after completion or leaving part way through)",
+              "Meta bingo: activate N corner squares, activate N of a square's neighbors, and balance two rows or columns (a pair of rows or columns is considered balanced if each has the same number of completed squares in it. This goal updates in real time and can be lost, just like the symmetry meta squares.)"
+            ]
+          },
+          {
+            "text": "Finishing the Horu escape with an unfinished bingo board now returns you to the start of the escape.",
+            "category": "Bingo",
+            "type": "feature",
+            "importance": "major"
+          },
+          {
+            "text": "Improved line wrapping behavior for longer in-game messages.",
+            "category": "Game",
+            "type": "feature",
+            "importance": "minor"
+          },
+          {
+            "text": "Custom Pickup Names can now rename warping tips, relics by zone, and... doors?",
+            "category": "Game",
+            "type": "feature",
+            "importance": "major",
+            "sub": [
+              "Keys such as `WarpTipEncouraging`, `WT|Misty` and `EN|527,-43` can be used in PickupNames.txt."
+            ]
+          },
+          {
+            "text": "Fixed Discovery Mode boards in multiworld bingo revealing every square when you clicked a player's name.",
+            "category": "Bingo",
+            "type": "fix",
+            "importance": "minor"
+          },
+          {
+            "text": "Fixed received items disappearing when a bingo board was created after the room connected.",
+            "category": "Multiplayer",
+            "type": "fix",
+            "importance": "minor",
+            "tags": [
+              "Archipelago"
+            ]
+          },
+          {
+            "text": "The seed tab now shows how many checks each world has sent to the room.",
+            "category": "Multiplayer",
+            "type": "feature",
+            "importance": "minor",
+            "tags": [
+              "Archipelago"
+            ]
+          },
+          {
+            "text": "Fixed the tracker map and item tracker miscounting multiworld items.",
+            "category": "Multiplayer",
+            "type": "fix",
+            "importance": "minor"
+          },
+          {
+            "text": "Fixed the tracker map and item tracker missing items sent by the room.",
+            "category": "Multiplayer",
+            "type": "fix",
+            "importance": "minor",
+            "tags": [
+              "Archipelago"
+            ]
+          },
+          {
+            "text": "Fixed the tracker map never showing map altars in logic.",
+            "category": "Website",
+            "type": "fix",
+            "importance": "major"
+          },
+          {
+            "text": "Fixed the tracker map and item tracker sometimes not updating until your next pickup.",
+            "category": "Website",
+            "type": "fix",
+            "importance": "minor"
+          },
+          {
+            "text": "Improved messaging when a connected AP room has gone to sleep and needs to be woken up.",
+            "category": "Multiplayer",
+            "type": "feature",
+            "importance": "minor",
+            "tags": [
+              "Archipelago"
+            ]
+          },
+          {
+            "text": "Fixed the server incorrectly asking users to update right after they just updated.",
+            "category": "Game",
+            "type": "fix",
+            "importance": "major"
+          },
+          {
+            "text": "Time (RTA) is no longer impacted by system clock changes or NTP adjustments.",
+            "category": "Game",
+            "type": "fix",
+            "importance": "minor"
+          },
+          {
+            "text": "Entrance Shuffle: the door that leads to the Horu escape becomes your save point if you quit to menu during the Horu escape.",
+            "category": "Game",
+            "type": "fix",
+            "importance": "minor"
+          },
+          {
+            "text": "Pickups collected while disconnected will now be correctly added to the game history on reconnection.",
+            "category": "Website",
+            "type": "fix",
+            "importance": "minor"
+          }
+        ]
+      },
+      {
         "version": "5.0.6",
         "date": "2026-12-06",
         "announce": "all",
