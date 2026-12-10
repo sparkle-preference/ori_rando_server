@@ -196,6 +196,18 @@ def mw_bingo_solo_optin(stack):
     return j
 
 
+def _dealt(cards):
+    """The names the goals channel deals for a board: a card counting int goals goes out as those goals."""
+    names = set()
+    for card in cards:
+        subs = list((card.get("subgoals") or {}).values())
+        if subs and all(sub.get("target") for sub in subs):
+            names.update(sub["name"] for sub in subs)
+        else:
+            names.add(card.get("name"))
+    return sorted(names)
+
+
 def mw_bingo_two_boards(stack):
     """Both worlds play bingo on their own settings; boards must stay independent."""
     j = Judge("mw_bingo_two_boards")
@@ -220,9 +232,9 @@ def mw_bingo_two_boards(stack):
     b2 = [c.get("name") for c in board["boards"]["2"]["cards"]]
     j.check("the two boards differ", b1 != b2, "identical card list")
     j.equal("world 1's channel matches world 1's board",
-            sorted(goal_shapes_from(g1)), sorted(set(b1)))
+            sorted(goal_shapes_from(g1)), _dealt(board["boards"]["1"]["cards"]))
     j.equal("world 2's channel matches world 2's board",
-            sorted(goal_shapes_from(g2)), sorted(set(b2)))
+            sorted(goal_shapes_from(g2)), _dealt(board["boards"]["2"]["cards"]))
     done1 = sorted(goal_shapes_from(g1))[:3]
     c1.plan = [(4 + i, "complete_goal", (g,)) for i, g in enumerate(done1)]
     run_clients(c1, c2)
@@ -277,8 +289,7 @@ def mw_bingo_no_owner(stack):
     s2, g2 = fetch_goals(stack, rolled.game_id, 2)
     j.equal("the goals route answers world 2", s2, 200)
     j.equal("world 2's channel matches world 2's board",
-            sorted(goal_shapes_from(g2)),
-            sorted({c.get("name") for c in board["boards"]["2"]["cards"]}))
+            sorted(goal_shapes_from(g2)), _dealt(board["boards"]["2"]["cards"]))
 
     done2 = sorted(goal_shapes_from(g2))[:3]
     c2.plan = [(4 + i, "complete_goal", (g,)) for i, g in enumerate(done2)]
@@ -858,9 +869,45 @@ def bingo_clock_backdate(stack):
     return j
 
 
+NEWER_SQUARES = {"Corners", "Neighbors", "Balance", "Breadth", "ClearOut", "CleanEscape"}
+
+
+def bingo_blackout(stack):
+    """A board holding each newer square blacks out on what the goals channel deals its client."""
+    j = Judge("bingo_blackout")
+    owed, refused = set(NEWER_SQUARES), []
+    for n in range(60):
+        if not owed:
+            break
+        r = requests.get(stack.base_url + "/bingo/new", timeout=60, params={
+            "seed": "blackout%d" % n, "difficulty": ("normal", "hard")[n % 2], "lines": 3, "meta": 1})
+        if r.status_code != 200:
+            refused.append((n, r.status_code))
+            continue
+        gid = r.json()["gameId"]
+        first = requests.get(stack.base_url + "/bingo/game/%s/fetch" % gid, params={"first": 1}, timeout=30).json()
+        # a Clear out card is named for its area
+        held = {"ClearOut" if c["name"].startswith("Clear") else c["name"] for c in first["cards"]} & owed
+        if not held:
+            continue
+        requests.get(stack.base_url + "/bingo/game/%s/add/1" % gid, timeout=60)
+        seed = requests.get(stack.base_url + "/bingo/game/%s/seed/1" % gid, timeout=60).text
+        c = WsClient(stack.base_url, seed, tick_period=0.1, rng_seed=1)
+        _, goals = fetch_goals(stack, gid, 1)
+        c.plan = [(3, "complete_goal", (g,)) for g in sorted(goal_shapes_from(goals))]
+        run_clients(c)
+        cards = requests.get(stack.base_url + "/bingo/game/%s/fetch" % gid, params={"first": 1}, timeout=30).json()["cards"]
+        left = sorted(card["name"] for card in cards if not ((card.get("progress") or {}).get("1") or {}).get("completed"))
+        j.equal("board %d with %s blacks out" % (n, ", ".join(sorted(held))), left, [])
+        owed -= held
+    j.equal("every board was created", refused, [])
+    j.equal("every newer square was dealt", sorted(owed), [])
+    return j
+
+
 ALL = [solo_ws, solo_legacy, mw2, mw_bingo_solo_optin, mw_bingo_two_boards,
        mw_bingo_no_owner, ap_real_room, ap_enemy_rando, ap_bingo_goal, ap_board_after_connect,
        bingo_reroll_flow,
        mw4_concurrency, shared_bingo_teams, ws_fallback_limit,
        mp_wait_bingo, mp_wait_start_now, mp_wait_older_dll, mp_wait_older_dlls_only,
-       bingo_clock_backdate]
+       bingo_clock_backdate, bingo_blackout]
