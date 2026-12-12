@@ -2183,6 +2183,8 @@ export default class MainPage extends React.Component {
             let report = JSON.parse(responseText)
             // snap the cadence back on the same response that carried the news
             let changed = this.apNoteActivity(report)
+            // the Unlock Hints button is priced from the offers, so they load with the status
+            if(changed) this.fetchApHints()
             let update = {apStatus: report, apNoLink: false, apPollFailed: false}
             // one-time prefill so reconnecting is a single click; an untouched
             // host box counts as empty

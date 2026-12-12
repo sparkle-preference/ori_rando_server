@@ -682,23 +682,25 @@ class Player(ndb.Model):
     @staticmethod
     @ndb.transactional(retries=5)
     def set_ap_hints_txn(pkey, answers, keep=None, limit=16):
-        """Merge resolved hint text; slots not in `keep` are evicted first so the cap can't
-        wedge. True if anything changed."""
+        """Merge resolved hint text, newest last. At the cap the oldest slots not in `keep`
+        make room, so it can't wedge. True if anything changed."""
         p = pkey.get()
         hints = dict(p.ap_hints or {})
         changed = False
-        if keep is not None:
-            wanted = {str(s) for s in keep} | {str(s) for s in answers}
-            for slot in [s for s in hints if s not in wanted]:
-                del hints[slot]
-                changed = True
+        wanted = None if keep is None else {str(s) for s in keep} | {str(s) for s in answers}
         for slot, text in answers.items():
-            if hints.get(str(slot)) == text:
+            slot = str(slot)
+            if hints.get(slot) == text:
                 continue
-            if str(slot) not in hints and len(hints) >= limit:
+            held = hints.pop(slot, None) is not None
+            if wanted is not None:
+                spare = [s for s in hints if s not in wanted]
+                for old in spare[:max(0, len(hints) - limit + 1)]:
+                    del hints[old]
+            if not held and len(hints) >= limit:
                 log.warning("ap hint cap reached for %s, dropping slot %s", p.key.id(), slot)
                 continue
-            hints[str(slot)] = text
+            hints[slot] = text
             changed = True
         if changed:
             p.ap_hints = hints

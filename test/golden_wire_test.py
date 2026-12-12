@@ -326,6 +326,23 @@ class TestArchipelagoHintsField(NdbTestCase):
             merge(key, {slot: "P2 Valley"})
         self.assertEqual(len(p.ap_hints), 16)
 
+    def test_an_answer_leaves_the_row_only_to_make_room(self):
+        # the client merges field 8 and never asks again, so an answer must outlive the next publish
+        p = make_player(946, 1)
+        key = type("K", (object,), {"get": staticmethod(lambda: p)})()
+        merge = Player.set_ap_hints_txn.__wrapped__
+        merge(key, {7: "P2 Valley"}, keep={7})
+        merge(key, {9: "Chest 11"}, keep={9})
+        self.assertEqual(p.ap_hints, {"7": "P2 Valley", "9": "Chest 11"})
+        merge(key, {7: "Chest 12"}, keep={7})     # a corrected answer is the newest
+        for slot in range(100, 114):
+            merge(key, {slot: "P2 Valley"}, keep={slot, 9})
+        self.assertEqual(len(p.ap_hints), 16)
+        merge(key, {200: "Grotto"}, keep={200, 9})
+        self.assertEqual(len(p.ap_hints), 16)
+        self.assertNotIn("7", p.ap_hints)          # the oldest not asked for went first
+        self.assertEqual(p.ap_hints["9"], "Chest 11")
+
     def test_answers_carry_no_field_separator(self):
         from ap_models import wire_safe_name
         p = make_player(945, 1)

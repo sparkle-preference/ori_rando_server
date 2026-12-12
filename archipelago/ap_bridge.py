@@ -795,6 +795,7 @@ class ApSession(object):
         self.room_checked = set()   # room-acknowledged only
         self.checks_written = None  # (total, room-acknowledged) as last persisted
         self.fill = {}         # match_key -> next cursor into free_slots
+        self.arrivals = {}     # filled free slot -> (finder, location) it came from
         self.recv_count = 0    # AP's ReceivedItems index contract
         self.pending = []      # slots buffered for the next grant flush
         self.pending_from = {}  # slot -> sender display name ("" = yourself)
@@ -823,6 +824,7 @@ class ApSession(object):
         # progressive hints (see "hint purchases")
         self.hint_box = hint_box  # slots the client is asking about
         self.hint_wanted = set()  # ... as this session still owes them
+        self.hint_recheck = set()  # resolved slots whose copy's place may have moved
         self.hint_state = {}      # durable APHints snapshot for this world
         self.room_hints = []      # every Hint the room says is ours
         self.hint_cost_pct = 0    # RoomInfo: percent of our location count
@@ -948,7 +950,7 @@ class ApSession(object):
         missing = msg.get("missing_locations") or []
         # scouting a location outside this list crashes the room's handler
         self.our_locations = self.checked | set(missing)
-        self.fill = {}
+        self.fill, self.arrivals = {}, {}
         self.recv_count = 0
         self.pending, self.pending_from, self.flush_at = [], {}, None
         self.pending_extra = []
@@ -959,6 +961,7 @@ class ApSession(object):
         self.slot_raw_names = {}
         # hints are re-derived per connection from the room's own list
         self.room_hints, self.hint_inflight, self.hint_last_try = [], None, {}
+        self.hint_recheck = set()
         self.hint_hydrated, self.hint_asked_at = False, None
         self.scout_rows = None
         self.hint_points = self._as_int(msg.get("hint_points"), 0)
@@ -1268,6 +1271,7 @@ class ApSession(object):
                            and h.get("receiving_player") == self.our_slot]
         self.hint_hydrated = True
         self.hint_last_try.clear()
+        self._recheck_hints()
         self._service_hints(sock)
 
     def _on_print_json(self, msg, sock):
@@ -1286,6 +1290,7 @@ class ApSession(object):
                 self.hint_inflight = None      # the purchase landed
             # a new hint is exactly what the retry window was waiting out
             self.hint_last_try.clear()
+            self._recheck_hints(hint["item"])
             self._service_hints(sock)
         elif kind == "CommandResult" and self.hint_inflight is not None:
             text = "".join(p.get("text") or "" for p in (msg.get("data") or [])
@@ -1313,7 +1318,12 @@ class ApSession(object):
             log.warning("APBRIDGE hint unanswered gid=%s world=%s slot=%s",
                         self.gid, self.world, self.hint_inflight[0])
             self.hint_inflight = None
-        if not self.authed or not self.hint_wanted:
+        if not self.authed:
+            return
+        for slot in sorted(self.hint_recheck - self.hint_wanted):
+            if self._recheck_hint(slot, sock):
+                self.hint_recheck.discard(slot)
+        if not self.hint_wanted:
             return
         now = monotonic()
         self._publish_price()
@@ -1333,6 +1343,31 @@ class ApSession(object):
             if self._service_hint(slot, sock):
                 self.hint_last_try[slot] = now
 
+    def _recheck_hints(self, ap_item=None):
+        """Queue the resolved copies of ap_item (every item when None)."""
+        for slot, key in self.maps.hint_keys.get(self.world, {}).items():
+            if ((self.hint_state.get(slot) or {}).get("s") == HINT_RESOLVED
+                    and ap_item in (None, AP_ID_BY_ITEM_KEY.get(key))):
+                self.hint_recheck.add(slot)
+
+    def _recheck_hint(self, slot, sock):
+        """Republish a resolved slot only if its copy's place moved. False until
+        the promises and the room's hint list are in, or while a name is fetched."""
+        entry = self.hint_state.get(slot) or {}
+        key = self.maps.hint_keys.get(self.world, {}).get(slot)
+        ap_item = AP_ID_BY_ITEM_KEY.get(key) if key else None
+        if entry.get("s") != HINT_RESOLVED or ap_item is None:
+            return True
+        if self.promised is None or not self._hint_buying_allowed():
+            return False                      # arrivals are held until the promises exist
+        answers = self._copy_answers(key, ap_item, sock)
+        if answers is None:
+            return False
+        moved = answers.get(slot)
+        if moved and moved != (entry.get("t") or ""):
+            self._publish(slot, moved, ap_item)
+        return True
+
     def _service_hint(self, slot, sock):
         """One requested slot. False means retry next second instead of after
         HINT_RETRY_SECS."""
@@ -1344,17 +1379,22 @@ class ApSession(object):
             return True
         entry = self.hint_state.get(slot) or {}
         if entry.get("s") == HINT_RESOLVED:
-            # answered from storage; republishing repairs a player row that lost it
-            self._publish(slot, entry.get("t") or "", ap_item, store=False)
+            if self._recheck_hint(slot, sock):
+                self.hint_recheck.discard(slot)
+            if self.hint_state.get(slot) is entry:
+                # unmoved: republishing repairs a player row that lost it
+                self._publish(slot, entry.get("t") or "", ap_item, store=False)
             return True
-        known = self._known_locations(ap_item, sock)
-        if known is None:
+        answers = self._copy_answers(key, ap_item, sock)
+        if answers is None:
             return False                      # a location name is still in the post
-        copies = self.maps.grant_slots.get(self.world, {}).get(key, [slot])
-        index = copies.index(slot) if slot in copies else 0
-        if index < len(known):
-            self._publish(slot, known[index], ap_item)
+        if answers.get(slot):
+            self._publish(slot, answers[slot], ap_item)
             return True
+        if slot in self.arrivals:
+            self.hint_wanted.discard(slot)    # already here: nothing to reveal or sell
+            return True
+        copies = self.maps.grant_slots.get(self.world, {}).get(key, [slot])
         if entry.get("s") == HINT_PENDING:
             if self.hint_inflight is not None or not self._hint_buying_allowed():
                 return False                  # the room may still answer this claim
@@ -1389,14 +1429,32 @@ class ApSession(object):
                  self.gid, self.world, slot, name, cost, self.hint_points)
         return True
 
+    def _copy_answers(self, key, ap_item, sock):
+        """{slot: answer}. Promised copies name their own spot; free copies, filled in arrival
+        order, take the places not yet arrived. None while a name is fetched."""
+        known = self._known_locations(ap_item, sock)
+        if known is None:
+            return None
+        copies = self.maps.grant_slots.get(self.world, {}).get(key, [])
+        promised = {s: loc for loc, s in (self.promised or {}).items() if s in copies}
+        free = [s for s in copies if s not in promised]
+        filled = self.fill.get(key, 0)
+        texts = dict(known)
+        answers = {s: texts[(self.our_slot, loc)] for s, loc in promised.items()
+                   if (self.our_slot, loc) in texts}
+        taken = {(self.our_slot, loc) for loc in promised.values()}
+        taken |= {self.arrivals.get(s) for s in free[:filled]}
+        answers.update(zip(free[filled:], [text for fl, text in known if fl not in taken]))
+        return answers
+
     def _known_locations(self, ap_item, sock):
-        """Free answer texts for this item: our scout rows, then room hints,
-        deduped on (finder, location). None while a location name is fetched."""
+        """[((finder, location), text)] for this item: our scout rows, then room
+        hints, deduped. None while a location name is fetched."""
         seen, out = set(), []
         for finder, loc, text in self._scouted_copies(ap_item):
             if (finder, loc) not in seen:
                 seen.add((finder, loc))
-                out.append(text)
+                out.append(((finder, loc), text))
         for hint in self._room_hints_for(ap_item):
             fl = (hint["finding_player"], hint["location"])
             if fl in seen:
@@ -1405,7 +1463,7 @@ class ApSession(object):
             if text is None:
                 return None
             seen.add(fl)
-            out.append(text)
+            out.append((fl, text))
         return out
 
     def _scouted_copies(self, ap_item):
@@ -1525,7 +1583,7 @@ class ApSession(object):
         index, items = int(msg.get("index", 0)), msg.get("items") or []
         if index == 0:
             # full resend: rebuild the deterministic fill from scratch
-            self.fill = {}
+            self.fill, self.arrivals = {}, {}
             self.recv_count = 0
         elif index != self.recv_count:
             log.warning("APBRIDGE recv index mismatch gid=%s world=%s got=%s want=%s, Syncing",
@@ -1555,6 +1613,9 @@ class ApSession(object):
                     continue
                 self.fill[key] = cur + 1
                 slot = lst[cur]
+                self.arrivals[slot] = (self._as_int(item.get("player"), -1),
+                                       self._as_int(item.get("location"), -1))
+                self._recheck_hints(item.get("item"))
             self.pending.append(slot)
             try:
                 self.pending_from[slot] = self._sender_name(int(item.get("player")))
@@ -1603,6 +1664,7 @@ class ApSession(object):
             log.info("APBRIDGE promises gid=%s world=%s self_items=%s",
                      self.gid, self.world, len(self.promised))
             self._publish_promises()
+            self._recheck_hints()
             return
         if self.promises_deadline is not None and monotonic() > self.promises_deadline:
             stored = self._stored_scouts()
@@ -1613,11 +1675,13 @@ class ApSession(object):
                             "self_items=%s (live scouts %s/%s)", self.gid, self.world,
                             len(self.promised), len(self.scouted), self.scout_total)
                 self._publish_promises()  # older rows may predate the blob
+                self._recheck_hints()
                 return
             log.error("APBRIDGE promises timed out gid=%s world=%s; degraded fills",
                       self.gid, self.world)
             self.promised = {}
             self.free_slots = {k: list(v) for k, v in self.maps.grant_slots.get(self.world, {}).items()}
+            self._recheck_hints()
 
     def _publish_promises(self):
         """Persist promises keyed by shadow slot. An empty map is still

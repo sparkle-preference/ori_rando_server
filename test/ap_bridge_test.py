@@ -1628,6 +1628,48 @@ class TestHintFreeAnswers(HintTestCase):
         self.assertEqual(self.says(sock), [])
         self.assertEqual(self.published, [{6: "P1 Glades"}, {7: "P2 Valley"}])
 
+    def received(self, *finds):
+        """ReceivedItems from index 0: (finder, location) per Glades Pool key."""
+        return [{"cmd": "ReceivedItems", "index": 0, "items": [
+            {"item": self.KS, "location": loc, "player": finder, "flags": 1}
+            for finder, loc in finds]}]
+
+    def test_a_copy_that_arrived_never_answers_one_still_out(self):
+        # '!hint' prints found copies too, and this one sorts after the one still out
+        found = dict(self.hint_msg(1, self.KS, 3, 99), found=True)
+        self.run_session(self.wanting([7]), self.hello() + [
+            self.received((3, 99)),
+            [found, self.hint_msg(1, self.KS, 2, 524543)],
+            self.clique_package({"Overworld Chest 12": 99})])
+        self.assertEqual(self.published, [{7: "P2 Valley"}])
+
+    def test_an_answer_follows_the_copies_that_arrive(self):
+        # copies fill in arrival order: Questy's arriving first fills slot 6
+        ap_bridge.HINT_SERVICE_SECS, saved = 0.0, ap_bridge.HINT_SERVICE_SECS
+        self.addCleanup(lambda: setattr(ap_bridge, "HINT_SERVICE_SECS", saved))
+        held = [self.stored_hint(1, 2, 524543, self.KS), self.stored_hint(1, 3, 99, self.KS)]
+        self.run_session(self.wanting([6, 7]), self.hello(held=held) + [
+            self.clique_package({"Overworld Chest 12": 99}),
+            self.received((3, 99)), None])
+        self.assertEqual(self.published[:2], [{6: "P2 Valley"}, {7: "Questy Overworld Chest 12"}])
+        self.assertEqual(self.published[2:], [{7: "P2 Valley"}])
+        self.assertEqual(self.hint_writes[-1], (7, "r", "P2 Valley"))
+
+    def test_a_recheck_waits_for_the_promises(self):
+        # received items are held until then, so the fill can't tell which copies arrived
+        from ap_models import APHints
+        session = self.make_session()
+        session.hint_hydrated = True
+        session.hint_state[7] = APHints.entry(ap_bridge.HINT_RESOLVED, text="Questy", ap_item=self.KS)
+        self.assertFalse(session._recheck_hint(7, None))
+        self.assertEqual(self.published, [])
+
+    def test_a_copy_already_here_is_not_put_up_for_sale(self):
+        sock = self.run_session(self.wanting([6]), [
+            self.hello()[0], [self.hello()[1][0]] + self.received((3, 99)), self.hello()[2]])
+        self.assertEqual(self.hint_writes, [])
+        self.assertEqual(self.says(sock), [])
+
     def test_a_scouted_copy_and_a_hinted_copy_are_one_copy(self):
         from ap_models import APScout
         self.scouts_by_world = {1: ({}, 1),
