@@ -496,6 +496,8 @@ def enemy_opts(draw):
     for k in ("hp", "dmg"):
         if draw(st.integers(0, 3)) == 0:
             o[k] = draw(st.sampled_from(["zone", "vanilla", "0.5-2", "1-4", "0.25-0.25"]))
+    if draw(st.integers(0, 3)) == 0:
+        o["respawn"] = draw(st.sampled_from(["vanilla", "0.25-1", "1-1"]))
     return o
 
 

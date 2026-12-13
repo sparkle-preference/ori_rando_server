@@ -134,11 +134,48 @@ class EnemyOptions(unittest.TestCase):
         self.assertIsNone(enemyopts.meta_line(enemyopts.PRESETS["Standard"]))
         self.assertEqual(enemyopts.meta_line(enemyopts.PRESETS["Mild"]),
                          "//Enemies=pool=Fronkeys+Frogs+Slimes+Banelings+DropSlugs+Worms+Birds+Swarms+Spiders+Fish;keep=Worms;arena=kind;pools=off;walkers=off")
-        self.assertEqual(enemyopts.meta_line(enemyopts.PRESETS["Chaos"]), "//Enemies=hp=0.5-2;dmg=0.5-2;flyingfish=on;shootercap=off")
+        self.assertEqual(enemyopts.meta_line(enemyopts.PRESETS["Chaos"]),
+                         "//Enemies=hp=0.5-2;dmg=0.5-2;respawn=0.25-1;flyingfish=on;shootercap=off")
+
+    def test_respawn_ranges_only_speed_up(self):
+        from seedbuilder import enemyopts
+        self.assertEqual(enemyopts.normalize({"respawn": "0.25-1"}), {"respawn": "0.25-1"})
+        self.assertEqual(enemyopts.normalize({"respawn": "0.5-0.5"}), {"respawn": "0.5-0.5"})
+        self.assertIsNone(enemyopts.normalize({"respawn": "vanilla"}))
+        for bad in ("0.5-2", "0.1-1", "1-0.5", "zone", "fast", 1):
+            self.assertIsNone(enemyopts.normalize({"respawn": bad}), bad)
+            self.assertEqual(enemyopts.problem({"respawn": bad}),
+                             "Enemy Rando's respawn range needs two numbers from 0.25 to 1, low first.", bad)
+        self.assertIsNone(enemyopts.problem({"respawn": "vanilla"}))
+        self.assertIsNone(enemyopts.problem({"respawn": "0.25-1"}))
+        # hp and dmg keep their own ceiling
+        self.assertEqual(enemyopts.normalize({"hp": "1-4", "dmg": "0.5-2"}), {"hp": "1-4", "dmg": "0.5-2"})
+
+    def test_respawn_sits_after_damage_on_the_line(self):
+        from seedbuilder import enemyopts
+        opts = {"arena": "kind", "respawn": "0.5-1", "hp": "0.5-2", "flyingfish": "on"}
+        line = enemyopts.meta_line(opts)
+        self.assertEqual(line, "//Enemies=hp=0.5-2;respawn=0.5-1;arena=kind;flyingfish=on")
+        self.assertEqual(enemyopts.parse_meta(line), enemyopts.normalize(opts))
+
+    def test_an_old_line_without_respawn_reads_as_vanilla(self):
+        from seedbuilder import enemyopts, enemyroll
+        old = "//Enemies=hp=0.5-2;dmg=0.5-2;flyingfish=on;shootercap=off"
+        opts = enemyopts.parse_meta(old)
+        self.assertNotIn("respawn", opts)
+        self.assertEqual(enemyopts.meta_line(opts), old)
+        # respawn plays no part in the rolls
+        for seed in range(5):
+            self.assertEqual(enemyroll.roll(seed, 1, enemyopts.PRESETS["Chaos"]), enemyroll.roll(seed, 1, opts))
+
+    def test_the_cli_takes_respawn(self):
+        self.assertEqual(cli_params(["--enemy-rando", "--enemy-opts", "respawn=0.25-1"]).enemy_opts, {"respawn": "0.25-1"})
+        with self.assertRaises(SystemExit):
+            cli_params(["--enemy-rando", "--enemy-opts", "respawn=0.5-2"])
 
     def test_the_cli_seed_carries_the_line(self):
-        seed = cli_lines(["--enemy-rando", "--open-world", "--enemy-opts", "hp=0.5-2;pool=Frogs+Slimes;walkers=off"])["randomizer0.bfr"]
-        self.assertIn("//Enemies=pool=Frogs+Slimes;hp=0.5-2;walkers=off", seed)
+        seed = cli_lines(["--enemy-rando", "--open-world", "--enemy-opts", "hp=0.5-2;pool=Frogs+Slimes;walkers=off;respawn=0.5-1"])["randomizer0.bfr"]
+        self.assertIn("//Enemies=pool=Frogs+Slimes;hp=0.5-2;respawn=0.5-1;walkers=off", seed)
         plain = cli_lines(["--enemy-rando", "--open-world"])["randomizer0.bfr"]
         self.assertFalse(any(l.startswith("//Enemies=") for l in plain))
 
@@ -253,8 +290,8 @@ class EnemyOptionsDownload(unittest.TestCase):
         dropped = [k for k in enemyopts.KINDS if k not in mild["pool"]]
         self.assertIn('Mild: {pool: ENEMY_KINDS.filter(k => ![%s].includes(k)), keep: [%s], arena: "%s", pools: "%s", walkers: "%s"}' % (
             ", ".join('"%s"' % k for k in dropped), ", ".join('"%s"' % k for k in mild["keep"]), mild["arena"], mild["pools"], mild["walkers"]), page)
-        self.assertIn('Chaos: {hp: "%s", dmg: "%s", flyingfish: "%s", shootercap: "%s"}' % (
-            chaos["hp"], chaos["dmg"], chaos["flyingfish"], chaos["shootercap"]), page)
+        self.assertIn('Chaos: {hp: "%s", dmg: "%s", respawn: "%s", flyingfish: "%s", shootercap: "%s"}' % (
+            chaos["hp"], chaos["dmg"], chaos["respawn"], chaos["flyingfish"], chaos["shootercap"]), page)
         self.assertIn("const ENEMY_SWITCHES = {%s}" % ", ".join('%s: "%s"' % (k, enemyopts.DEFAULTS[k]) for k in enemyopts.SWITCHES), page)
 
     def test_every_preset_rolls_wilhelms_cliff_unless_the_switch_keeps_him(self):
@@ -289,7 +326,8 @@ class EnemyOptionsRefusals(unittest.TestCase):
         from seedbuilder.seedparams import seed_mode_problem
         self.assertIn("health range", seed_mode_problem(self._params([Variation.ENEMY_RANDO], {"hp": "0.1-2"})))
         self.assertIn("damage range", seed_mode_problem(self._params([Variation.ENEMY_RANDO], {"dmg": "2-1"})))
-        self.assertIsNone(seed_mode_problem(self._params([Variation.ENEMY_RANDO], {"hp": "0.5-2", "dmg": "vanilla"})))
+        self.assertIn("respawn range", seed_mode_problem(self._params([Variation.ENEMY_RANDO], {"respawn": "0.5-2"})))
+        self.assertIsNone(seed_mode_problem(self._params([Variation.ENEMY_RANDO], {"hp": "0.5-2", "dmg": "vanilla", "respawn": "0.25-1"})))
 
     def test_the_cli_refuses_bad_options(self):
         with self.assertRaises(SystemExit):

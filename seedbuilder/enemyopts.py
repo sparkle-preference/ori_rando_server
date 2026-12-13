@@ -9,9 +9,11 @@ SWITCHES = ("pools", "flyingfish", "walkers", "shootercap", "wilhelm")  # wilhel
 
 # key -> default; an absent key on the line means this
 DEFAULTS = {
-    "pool": KINDS, "keep": [], "hp": "zone", "dmg": "zone", "arena": "hp",
+    "pool": KINDS, "keep": [], "hp": "zone", "dmg": "zone", "respawn": "vanilla", "arena": "hp",
     "pools": "on", "flyingfish": "off", "walkers": "on", "shootercap": "on", "wilhelm": "off",
 }
+# key -> (named modes, highest factor a range may reach, its name in a refusal); respawn only ever speeds up
+RANGED = {"hp": (MODES, 4, "health"), "dmg": (MODES, 4, "damage"), "respawn": (("vanilla",), 1, "respawn")}
 META_PREFIX = "//Enemies="
 RANGE = re.compile(r"^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)$")
 
@@ -19,17 +21,18 @@ PRESETS = {
     "Standard": {},
     "Mild": {"pool": [k for k in KINDS if k not in ("Rhinos", "Elementals", "Sharks")], "keep": ["Worms"],
              "arena": "kind", "pools": "off", "walkers": "off"},
-    "Chaos": {"hp": "0.5-2", "dmg": "0.5-2", "flyingfish": "on", "shootercap": "off"},
+    "Chaos": {"hp": "0.5-2", "dmg": "0.5-2", "respawn": "0.25-1", "flyingfish": "on", "shootercap": "off"},
 }
 
 
-def mode_ok(value):
+def mode_ok(value, key="hp"):
+    modes, top, _ = RANGED[key]
     if not isinstance(value, str):
         return False
-    if value in MODES:
+    if value in modes:
         return True
     m = RANGE.match(value)
-    return bool(m) and 0.25 <= float(m.group(1)) <= float(m.group(2)) <= 4
+    return bool(m) and 0.25 <= float(m.group(1)) <= float(m.group(2)) <= top
 
 
 def normalize(opts):
@@ -43,7 +46,7 @@ def normalize(opts):
             if key == "keep" and not kinds:
                 continue
             out[key] = kinds
-        elif key in ("hp", "dmg") and mode_ok(value) and value != DEFAULTS[key]:
+        elif key in RANGED and mode_ok(value, key) and value != DEFAULTS[key]:
             out[key] = value
         elif key == "arena" and value in ARENAS and value != DEFAULTS[key]:
             out[key] = value
@@ -54,10 +57,10 @@ def normalize(opts):
 
 def problem(opts):
     """Why these options can't make a seed, or None."""
-    for key, name in (("hp", "health"), ("dmg", "damage")):
+    for key, (_, top, name) in RANGED.items():
         value = (opts or {}).get(key)
-        if value not in (None, "") and not mode_ok(value):
-            return "Enemy Rando's %s range needs two numbers from 0.25 to 4, low first." % name
+        if value not in (None, "") and not mode_ok(value, key):
+            return "Enemy Rando's %s range needs two numbers from 0.25 to %d, low first." % (name, top)
     opts = normalize(opts) or {}
     if "pool" in opts and not opts["pool"]:
         return "Enemy Rando needs at least one kind of enemy that may appear."
@@ -70,7 +73,7 @@ def meta_line(opts):
     if not opts:
         return None
     parts = []
-    for key in ("pool", "keep", "hp", "dmg", "arena") + SWITCHES:
+    for key in ("pool", "keep", "hp", "dmg", "respawn", "arena") + SWITCHES:
         if key in opts:
             value = opts[key]
             parts.append("%s=%s" % (key, "+".join(value) if isinstance(value, list) else value))

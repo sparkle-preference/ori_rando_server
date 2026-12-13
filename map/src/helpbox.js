@@ -955,6 +955,11 @@ const getHelpHelper = (category, option, whose = "your seed") => {
                              "Vanilla: enemies deal their vanilla damage. (Not recommended).",
                              "Random: Zone, but with a random multiplier within the set range."]
                     break;
+                case "enemyRespawn":
+                    title = "Respawn"
+                    lines = ["Vanilla: enemies respawn on their vanilla timers.",
+                             "Random: vanilla timers with a random multiplier within the set range. It never takes one below 10 seconds."]
+                    break;
                 case "enemyArena":
                     title = "Minibosses"
                     lines = ["Whether or not to randomize the minibosses that must be defeated to open purple doors.",

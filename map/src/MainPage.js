@@ -414,7 +414,7 @@ const ENEMY_SWITCHES = {pools: "on", flyingfish: "off", walkers: "on", shooterca
 const ENEMY_PRESETS = {
     Standard: {},
     Mild: {pool: ENEMY_KINDS.filter(k => !["Rhinos", "Elementals", "Sharks"].includes(k)), keep: ["Worms"], arena: "kind", pools: "off", walkers: "off"},
-    Chaos: {hp: "0.5-2", dmg: "0.5-2", flyingfish: "on", shootercap: "off"},
+    Chaos: {hp: "0.5-2", dmg: "0.5-2", respawn: "0.25-1", flyingfish: "on", shootercap: "off"},
 }
 const ENEMY_RANGE = /^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)$/
 const cleanEnemyOpts = (o) => {
@@ -422,6 +422,7 @@ const cleanEnemyOpts = (o) => {
     if(o.pool && !ENEMY_KINDS.every(k => o.pool.includes(k))) out.pool = o.pool.filter(k => ENEMY_KINDS.includes(k))
     if(o.keep && o.keep.length) out.keep = o.keep.filter(k => ENEMY_KINDS.includes(k))
     for(let k of ["hp", "dmg"]) if(o[k] && o[k] !== "zone") out[k] = o[k]
+    if(o.respawn && o.respawn !== "vanilla") out.respawn = o.respawn
     if(o.arena && o.arena !== "hp") out.arena = o.arena
     for(let k in ENEMY_SWITCHES) if((o[k] === "on" || o[k] === "off") && o[k] !== ENEMY_SWITCHES[k]) out[k] = o[k]
     return out
@@ -617,19 +618,20 @@ export default class MainPage extends React.Component {
                     <Button key={`enemy-kind-${k}`} size="sm" className="m-1" color="primary" outline={!picked.includes(k)} onClick={() => toggle(k, picked.includes(k))}>{ENEMY_KIND_NAMES[k]}</Button>
                 ))}
             </div>)
-        const modeRow = (label, key, help) => {
-            let value = eo[key] || "zone"
-            // anything but the two named modes is a range being edited, however malformed
-            let range = value !== "zone" && value !== "vanilla"
+        // the first mode is the default; a range's factors run from 0.25 up to top
+        const modeRow = (label, key, help, modes = [["zone", "Zone"], ["vanilla", "Vanilla"]], top = 4, start = "0.5-2") => {
+            let value = eo[key] || modes[0][0]
+            // anything but a named mode is a range being edited, however malformed
+            let range = !modes.some(([m]) => m === value)
             let dash = value.indexOf("-")
             let [lo, hi] = range ? (dash >= 0 ? [value.slice(0, dash), value.slice(dash + 1)] : [value, ""]) : ["0.5", "2"]
-            let bad = range && !(ENEMY_RANGE.test(value) && parseFloat(lo) >= 0.25 && parseFloat(lo) <= parseFloat(hi) && parseFloat(hi) <= 4)
+            let bad = range && !(ENEMY_RANGE.test(value) && parseFloat(lo) >= 0.25 && parseFloat(lo) <= parseFloat(hi) && parseFloat(hi) <= top)
             return enemyRow(label, help, (
                 <div>
                     <ButtonGroup className="w-100">
-                        {[["zone", "Zone"], ["vanilla", "Vanilla"], ["range", "Random"]].map(([m, text]) => (
+                        {modes.concat([["range", "Random"]]).map(([m, text]) => (
                             <Button key={`enemy-${key}-${m}`} color="primary" outline={(range ? "range" : value) !== m}
-                                    onClick={() => setEo({[key]: m === "range" ? "0.5-2" : m})}>{text}</Button>
+                                    onClick={() => setEo({[key]: m === "range" ? start : m})}>{text}</Button>
                         ))}
                     </ButtonGroup>
                     {range ? (
@@ -638,7 +640,7 @@ export default class MainPage extends React.Component {
                         <Input style={inputStyle} type="text" value={lo} invalid={!!bad} onChange={(e) => setEo({[key]: `${e.target.value}-${hi}`})}/>
                         <InputGroupAddon addonType="append"><Button color="primary" outline disabled>and</Button></InputGroupAddon>
                         <Input style={inputStyle} type="text" value={hi} invalid={!!bad} onChange={(e) => setEo({[key]: `${lo}-${e.target.value}`})}/>
-                        <FormFeedback tooltip="true">Factors run from 0.25 up to 4, low first</FormFeedback>
+                        <FormFeedback tooltip="true">Factors run from 0.25 up to {top}, low first</FormFeedback>
                     </InputGroup>) : null}
                 </div>))
         }
@@ -836,6 +838,7 @@ export default class MainPage extends React.Component {
                 {enemyRow("Exempt enemy types", "enemyKeep", kindGrid(eoKeep, (k, on) => setEo({keep: on ? eoKeep.filter(x => x !== k) : eoKeep.concat(k)})))}
                 {modeRow("Health", "hp", "enemyHp")}
                 {modeRow("Damage", "dmg", "enemyDmg")}
+                {modeRow("Respawn", "respawn", "enemyRespawn", [["vanilla", "Vanilla"]], 1, "0.25-1")}
                 {enemyRow("Minibosses", "enemyArena", (
                     <ButtonGroup className="w-100">
                         {[["hp", "Rolled"], ["kind", "Vanilla"]].map(([a, text]) => (
