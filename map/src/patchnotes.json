@@ -13,6 +13,58 @@
   "pending": [],
   "releases": [
       {
+        "version": "5.0.8",
+        "date": "2026-12-12",
+        "announce": "dev",
+        "changes": [
+          {
+            "text": "Fixed weird game behavior in the credits when Credit Warp was used with the teleport map open.",
+            "category": "Game",
+            "type": "fix",
+            "importance": "minor"
+          },
+          {
+            "text": "Fixed hotkeys not working after watching the credits from the Theater menu.",
+            "category": "Game",
+            "type": "fix",
+            "importance": "minor"
+          },
+          {
+            "text": "Fixed swarm kills not counting toward Defeat squares.",
+            "category": "Bingo",
+            "type": "fix",
+            "importance": "minor"
+          },
+          {
+            "text": "Fixed keysanity keystone door hints sometimes incorrectly displaying a hint for a keystone you already have.",
+            "category": "Multiplayer",
+            "type": "fix",
+            "importance": "minor",
+            "tags": [
+              "Archipelago"
+            ]
+          },
+          {
+            "text": "Fixed the Unlock Hints button always showing No Hints Available, even with hints for sale.",
+            "category": "Multiplayer",
+            "type": "fix",
+            "importance": "minor",
+            "tags": [
+              "Archipelago"
+            ]
+          },
+          {
+            "text": "Unlock Hints no longer offers hints for items you've already received.",
+            "category": "Multiplayer",
+            "type": "fix",
+            "importance": "minor",
+            "tags": [
+              "Archipelago"
+            ]
+          }
+        ]
+      },
+      {
         "version": "5.0.7",
         "date": "2026-12-10",
         "announce": "all",
