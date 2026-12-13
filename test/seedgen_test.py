@@ -2912,10 +2912,10 @@ class ApDataVersionTests(unittest.TestCase):
                              "the apworld rejects the yamls we emit as too new")
 
     def test_config_and_yaml_carry_the_version(self):
-        from archipelago.yaml_emit import DATA_VERSION, emit_yaml, make_config
+        from archipelago.yaml_emit import BASE_DATA_VERSION, emit_yaml, make_config
         config = make_config({}, [], {}, [], params_id=7, world=2)
-        self.assertEqual(config["data_version"], DATA_VERSION)
-        self.assertIn("data_version: %s" % DATA_VERSION, emit_yaml(config, "Ori2"))
+        self.assertEqual(config["data_version"], BASE_DATA_VERSION)
+        self.assertIn("data_version: %s" % BASE_DATA_VERSION, emit_yaml(config, "Ori2"))
 
     def test_current_blob_is_accepted(self):
         from archipelago.yaml_emit import make_config

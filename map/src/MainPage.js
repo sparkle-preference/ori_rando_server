@@ -2089,7 +2089,7 @@ export default class MainPage extends React.Component {
                     {step(6, "Ori players load their randomizer.bfr files into the randomizer as usual and are ready to play.")}
                     {worldVersion ? (
                         <Row className="p-1">
-                            <Col className="text-center"><small className="text-muted">apworld {worldVersion}, seed data version {dataVersion}.</small></Col>
+                            <Col className="text-center"><small className="text-muted">apworld {worldVersion}, for seed data up to version {dataVersion}.</small></Col>
                         </Row>
                     ) : null}
                 </Col>

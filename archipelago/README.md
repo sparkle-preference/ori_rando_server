@@ -122,7 +122,8 @@ refuses what it cannot read with a sentence naming the fix.
 
 The constant lives on both sides of the zip boundary and is maintained **by hand**:
 
-* `archipelago/yaml_emit.py` → `DATA_VERSION` (what the server stamps into yamls)
+* `archipelago/yaml_emit.py` → `DATA_VERSION` (newest version a yaml can need) and `BASE_DATA_VERSION`
+  (what the server stamps into a yaml without `graph_overrides`)
 * `archipelago/oride_apworld/oride/version.py` → `DATA_VERSION` (newest yaml this build reads) and
   `COMPATIBLE_DATA_VERSION` (oldest yaml this build reads)
 
@@ -130,6 +131,9 @@ The constant lives on both sides of the zip boundary and is maintained **by hand
 older apworld would misread: new item or location names (appending ap_ids counts — an old build has never
 heard of the new name), a new cfg key the world has to honor, different rule compilation.
 `ApDataVersionTests.test_emitter_and_apworld_agree` fails the suite on a one-sided bump.
+
+**Stamp a new version only on the yamls that need it**, and raise `BASE_DATA_VERSION` only when every yaml
+does: installed apworlds refuse a yaml stamped above what they read.
 
 **Leave `COMPATIBLE_DATA_VERSION` alone** unless a change genuinely makes older yamls unreadable: raising it
 invalidates every yaml testers are already holding. Yamls with no `data_version` at all predate the check and

@@ -1023,6 +1023,41 @@ class Readers(unittest.TestCase):
         after = set(Map.get_reachable_areas(full_state(killers), modes, need_reached_with=False, enemy_rolls=rolls))
         self.assertIn("GinsoMiniBossDoor", before - after)
 
+    def test_the_ap_yaml_carries_what_the_roll_drops(self):
+        from archipelago.convert import ap_variations
+        from archipelago.yaml_emit import make_config
+        meta = parse(TINY)[0]
+        rolls = vanilla_rolls()
+        rolls[slot(VALLEY_FRONKEY)] = variant("mortarWormEnemy")
+        with mock.patch("seedbuilder.enemytags.get_areas", return_value=meta):
+            config = make_config({}, [], {}, ["casual-core"], variations=ap_variations([Variation.ENEMY_RANDO]), enemy_rolls=rolls)
+            vanilla = make_config({}, [], {}, ["casual-core"], variations=ap_variations([Variation.ENEMY_RANDO]), enemy_rolls=vanilla_rolls())
+            plain = make_config({}, [], {}, ["casual-core"], variations=ap_variations([]), enemy_rolls=rolls)
+        self.assertEqual(config["graph_overrides"], [
+            {"home": "SunkenGladesRunaway", "target": "Cell", "remove": True},
+            {"home": "SunkenGladesRunaway", "target": "Ledge", "paths": [{"tags": ["casualCore"], "reqs": ["Stomp"]}]},
+        ])
+        self.assertNotIn("graph_overrides", vanilla)
+        self.assertNotIn("graph_overrides", plain)
+
+    def test_the_ap_yaml_reads_a_rolled_birds_chase_as_its_world_plays_it(self):
+        from archipelago.convert import ap_variations
+        from archipelago.yaml_emit import make_config
+        meta = parse("loc: Cell 0 0 EC1 1 Glades\n--@name Bird %s\nhome: SunkenGladesRunaway\n"
+                     "\tpickup: Cell --@ Bird:Birds(45chase)\n" % SORROW_BIRD)[0]
+        rolls = vanilla_rolls()
+        rolls[slot(SORROW_BIRD)] = next(i for i, v in enumerate(enemyroll.table()["variants"]) if v["kind"] == "Birds" and v["chase"] < 45)
+        with mock.patch("seedbuilder.enemytags.get_areas", return_value=meta):
+            config = lambda floors: make_config({}, [], {}, ["casual-core"], variations=ap_variations([Variation.ENEMY_RANDO]),
+                                                enemy_rolls=rolls, enemy_floors=floors)
+            self.assertEqual(config(False)["graph_overrides"], [{"home": "SunkenGladesRunaway", "target": "Cell", "remove": True}])
+            self.assertNotIn("graph_overrides", config(True))
+
+    def test_the_apworld_replaces_an_overridden_edges_paths(self):
+        with open(os.path.join(os.path.dirname(__file__), "..", "archipelago", "oride_apworld", "oride", "__init__.py"), encoding="utf-8") as f:
+            src = f.read()
+        self.assertIn('paths = override.get("paths", paths) + override.get("add_paths", [])', src)
+
     def test_a_plando_downloads_the_roll_its_name_makes(self):
         from seedbuilder.seedparams import SeedGenParams
         from types import SimpleNamespace
@@ -1055,6 +1090,19 @@ class Readers(unittest.TestCase):
         params.enemy_opts, params.enemy_floors = {"walkers": "off"}, True
         self.assertTrue(SeedGenParams.enemy_floors_for(params, 1))
         self.assertEqual(enemyopts.meta_line(params.enemy_opts, params.enemy_floors), "//Enemies=walkers=off;floors=on")
+
+    def test_an_older_seeds_yaml_leaves_the_tags_unread(self):
+        from archipelago import convert
+        from types import SimpleNamespace
+        from enums import KeyMode
+        from seedbuilder.seedparams import SeedGenParams
+        for floors, read in ((True, True), (False, None)):
+            params = SimpleNamespace(players=1, logic_paths=[], key_mode=KeyMode.CLUES, variations=[], spawn="Glades", start=None, key=None,
+                                     ap_death_link=False, enemy_opts=None, enemy_rolls=None, enemy_floors=floors, ks_door_order=None,
+                                     ap_mode=False, world_params=lambda w: params, spawn_for=lambda w: "Glades", get_seed_data=lambda w: [])
+            with mock.patch.object(convert, "build_ap_config") as build:
+                SeedGenParams.ap_config(params, 1)
+            self.assertIs(build.call_args[1]["enemy_floors"], read)
 
 
 class TrackerRoute(tracker_inventory_test.RoutesCase):

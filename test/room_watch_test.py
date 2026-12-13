@@ -10,7 +10,7 @@ LOC = {l["name"]: k for k, l in rw.LOCS.items()}
 WALL_JUMP, DASH, CLIMB, KEYSTONE = ID["Wall Jump"], ID["Dash"], ID["Climb"], ID["Keystone"]
 ROOM, TRACKER = "R" * 22, "T" * 22
 LOGIC = {"spawn": "Glades", "modes": ["casual-core"], "tiers": None, "checks": frozenset(rw.ZONE),
-         "start": [], "entrances": None}
+         "start": [], "entrances": None, "rolls": None, "floors": False}
 
 
 class FakeKey(object):

@@ -1141,6 +1141,7 @@ class SeedGenParams(ndb.Model):
         """The yaml's orirando blob for one world, as a dict."""
         from archipelago.convert import (build_ap_config, ap_variations,
                                          keystone_tier_list)
+        from seedbuilder.enemyopts import floors_on
         # a world's own preset decides its logic, as it did at generation
         view = self.world_params(int(world))
         return build_ap_config(
@@ -1152,7 +1153,9 @@ class SeedGenParams(ndb.Model):
             params_id=self.key.id() if self.key else 0,
             death_link=self.ap_death_link,
             key_tiers=keystone_tier_list(self, int(world)),
-            enemy_rolls=(self.enemy_rolls or {}).get(str(world)))
+            enemy_rolls=(self.enemy_rolls or {}).get(str(world)),
+            # None as in enemy_floors_for; a plando has no yaml
+            enemy_floors=floors_on(getattr(view, "enemy_opts", None), self.enemy_floors) or None)
 
     def flag_line(self, verbose_paths=False):
         flags = []

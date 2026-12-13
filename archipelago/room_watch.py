@@ -97,6 +97,7 @@ def world_logic(params, world):
         modes = [lp.value for lp in view.logic_paths if not (enemy and lp.value.endswith("-lure"))]
         modes += ["CLOSED_DUNGEON"] if Variation.CLOSED_DUNGEONS in view.variations else []
         modes += ["OPEN_WORLD"] if Variation.OPEN_WORLD in view.variations else []
+        rolls = params.enemy_rolls_for(world) if enemy else None
         rows = params.get_seed_data(world)
         entrance = Variation.ENTRANCE_SHUFFLE in view.variations
         if entrance and view.key_mode == KeyMode.SHARDS:
@@ -106,7 +107,8 @@ def world_logic(params, world):
                "tiers": keystone_tier_map(params, world),
                "checks": frozenset(config["reserved_locations"]) | frozenset(config["local_progression"]),
                "start": [(code, pid) for loc, code, pid, *_ in rows if str(loc) == str(SPAWN_COORD)],
-               "entrances": parse_entrances(rows) if entrance else None}
+               "entrances": parse_entrances(rows) if entrance else None,
+               "rolls": rolls, "floors": bool(rolls) and params.enemy_floors_for(world)}
     with _lock:
         _logic[key] = out
     return out or None
@@ -121,7 +123,8 @@ def _reach(logic, held, door_edges):
     if tiers is None and state.has["KS"] > 8 and "standard-core" in logic["modes"]:
         state.has["KS"] += 2 * (state.has["KS"] - 8)
     areas = Map.get_reachable_areas(state, logic["modes"], logic["spawn"], False,
-                                    ks_tiers=tiers, door_edges=door_edges)
+                                    ks_tiers=tiers, door_edges=door_edges,
+                                    enemy_rolls=logic["rolls"], enemy_floors=logic["floors"])
     return logic["checks"].intersection(areas)
 
 

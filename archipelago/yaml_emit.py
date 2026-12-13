@@ -18,8 +18,10 @@ from seedbuilder.oriparse import get_path_tags_from_pathsets
 
 DATA_DIR = os.path.join(os.path.dirname(__file__), "oride_apworld", "oride", "data")
 
-# contract version checked by the apworld; bump with oride/version.py (its docstring has the rule)
-DATA_VERSION = 8
+# newest contract version a yaml can need, checked by the apworld; bump with oride/version.py (its docstring has the rule)
+DATA_VERSION = 9
+# what a yaml without graph_overrides needs
+BASE_DATA_VERSION = 8
 
 EXPORT_CODES = {"SK", "TP", "EV"}
 LOCAL_CODES = {"KS", "MS", "HC", "EC", "AC"}
@@ -83,18 +85,25 @@ def arena_killers(enemy_rolls):
             for (home, target), kinds in sorted(enemyroll.gated_edges(threats).items())]
 
 
+def enemy_overrides(enemy_rolls, floors=False):
+    """[{home, target, paths} or {home, target, remove}]: the edges whose enemy tags this roll leaves unmet."""
+    from seedbuilder import enemytags
+    return enemytags.graph_overrides(enemy_rolls, floors=floors)
+
+
 def make_config(exported, reserved, local, logic_paths, key_mode="events",
                 spawn="SunkenGladesRunaway", variations=None,
-                params_id=0, world=1, death_link=False, key_tiers=None, enemy_rolls=None):
+                params_id=0, world=1, death_link=False, key_tiers=None, enemy_rolls=None, enemy_floors=False):
     """Classified placements -> orirando yaml blob. exported: {item: count};
-    reserved: [location]; local: {location: item}."""
+    reserved: [location]; local: {location: item}; enemy_floors: the world plays the enemy minimums."""
     variations = dict(variations or {})
+    overrides = enemy_overrides(enemy_rolls, enemy_floors) if variations.get("enemy_rando") and enemy_rolls else None
     pathsets = get_path_tags_from_pathsets(list(logic_paths))
     if variations.get("enemy_rando"):
         # a lure path names the enemy it lures, which may no longer be there
         pathsets = [t for t in pathsets if not t.endswith("Lure")]
     return {
-        "data_version": DATA_VERSION,
+        "data_version": DATA_VERSION if overrides else BASE_DATA_VERSION,
         "params_id": params_id,
         "world": world,
         "spawn": spawn,
@@ -111,6 +120,7 @@ def make_config(exported, reserved, local, logic_paths, key_mode="events",
         # keystones export (doors then charge these instead of face costs)
         **({"key_tiers": list(key_tiers)} if key_tiers else {}),
         **({"arena_killers": arena_killers(enemy_rolls)} if variations.get("enemy_rando") and enemy_rolls else {}),
+        **({"graph_overrides": overrides} if overrides else {}),
         "extra_locations": EXTRA_LOCATIONS,
         "goal": {"region": GOAL_REGION},
     }

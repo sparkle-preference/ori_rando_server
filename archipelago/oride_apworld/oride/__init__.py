@@ -152,7 +152,7 @@ class OriDEWorld(World):
                 if override:
                     if override.get("remove"):
                         continue
-                    paths = paths + override.get("add_paths", [])
+                    paths = override.get("paths", paths) + override.get("add_paths", [])
                 if (home, target) in killers:
                     paths = kill_paths(paths, killers[(home, target)])
                 needs = self.compiler.compile_paths(paths, edge=(home, target))

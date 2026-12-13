@@ -2,13 +2,15 @@
 
 Bump by hand on both sides (yaml_emit.DATA_VERSION; test.seedgen_test pins them).
 DATA_VERSION += 1 when an older apworld would misread the blob or tables (new
-names, new cfg keys, different rule compilation). COMPATIBLE_DATA_VERSION moves
-only when older yamls become unreadable. No imports: the server suite loads this file.
+names, new cfg keys, different rule compilation). Each yaml carries the lowest version
+that reads it. COMPATIBLE_DATA_VERSION moves only when older yamls become unreadable.
+No imports: the server suite loads this file.
 """
 
 # 4: "stones" export + keystone tiers; 5: Mini Health/Energy; 6: tiers on every non-keysanity seed;
-# 7: enemy rando's arena_killers and lure-free pathsets; 8: the Forlorn escape plant is a graph location
-DATA_VERSION = 8
+# 7: enemy rando's arena_killers and lure-free pathsets; 8: the Forlorn escape plant is a graph location;
+# 9: graph_overrides replace an edge's paths (enemy tags the roll leaves unmet)
+DATA_VERSION = 9
 COMPATIBLE_DATA_VERSION = 1
 
 # yamls emitted before data_version existed came from the only table

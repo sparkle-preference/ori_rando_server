@@ -72,7 +72,7 @@ class EachWorldsYaml(unittest.TestCase):
         from seedbuilder.seedparams import SeedGenParams, world_view
 
         class Params(object):
-            ap_mode, players, player_names, key, ap_death_link, enemy_rolls = True, 2, [], None, False, None
+            ap_mode, players, player_names, key, ap_death_link, enemy_rolls, enemy_floors = True, 2, [], None, False, None, True
             logic_paths, key_mode, variations = [LogicPath.CASUAL_CORE], KeyMode.CLUES, []
             spawn, start = "Glades", None
             world_settings = [None, {"paths": ["casual-core", "standard-core"], "keyMode": "Shards", "variations": ["EnemyRando"]}]
@@ -90,6 +90,7 @@ class EachWorldsYaml(unittest.TestCase):
         self.assertEqual(seen["logic_paths"], ["casual-core", "standard-core"])
         self.assertEqual(seen["key_mode"], "Shards")
         self.assertTrue(seen["variations"].get("enemy_rando"))
+        self.assertIs(seen["enemy_floors"], True)
 
 
 if __name__ == "__main__":

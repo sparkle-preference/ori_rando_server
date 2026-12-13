@@ -413,7 +413,7 @@ def ap_convert(texts, categories, keep_locs=frozenset()):
 
 def build_ap_config(placements, players, world, logic_paths, key_mode,
                     spawn_zone, variations, params_id=0, death_link=False,
-                    key_tiers=None, enemy_rolls=None):
+                    key_tiers=None, enemy_rolls=None, enemy_floors=False):
     """One converted world's placements -> yaml config: shadow-owned MW lines are
     reserved, shadow-finder manifest entries exported, progression pinned local."""
     exported = {}
@@ -467,4 +467,5 @@ def build_ap_config(placements, players, world, logic_paths, key_mode,
                        key_mode=key_mode,
                        spawn=ap_spawn_region(resolve_spawn_zone(placements, spawn_zone)),
                        variations=variations, params_id=params_id, world=world,
-                       death_link=death_link, key_tiers=key_tiers, enemy_rolls=enemy_rolls)
+                       death_link=death_link, key_tiers=key_tiers, enemy_rolls=enemy_rolls,
+                       enemy_floors=enemy_floors)

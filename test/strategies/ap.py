@@ -649,20 +649,22 @@ MS_BUMPS = {8: 9, 9: 11}
 class ReachConfig(object):
     """One world's logic as both sides see it: the apworld's yaml blob and the tracker's modes."""
 
-    def __init__(self, zone, paths, variations, key_mode, door_order):
-        self.zone, self.paths, self.key_mode = zone, list(paths), key_mode
+    def __init__(self, zone, paths, variations, key_mode, door_order, rolls=None):
+        self.zone, self.paths, self.key_mode, self.rolls = zone, list(paths), key_mode, rolls
         self.variations = list(variations)
         vals = set(self.variations)
         self.tiers = keystone_tier_list(type("P", (), {
             "variations": self.variations, "ks_door_order": {"1": list(door_order)}})(), 1)
         self.cfg = make_config({}, [], {}, self.paths, key_mode=key_mode, spawn=SPAWN_REGIONS[zone],
-                               variations=ap_variations(vals), key_tiers=self.tiers)
-        self.modes = self.paths + (["CLOSED_DUNGEON"] if "ClosedDungeons" in vals else []) + (
+                               variations=ap_variations(vals), key_tiers=self.tiers, enemy_rolls=rolls, enemy_floors=bool(rolls))
+        self.modes = [p for p in self.paths if not (rolls and p.endswith("-lure"))]
+        self.modes += (["CLOSED_DUNGEON"] if "ClosedDungeons" in vals else []) + (
             ["OPEN_WORLD"] if "OpenWorld" in vals else [])
 
     def __repr__(self):
-        return "ReachConfig(%r, %r, %r, %r, tiers=%r)" % (
-            self.zone, self.paths, self.variations, self.key_mode, self.tiers)
+        return "ReachConfig(%r, %r, %r, %r, tiers=%r, rolls=%r)" % (
+            self.zone, self.paths, self.variations, self.key_mode, self.tiers,
+            self.rolls and {i: r for i, r in enumerate(self.rolls) if r is not None})
 
     def spawn_line(self):
         """The spawn-line grants the room never sees: the start's teleporter, and free key mode's dungeon keys."""
@@ -684,7 +686,8 @@ def reach_configs(draw):
     paths = ["casual-core"] + draw(st.lists(st.sampled_from(PATHSETS[1:]), unique=True, max_size=6))
     key_mode = draw(st.sampled_from(KEY_MODES))
     order = draw(st.permutations(DOORS))
-    return ReachConfig(zone, paths, variations, key_mode, order)
+    rolls = draw(st.none() | enemy_rolls() | st.builds(elemental_arena_rolls))
+    return ReachConfig(zone, paths, variations + (["EnemyRando"] if rolls else []), key_mode, order, rolls)
 
 
 @st.composite
@@ -728,6 +731,7 @@ class ApLogic(object):
     def __init__(self, cfg):
         compiler = rules.RuleCompiler(cfg, lambda msg: None, ks_tiers=apworld_tiers(cfg))
         killers = {(k["home"], k["target"]): k["kills"] for k in cfg.get("arena_killers", [])}
+        overrides = {(o["home"], o["target"]): o for o in cfg.get("graph_overrides", [])}
         self.spawn = cfg.get("spawn", "SunkenGladesRunaway")
         self.edges = defaultdict(list)
         self.pickups = defaultdict(list)
@@ -735,6 +739,11 @@ class ApLogic(object):
         for home, conns in GRAPH.items():
             for target, conn in conns.items():
                 paths = conn["paths"]
+                override = overrides.get((home, target))
+                if override:
+                    if override.get("remove"):
+                        continue
+                    paths = override.get("paths", paths) + override.get("add_paths", [])
                 if (home, target) in killers:
                     paths = shared.kill_paths(paths, killers[(home, target)])
                 needs = [dict(n) for n in compiler.compile_paths(paths, edge=(home, target))]
@@ -773,5 +782,6 @@ def server_reach(config, inventory):
     held = inventory + config.spawn_line()
     state = PlayerState([(code, pid, n, False) for (code, pid), n in sorted(held.items())])
     return set(Map.get_reachable_areas(state, list(config.modes), config.zone, need_reached_with=False,
-                                       ks_tiers=tier_map_from_list(config.tiers)))
+                                       ks_tiers=tier_map_from_list(config.tiers),
+                                       enemy_rolls=config.rolls, enemy_floors=bool(config.rolls)))
 

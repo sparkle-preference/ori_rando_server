@@ -1,5 +1,6 @@
 """The scenarios. Each takes a LocalStack, returns a Judge."""
 import json
+import re
 import time
 
 import requests
@@ -558,7 +559,9 @@ def ap_enemy_rando(stack):
     rolled = Rolled(stack, params)
     yamls = requests.get("%s/generator/apyamls/%s" % (stack.base_url, rolled.param_id), timeout=90).text
     j.equal("a yaml per world", yamls.count("game: Ori DE Rando"), 2)
-    j.check("no lure pathset in the yaml", "Lure" not in yamls, yamls[:400])
+    pathsets = re.findall(r"^    pathsets:\n((?:      - .*\n)+)", yamls, re.M)
+    j.equal("a pathset list per world", len(pathsets), 2)
+    j.check("no lure pathset in the yaml", not any("Lure" in p for p in pathsets), repr(pathsets)[:400])
     j.check("the yaml names the miniboss killers", "arena_killers" in yamls, "no arena_killers key")
     j.check("the yaml says enemy rando", "enemy_rando" in yamls, "no enemy_rando variation")
     with ApRoom(stack, rolled.param_id) as room:
