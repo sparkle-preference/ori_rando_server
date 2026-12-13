@@ -970,11 +970,6 @@ const getHelpHelper = (category, option, whose = "your seed") => {
                     title = "Shooter Cap"
                     lines = ["When enabled, limit the number of additional ranged enemies that can appear in a seed."]
                     break;
-                case "enemyLogic":
-                    title = "Remove Logic Checks"
-                    lines = ["Removes almost all of the logical safeguards when randomizing enemies.",
-                            (<span className="text-danger"><i>(This setting can easily generate incompletable seeds.)</i></span>)]
-                    break;
                 case "legacyFlags":
                     title = "Legacy Flags"
                     lines = ["These flags revert various changes made by the randomizer over time.",

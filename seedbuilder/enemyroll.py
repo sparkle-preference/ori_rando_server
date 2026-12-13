@@ -72,7 +72,7 @@ def roll(seed, world, opts):
     o = dict(DEFAULTS)
     o.update(normalize(opts) or {})
     pool, keep = set(o["pool"]), set(o["keep"])
-    logic_on, pools_on = o["logic"] == "on", o["pools"] == "on"
+    pools_on = o["pools"] == "on"
     flying_fish, walkers = o["flyingfish"] == "on", o["walkers"] == "on"
     wilhelm = o["wilhelm"] == "on"
     arena_kind, shooter_cap = o["arena"] == "kind", o["shootercap"] == "on"
@@ -85,7 +85,7 @@ def roll(seed, world, opts):
         if wilhelm and p["guid"] == WILHELM:
             out.append(None)
             continue
-        chosen = pick(p, pool, keep, logic_on, pools_on, flying_fish, walkers, arena_kind, shooter_cap, kinds, kind_of_prefab,
+        chosen = pick(p, pool, keep, pools_on, flying_fish, walkers, arena_kind, shooter_cap, kinds, kind_of_prefab,
                       ranged_rolled[p["scene"]] >= ranged_vanilla[p["scene"]] + RANGED_EXTRA,
                       random.Random(int(sha256(("%s|%s|%s" % (seed, world, p["guid"])).encode("utf-8")).hexdigest(), 16)))
         out.append(chosen)
@@ -95,16 +95,12 @@ def roll(seed, world, opts):
     return out
 
 
-def pick(p, pool, keep, logic_on, pools_on, flying_fish, walkers, arena_kind, shooter_cap, kinds, kind_of_prefab, ranged_full, rng):
+def pick(p, pool, keep, pools_on, flying_fish, walkers, arena_kind, shooter_cap, kinds, kind_of_prefab, ranged_full, rng):
     own = p["kind"]
     if own is None or p["pinned"] or own in keep or (arena_kind and p["arena"]):
         return None
-    # a role ending in ! is a puzzle pin and outlives logic=off
-    role = p["role"]
-    if role and role.endswith("!"):
-        role = role[:-1]
-    elif not logic_on:
-        role = None
+    # a trailing ! binds the same as the bare role
+    role = (p["role"] or "").rstrip("!") or None
     bash_only, keep_kind = role == "bashable", role == "keep"
     only_kinds = role[6:].split("+") if role and role.startswith("kinds:") else None
     only_prefab = role[7:] if role and role.startswith("prefab:") else None

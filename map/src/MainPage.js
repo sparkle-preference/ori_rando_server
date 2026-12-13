@@ -408,7 +408,7 @@ const ENEMY_KINDS = ["Fronkeys", "Frogs", "Slimes", "Banelings", "DropSlugs", "W
 const ENEMY_KIND_NAMES = {Fronkeys: "Fronkeys", Frogs: "Frogs", Slimes: "Slimes", Banelings: "Banelings", DropSlugs: "Drop slugs", Worms: "Worms",
                           Rhinos: "Rhinos", Birds: "Birds", Elementals: "Elementals", Swarms: "Swarms", Spiders: "Spiders", Fish: "Fish", Sharks: "Sharks"}
 // the switches' defaults, mirrored in seedbuilder/enemyopts.py; wilhelm has no row
-const ENEMY_SWITCHES = {pools: "on", flyingfish: "off", walkers: "on", shootercap: "on", logic: "on", wilhelm: "off"}
+const ENEMY_SWITCHES = {pools: "on", flyingfish: "off", walkers: "on", shootercap: "on", wilhelm: "off"}
 const ENEMY_PRESETS = {
     Standard: {},
     Mild: {pool: ENEMY_KINDS.filter(k => !["Rhinos", "Elementals", "Sharks"].includes(k)), keep: ["Worms"], arena: "kind", pools: "off", walkers: "off"},
@@ -640,13 +640,12 @@ export default class MainPage extends React.Component {
                     </InputGroup>) : null}
                 </div>))
         }
-        // an inverted row reads On while its switch is off
-        const switchRow = (label, key, help, inverted = false) => {
-            const shownOn = ((eo[key] || ENEMY_SWITCHES[key]) === "off") === inverted
+        const switchRow = (label, key, help) => {
+            const shownOn = (eo[key] || ENEMY_SWITCHES[key]) === "on"
             return enemyRow(label, help, (
                 <ButtonGroup className="w-100">
-                    <Button color="primary" outline={!shownOn} onClick={() => setEo({[key]: inverted ? "off" : "on"})}>On</Button>
-                    <Button color="primary" outline={shownOn} onClick={() => setEo({[key]: inverted ? "on" : "off"})}>Off</Button>
+                    <Button color="primary" outline={!shownOn} onClick={() => setEo({[key]: "on"})}>On</Button>
+                    <Button color="primary" outline={shownOn} onClick={() => setEo({[key]: "off"})}>Off</Button>
                 </ButtonGroup>))
         }
         let weightSelectors = spawnWeights.map((weight, index) => (
@@ -845,12 +844,6 @@ export default class MainPage extends React.Component {
                 {switchRow("Flying fish", "flyingfish", "enemyFish")}
                 {switchRow("Wall walkers", "walkers", "enemyWalkers")}
                 {switchRow("Shooter cap", "shootercap", "enemyCap")}
-                {switchRow("Remove logic checks", "logic", "enemyLogic", true)}
-                <Collapse isOpen={eo.logic === "off"}>
-                    <Row className="p-1 justify-content-center"><Col xs={leftCol + rightCol} className="text-center text-danger">
-                        This can easily generate incompletable seeds!
-                    </Col></Row>
-                </Collapse>
                 </div>
                 </Collapse>
                 <Collapse isOpen={this.hasVar("Bingo")}>
@@ -1414,6 +1407,8 @@ export default class MainPage extends React.Component {
         let form = {}
         PRESET_FORM_KEYS.forEach(k => {
             let v = (blob && k in blob) ? blob[k] : this.defaultForm[k]
+            if(k === "enemyOpts" && v)
+                v = cleanEnemyOpts(v)
             form[k] = (v === undefined || v === "") ? null : v
         })
         let out = {}

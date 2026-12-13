@@ -93,14 +93,24 @@ class EnemyOptions(unittest.TestCase):
     def test_defaults_make_no_line(self):
         from seedbuilder import enemyopts
         self.assertIsNone(enemyopts.meta_line({}))
-        self.assertIsNone(enemyopts.meta_line({"hp": "zone", "pool": enemyopts.KINDS, "logic": "on"}))
+        self.assertIsNone(enemyopts.meta_line({"hp": "zone", "pool": enemyopts.KINDS, "walkers": "on"}))
 
     def test_round_trip_and_order(self):
         from seedbuilder import enemyopts
-        opts = {"logic": "off", "pool": ["Slimes", "Frogs"], "hp": "0.5-2"}
+        opts = {"walkers": "off", "pool": ["Slimes", "Frogs"], "hp": "0.5-2"}
         line = enemyopts.meta_line(opts)
-        self.assertEqual(line, "//Enemies=pool=Slimes+Frogs;hp=0.5-2;logic=off")
+        self.assertEqual(line, "//Enemies=pool=Slimes+Frogs;hp=0.5-2;walkers=off")
         self.assertEqual(enemyopts.parse_meta(line), enemyopts.normalize(opts))
+
+    def test_an_old_logic_switch_is_read_and_ignored(self):
+        from seedbuilder import enemyopts, enemyroll
+        self.assertIsNone(enemyopts.normalize({"logic": "off"}))
+        self.assertIsNone(enemyopts.problem({"logic": "off"}))
+        self.assertEqual(enemyopts.parse_meta("//Enemies=hp=0.5-2;logic=off"), {"hp": "0.5-2"})
+        self.assertEqual(enemyopts.meta_line({"logic": "off", "walkers": "off"}), "//Enemies=walkers=off")
+        self.assertEqual(enemyroll.roll("test", 1, {"logic": "off"}), enemyroll.roll("test", 1, None))
+        params = cli_params(["--enemy-rando", "--enemy-opts", "logic=off;hp=0.5-2"])
+        self.assertEqual(params.enemy_opts, {"hp": "0.5-2"})
 
     def test_bad_values_are_dropped(self):
         from seedbuilder import enemyopts
@@ -245,6 +255,7 @@ class EnemyOptionsDownload(unittest.TestCase):
             ", ".join('"%s"' % k for k in dropped), ", ".join('"%s"' % k for k in mild["keep"]), mild["arena"], mild["pools"], mild["walkers"]), page)
         self.assertIn('Chaos: {hp: "%s", dmg: "%s", flyingfish: "%s", shootercap: "%s"}' % (
             chaos["hp"], chaos["dmg"], chaos["flyingfish"], chaos["shootercap"]), page)
+        self.assertIn("const ENEMY_SWITCHES = {%s}" % ", ".join('%s: "%s"' % (k, enemyopts.DEFAULTS[k]) for k in enemyopts.SWITCHES), page)
 
     def test_every_preset_rolls_wilhelms_cliff_unless_the_switch_keeps_him(self):
         from seedbuilder import enemyopts, enemyroll

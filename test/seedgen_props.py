@@ -47,10 +47,7 @@ class EnemyRollProps(unittest.TestCase):
             self.assertFalse(p["wet"] and "drowns" in kinds[kind]["flags"], where)
             self.assertFalse(o["flyingfish"] == "off" and kind == "Fish" and p["spot"] != "water", where)
             self.assertFalse(o["pools"] == "off" and p["spot"] == "water" and kind != "Fish", where)
-            role = p["role"] or ""
-            if not (o["logic"] == "on" or role.endswith("!")):
-                continue
-            role = role.rstrip("!")
+            role = (p["role"] or "").rstrip("!")
             if role == "keep":
                 self.assertTrue(same_family(kind, p["kind"]), where)
                 if p["prefab"] != LASER:

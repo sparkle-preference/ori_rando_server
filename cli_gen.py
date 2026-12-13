@@ -66,7 +66,7 @@ class CLISeedParams(object):
         parser.add_argument("--grenade-starved", help="Reduces the rate at which Grenade will appear early and when not required to advance", action="store_true")
         parser.add_argument("--strict-mapstones", help="Require a mapstone to be placed when a map monument becomes accessible", action="store_true")
         parser.add_argument("--enemy-rando", help="Shuffle which enemy stands where; lure paths leave the logic", action="store_true")
-        parser.add_argument("--enemy-opts", help="Enemy rando options, 'pool=Frogs+Slimes;hp=0.5-2;logic=off' (see seedbuilder/enemyopts.py)", type=str)
+        parser.add_argument("--enemy-opts", help="Enemy rando options, 'pool=Frogs+Slimes;hp=0.5-2;walkers=off' (see seedbuilder/enemyopts.py)", type=str)
         # goal modes
         parser.add_argument("--force-trees", help="Prevent Ori from entering the final escape room until all skill trees have been visited", action="store_true")
         parser.add_argument("--force-mapstones", help="Prevent Ori from entering the final escape room until all mapstone altars have been activated", action="store_true")

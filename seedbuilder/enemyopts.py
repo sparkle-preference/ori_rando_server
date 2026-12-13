@@ -5,12 +5,12 @@ KINDS = ["Fronkeys", "Frogs", "Slimes", "Banelings", "DropSlugs", "Worms", "Rhin
          "Elementals", "Swarms", "Spiders", "Fish", "Sharks"]
 MODES = ("zone", "vanilla")
 ARENAS = ("hp", "kind")
-SWITCHES = ("pools", "flyingfish", "walkers", "shootercap", "logic", "wilhelm")  # wilhelm: no page row; on keeps his cliff vanilla
+SWITCHES = ("pools", "flyingfish", "walkers", "shootercap", "wilhelm")  # wilhelm: no page row; on keeps his cliff vanilla
 
 # key -> default; an absent key on the line means this
 DEFAULTS = {
     "pool": KINDS, "keep": [], "hp": "zone", "dmg": "zone", "arena": "hp",
-    "pools": "on", "flyingfish": "off", "walkers": "on", "shootercap": "on", "logic": "on", "wilhelm": "off",
+    "pools": "on", "flyingfish": "off", "walkers": "on", "shootercap": "on", "wilhelm": "off",
 }
 META_PREFIX = "//Enemies="
 RANGE = re.compile(r"^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)$")

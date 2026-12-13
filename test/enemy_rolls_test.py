@@ -5,6 +5,7 @@ from unittest import mock
 
 from enums import Variation
 from seedbuilder import enemyroll
+from seedbuilder.enemyopts import PRESETS
 from test.cli_helpers import cli_lines
 
 SWAMP_WORM = "179076552 1311765353 1965435571 -714190241"       # thornfeltSwampB mortar puzzle
@@ -39,8 +40,8 @@ class TheRoll(unittest.TestCase):
         self.assertNotEqual(a, enemyroll.roll("test", 2, None))
         self.assertNotEqual(a, enemyroll.roll("other", 1, None))
 
-    def test_puzzle_pins_hold_even_with_logic_off(self):
-        for opts in (None, {"logic": "off"}):
+    def test_puzzle_pins_hold(self):
+        for opts in (None, PRESETS["Chaos"]):
             _, _, at = rolled(opts=opts)
             self.assertTrue(at(SWAMP_WORM)["prefab"].startswith("mortarWorm"), opts)
             self.assertEqual(at(BLACKROOT_FROG)["prefab"], "spitterEnemy", opts)
@@ -100,7 +101,7 @@ class TheRoll(unittest.TestCase):
         t = enemyroll.table()
         spots = Counter()
         for seed in range(40):
-            for opts in (None, {"logic": "off"}):
+            for opts in (None, PRESETS["Chaos"]):
                 for p, r in zip(t["placements"], enemyroll.roll(str(seed), 1, opts)):
                     if r is not None and t["variants"][r]["kind"] == "Swarms":
                         self.assertTrue(p["kind"] == "Swarms" or p["spot"] in ("floor", "rhino"), (seed, p["scene"]))
@@ -112,11 +113,11 @@ class TheRoll(unittest.TestCase):
         t = enemyroll.table()
         hung = Counter()
         for seed in range(40):
-            for opts in (None, {"logic": "off"}):
+            for opts in (None, PRESETS["Chaos"]):
                 for p, r in zip(t["placements"], enemyroll.roll(str(seed), 1, opts)):
                     if r is not None and t["variants"][r]["kind"] == "DropSlugs" and p["spot"] != "roof":
                         self.assertTrue(p["ceiling"], (seed, p["scene"]))
-                        self.assertTrue(opts or not p["role"], (seed, p["scene"]))
+                        self.assertFalse(p["role"], (seed, p["scene"]))
                         hung[p["spot"]] += 1
         self.assertGreater(hung["floor"], 0)
         self.assertGreater(hung["air"], 0)
@@ -204,10 +205,9 @@ class TheRoll(unittest.TestCase):
             self.assertTrue(any(k + "|1" in req for k in enemyroll.KILLERS["Elementals"]), req)
 
     def test_purple_door_rooms_never_borrow_an_exploder(self):
-        from seedbuilder.enemyopts import PRESETS
         t = enemyroll.table()
         seen = Counter()
-        for opts in (None, PRESETS["Chaos"], {"logic": "off"}):
+        for opts in (None, PRESETS["Chaos"]):
             for seed in range(60):
                 for p, r in zip(t["placements"], enemyroll.roll(str(seed), 1, opts)):
                     if p["arena"] and r is not None:
