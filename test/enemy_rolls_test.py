@@ -203,6 +203,20 @@ class TheRoll(unittest.TestCase):
         for req in conns[0].get_requirements():
             self.assertTrue(any(k + "|1" in req for k in enemyroll.KILLERS["Elementals"]), req)
 
+    def test_purple_door_rooms_never_borrow_an_exploder(self):
+        from seedbuilder.enemyopts import PRESETS
+        t = enemyroll.table()
+        seen = Counter()
+        for opts in (None, PRESETS["Chaos"], {"logic": "off"}):
+            for seed in range(60):
+                for p, r in zip(t["placements"], enemyroll.roll(str(seed), 1, opts)):
+                    if p["arena"] and r is not None:
+                        kind = t["variants"][r]["kind"]
+                        seen[kind] += 1
+                        self.assertFalse(kind in enemyroll.EXPLODERS and kind != p["kind"], (seed, opts, p["guid"], kind))
+        # the rule only bites if exploders could otherwise take these spots
+        self.assertGreater(seen["Slimes"], 0)
+
     def test_the_line_round_trips(self):
         t, rolls, _ = rolled()
         line = enemyroll.meta_line(rolls)

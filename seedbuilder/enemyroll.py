@@ -28,6 +28,8 @@ LANDING = 4
 RHINO_RUN = 15
 # kinds a Bash throws; bashing the others moves only Ori
 THROWN = ("Fronkeys", "Frogs", "Banelings")
+# kinds that blow themselves up on Ori; a purple door room never borrows one
+EXPLODERS = ("Banelings", "DropSlugs")
 
 # a miniboss room holding one of these kinds needs one of the listed skills past its door: spirit flame can't kill them
 KILLERS = {
@@ -122,7 +124,7 @@ def pick(p, pool, keep, logic_on, pools_on, flying_fish, walkers, arena_kind, sh
             continue
         if keep_kind and not same_family(name, own):
             continue
-        if name != own and name not in pool:
+        if name != own and (name not in pool or (p["arena"] and name in EXPLODERS)):
             continue
         if ((not pools_on and spot == "water" and name != "Fish")
                 or (not flying_fish and name == "Fish" and spot != "water")
