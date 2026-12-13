@@ -247,7 +247,9 @@ def tracker_update_map(game_id):
                 state.has["KS"] += 2 * (state.has["KS"] - 8)
             if p not in reach:
                 reach[p] = {}
-            areas = Map.get_reachable_areas(state, walk_modes, spawn, False, ks_tiers=tiers, door_edges=door_edges)
+            rolls = params.enemy_rolls_for(int(p)) if Variation.ENEMY_RANDO in view.variations else None
+            areas = Map.get_reachable_areas(state, walk_modes, spawn, False, ks_tiers=tiers, door_edges=door_edges, enemy_rolls=rolls,
+                                            enemy_floors=bool(rolls) and params.enemy_floors_for(int(p)))
             # the page never marks a pedestal found, so one is in logic only while unused with a turn-in left
             seat = seats.get(int(p))
             turn_ins = len(MAP_TURN_INS.intersection(seat.have_coords())) if seat else 0

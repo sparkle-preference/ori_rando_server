@@ -143,6 +143,20 @@ test("a cleared multiplier brings no flag along", () => {
     assert.deepEqual(flags(page), ["Standard"])
 })
 
+test("the reach starts over when a multiplier brings the flag, and stays when it only scales an enemy", () => {
+    let page = open("Standard")
+    asked.pop().answer("SunkenGladesRunaway", "FarAway")
+    asked.length = 0
+    type(page, 7, 0, "3")
+    assert.deepEqual(Object.keys(page.state.reachable), ["SunkenGladesRunaway"])
+    assert.deepEqual(asked.map(r => r.form.get("enemyRolls")), [VANILLA])
+    asked.pop().answer("SunkenGladesRunaway", "FarAway")
+    asked.length = 0
+    type(page, 7, 0, "4")
+    assert.deepEqual(Object.keys(page.state.reachable), ["SunkenGladesRunaway", "FarAway"])
+    assert.equal(asked.length, 0)
+})
+
 test("a fill rolls enemies unless the plando only scales vanilla ones", () => {
     const fill = (page) => { asked.length = 0; event(page.doFillGen); return asked.pop().form }
     let scaling = open("Standard"), mode = {label: "Standard", value: "standard"}

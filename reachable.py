@@ -1,4 +1,5 @@
 from seedbuilder.oriparse import get_areas, hardest_pathset_from_tags
+from seedbuilder.enemytags import EnemyLogic
 from seedbuilder.entrances import SHARD_TELEPORTERS, is_door_edge, keys_only_for_doors
 from collections import defaultdict, Counter
 from pickups import Pickup
@@ -75,9 +76,14 @@ class Area(object):
     def __init__(self, name):
         self.name = name
         self.conns = []
-    def get_reachable(self, state, modes, spendKS=False, tiers=None):
+    def get_reachable(self, state, modes, spendKS=False, tiers=None, enemy=None):
+        """enemy: Map.enemy's edges, standing in for this area's own."""
         reachable = {}
         for conn in self.conns:
+            if enemy and (self.name, conn.target) in enemy:
+                conn = enemy[(self.name, conn.target)]
+                if conn is None:
+                    continue
             tier = tiers.get((self.name, conn.target)) if tiers else None
             active, conns, ksSpent = conn.is_active(state, modes, tier)
             if not spendKS and ksSpent > 0:
@@ -143,31 +149,40 @@ class Req(object):
 
 FREE = Req([])
 
+def connection(name, target, paths, entrance):
+    """An edge's paths as a Connection; no paths is free."""
+    conn = Connection(target)
+    if not paths:
+        conn.add_requirements([], "casual-core")
+    for path in paths:
+        if entrance:
+            path = keys_only_for_doors(name, target, path)
+            if name == "TeleporterNetwork" and target in SHARD_TELEPORTERS:
+                path = list(path) + [SHARD_TELEPORTERS[target][0]]
+        conn.add_requirements(path[1:], hardest_pathset_from_tags(path[0]))
+    return conn
+
 class Map(object):
     areas = {}
     # an Entrance world's map: keys only at their own outer doors, no door-to-door wiring
     entrance_areas = {}
+    meta = None
+    # (entrance, rolls, floors) -> Map.enemy's answer; cleared whole when full
+    enemy_edges = {}
+    ENEMY_EDGES_KEPT = 64
 
     @staticmethod
     def build(entrance=False):
         areas = {}
-        for name, area_data in get_areas()["homes"].items():
+        meta = Map.meta = get_areas()
+        for name, area_data in meta["homes"].items():
             area = Area(name)
             for target, conn_data in area_data["conns"].items():
                 if entrance and is_door_edge(name, target):
                     continue
-                conn = Connection(target)
-                if not conn_data["paths"]:
-                    conn.add_requirements([], "casual-core")
                 if conn_data["type"] == "pickup" and target not in areas:
                     areas[target] = Area(target)
-                for path in conn_data["paths"]:
-                    if entrance:
-                        path = keys_only_for_doors(name, target, path)
-                        if name == "TeleporterNetwork" and target in SHARD_TELEPORTERS:
-                            path = list(path) + [SHARD_TELEPORTERS[target][0]]
-                    conn.add_requirements(path[1:], hardest_pathset_from_tags(path[0]))
-                area.conns.append(conn)
+                area.conns.append(connection(name, target, conn_data["paths"], entrance))
             areas[area.name] = area
         # published whole, so a concurrent caller never walks a half-built map
         if entrance:
@@ -176,8 +191,31 @@ class Map(object):
             Map.areas = areas
 
     @staticmethod
-    def get_reachable_areas(state, modes, spawn="Glades", need_reached_with=True, ks_tiers=None, door_edges=None):
-        """door_edges ({door: {target door}}) makes this an Entrance world walked through only those doors."""
+    def enemy(rolls, entrance=False, floors=False):
+        """{(home, target): Connection, or None when closed} for each edge an enemy roll changes; floors: the world
+        plays the enemy minimums."""
+        key = (entrance, tuple(rolls), floors)
+        edges = Map.enemy_edges.get(key)
+        if edges is None:
+            meta = Map.meta or get_areas()
+            logic = EnemyLogic(rolls, meta, floors)
+            edges = {}
+            for home, target in logic.touched():
+                conn_data = meta["homes"].get(home, {"conns": {}})["conns"].get(target)
+                if conn_data is None or (entrance and is_door_edge(home, target)):
+                    continue
+                paths = logic.paths(home, target, conn_data)
+                edges[(home, target)] = None if paths is None else connection(home, target, paths, entrance)
+            kept = Map.enemy_edges if len(Map.enemy_edges) < Map.ENEMY_EDGES_KEPT else {}
+            # published whole, like the map
+            Map.enemy_edges = {**kept, key: edges}
+        return edges
+
+    @staticmethod
+    def get_reachable_areas(state, modes, spawn="Glades", need_reached_with=True, ks_tiers=None, door_edges=None, enemy_rolls=None,
+                            enemy_floors=False):
+        """door_edges ({door: {target door}}) makes this an Entrance world walked through only those doors;
+        enemy_rolls, an enemy rando world's roll, makes its paths follow the roll, with the enemy minimums if enemy_floors."""
         if door_edges is None:
             if not Map.areas:
                 Map.build()
@@ -189,9 +227,10 @@ class Map(object):
             # "SHARDS" in modes: the seed's key mode, whose teleporters want two shards; any other mode, none
             for token, shard in SHARD_TELEPORTERS.values():
                 state.has[token] = 1 if "SHARDS" not in modes or state.has[shard] >= 2 else 0
+        enemy = Map.enemy(enemy_rolls, door_edges is not None, enemy_floors) if enemy_rolls else None
 
         def step(curr, spendKS):
-            reachable = areas[curr].get_reachable(state, modes, spendKS, ks_tiers)
+            reachable = areas[curr].get_reachable(state, modes, spendKS, ks_tiers, enemy)
             for target in (door_edges or {}).get(curr, ()):
                 reachable.setdefault(target, [FREE])
             return reachable

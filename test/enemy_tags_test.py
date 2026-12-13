@@ -19,6 +19,7 @@ from seedbuilder import enemyopts, enemyroll, enemytags
 from seedbuilder.entrances import door_key
 from seedbuilder.generator import FINALE_LOC
 from seedbuilder.oriparse import get_areas, ori_load, ori_load_file
+from test import tracker_inventory_test
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 AREAS = os.path.join(ROOT, "seedbuilder", "areas.ori")
@@ -972,6 +973,56 @@ class Generator(unittest.TestCase):
 
 
 class Readers(unittest.TestCase):
+    def setUp(self):
+        from reachable import Map
+        self.saved = (Map.areas, Map.entrance_areas, Map.meta, Map.enemy_edges)
+
+    def tearDown(self):
+        from reachable import Map
+        Map.areas, Map.entrance_areas, Map.meta, Map.enemy_edges = self.saved
+
+    def test_the_tracker_follows_the_roll(self):
+        from reachable import Map, full_state
+        meta = parse(TINY)[0]
+        with mock.patch("reachable.get_areas", return_value=meta):
+            Map.areas, Map.enemy_edges = {}, {}
+            Map.build()
+            plain = set(Map.get_reachable_areas(full_state(), ["casual-core"], need_reached_with=False))
+            rolls = vanilla_rolls()
+            rolls[slot(VALLEY_FRONKEY)] = variant("mortarWormEnemy")
+            rolled = set(Map.get_reachable_areas(full_state(), ["casual-core"], need_reached_with=False, enemy_rolls=rolls))
+            no_stomp = set(Map.get_reachable_areas(full_state(["Stomp"]), ["casual-core"], need_reached_with=False, enemy_rolls=rolls))
+        self.assertEqual(plain - rolled, {"Cell"})
+        self.assertEqual(plain - no_stomp, {"Cell", "Ledge"})
+
+    def test_the_tracker_reads_a_rolled_birds_chase_as_its_world_plays_it(self):
+        from reachable import Map, full_state
+        meta = parse("loc: Cell 0 0 EC1 1 Glades\n--@name Bird %s\nhome: SunkenGladesRunaway\n"
+                     "\tpickup: Cell --@ Bird:Birds(45chase)\n" % SORROW_BIRD)[0]
+        rolls = vanilla_rolls()
+        rolls[slot(SORROW_BIRD)] = next(i for i, v in enumerate(enemyroll.table()["variants"]) if v["kind"] == "Birds" and v["chase"] < 45)
+        with mock.patch("reachable.get_areas", return_value=meta):
+            Map.areas, Map.enemy_edges = {}, {}
+            Map.build()
+            walk = lambda floors: set(Map.get_reachable_areas(full_state(), ["casual-core"], need_reached_with=False,
+                                                              enemy_rolls=rolls, enemy_floors=floors))
+            self.assertNotIn("Cell", walk(False))
+            self.assertIn("Cell", walk(True))
+            self.assertNotIn("Cell", walk(False))
+
+    def test_the_tracker_applies_arena_kills(self):
+        from reachable import Map, full_state
+        t = enemyroll.table()
+        rolls = vanilla_rolls()
+        spot = next(i for i, p in enumerate(t["placements"]) if p["arena"] and p["scene"] == "ginsoTreePuzzles")
+        rolls[spot] = variant("floatTurretEnemyFire")
+        killers = enemyroll.KILLERS["Elementals"]
+        state = full_state(killers)
+        modes = ["casual-core", "standard-core"]
+        before = set(Map.get_reachable_areas(state, modes, need_reached_with=False))
+        after = set(Map.get_reachable_areas(full_state(killers), modes, need_reached_with=False, enemy_rolls=rolls))
+        self.assertIn("GinsoMiniBossDoor", before - after)
+
     def test_a_plando_downloads_the_roll_its_name_makes(self):
         from seedbuilder.seedparams import SeedGenParams
         from types import SimpleNamespace
@@ -1004,6 +1055,34 @@ class Readers(unittest.TestCase):
         params.enemy_opts, params.enemy_floors = {"walkers": "off"}, True
         self.assertTrue(SeedGenParams.enemy_floors_for(params, 1))
         self.assertEqual(enemyopts.meta_line(params.enemy_opts, params.enemy_floors), "//Enemies=walkers=off;floors=on")
+
+
+class TrackerRoute(tracker_inventory_test.RoutesCase):
+    """The tracker's reachable poll walks each world with the minimums its seed plays."""
+
+    def placements(self):
+        return []
+
+    def walked(self, floors, rolls, plando=False, key="enemy_floors"):
+        from reachable import Map
+        params = self.game.params.get()
+        params.variations, params.enemy_floors, params.enemy_rolls, params.is_plando = [Variation.ENEMY_RANDO], floors, rolls, plando
+        params.put()
+        with mock.patch.object(Map, "get_reachable_areas", return_value=[]) as walk:
+            self.reach(1)
+        return [c[1][key] for c in walk.call_args_list]
+
+    def test_a_generated_seed_walks_with_the_minimums(self):
+        self.assertEqual(self.walked(True, {"1": vanilla_rolls(), "2": vanilla_rolls()}), [True, True])
+
+    def test_a_plando_walks_without_them(self):
+        self.assertEqual(self.walked(False, {"1": vanilla_rolls(), "2": vanilla_rolls()}, plando=True), [False, False])
+
+    def test_a_plando_game_from_before_the_tags_walks_without_reading_them(self):
+        self.assertEqual(self.walked(None, {"1": vanilla_rolls(), "2": vanilla_rolls()}, plando=True), [None, None])
+
+    def test_a_generated_seed_from_before_the_tags_walks_without_reading_them(self):
+        self.assertEqual(self.walked(False, {"1": vanilla_rolls(), "2": vanilla_rolls()}), [None, None])
 
 
 if __name__ == "__main__":

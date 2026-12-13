@@ -1283,9 +1283,11 @@ class PlandoBuiler extends React.Component {
             if(flags.includes("Shards"))
                 modes.push("SHARDS");
             let entrances = flags.includes("Entrance") ? this.curEntrances() : null
+            // an EnemyRando plando's logic follows its roll
+            let enemyRolls = flags.some(f => f.toLowerCase() === "enemyrando") ? this.state.enemy_rolls[this.state.player] : null
 
 
-            getReachable((s, c) => this.setState(s, c), reachableStuff, modes, recursive ? () => this.updateReachable(reachableAreas) : () => null, entrances);
+            getReachable((s, c) => this.setState(s, c), reachableStuff, modes, recursive ? () => this.updateReachable(reachableAreas) : () => null, entrances, enemyRolls);
       };
       
     // the three top-row panels share that row's width: two open pushes the buttons
@@ -1324,10 +1326,12 @@ class PlandoBuiler extends React.Component {
         return rolls
     };
     // a spawn set here is meant: the flag that writes the line comes along
+    // a roll can close a path and reachable only ever grows, so the walk starts over
     setEnemyRolls = (rolls) => this.setState(prev => ({
         enemy_rolls: {...prev.enemy_rolls, [prev.player]: rolls_line(rolls)},
         seedFlags: prev.seedFlags.some(f => f.value.toLowerCase() === "enemyrando") ? prev.seedFlags : select_wrap(prev.seedFlags.map(f => f.value).concat("EnemyRando")),
-    }));
+        reachable: {...DEFAULT_REACHABLE},
+    }), this.updateReachable);
     selectEnemy = (i) => this.setState({enemy_selected: i});
     enemyMults = () => parse_mults(this.state.enemy_mults[this.state.player]);
     setEnemyMults = (mults) => {
@@ -1720,8 +1724,11 @@ class PlandoBuiler extends React.Component {
     onFlags = (n) => this.setState(prev => {
         let seedFlags = select_wrap(n.map(flag => FLAG_CASEFIX[flag.value.toLowerCase()] || flag.value))
         let entrance = (flags) => flags.some(f => f.value === "Entrance")
+        let enemies = (flags) => flags.some(f => f.value.toLowerCase() === "enemyrando")
         // reachable only ever grows, and turning Entrance on takes the vanilla doors away
-        return entrance(seedFlags) !== entrance(prev.seedFlags) ? {seedFlags: seedFlags, reachable: {...DEFAULT_REACHABLE}} : {seedFlags: seedFlags}
+        // (EnemyRando likewise: its roll can close paths)
+        let restart = entrance(seedFlags) !== entrance(prev.seedFlags) || enemies(seedFlags) !== enemies(prev.seedFlags)
+        return restart ? {seedFlags: seedFlags, reachable: {...DEFAULT_REACHABLE}} : {seedFlags: seedFlags}
     }, this.updateReachable)
     // reachable only ever grows, so an Entrance seed's door edit starts it over
     entrancesChanged = () => {
@@ -2160,7 +2167,8 @@ class PlandoBuiler extends React.Component {
 }
 
 // entrances: {doorKey: "x|y"} on an Entrance seed, walked as the only door connections; else null
-function getReachable(setter, inventory, modes, callback, entrances)
+// enemyRolls: the world's //EnemyRolls= line, or null
+function getReachable(setter, inventory, modes, callback, entrances, enemyRolls)
 {
     var xmlHttp = new XMLHttpRequest();
     xmlHttp.onreadystatechange = function() {
@@ -2183,6 +2191,8 @@ function getReachable(setter, inventory, modes, callback, entrances)
     let body = `inventory=${encodeURIComponent(JSON.stringify(inventory))}&modes=${encodeURIComponent(JSON.stringify(modes))}`
     if(entrances)
         body += `&entrances=${encodeURIComponent(JSON.stringify(entrances))}`
+    if(enemyRolls)
+        body += `&enemyRolls=${encodeURIComponent(enemyRolls)}`
     xmlHttp.send(body);
 }
 

@@ -12,6 +12,7 @@ from models import Game, LegacyUser, Seed, User
 from seedbuilder.seedparams import SeedGenParams, player_cap_problem
 from reachable import Map, PlayerState
 from seedbuilder.entrances import known_edges, parse_entrances
+from seedbuilder.enemyroll import rolls_of
 from util import (INDEX_TEMPLATE, clone_entity, param_flag, param_int, param_val, parse_fass,
                   template_vals)
 from web.responses import code_resp, json_resp, make_resp, text_download, text_resp
@@ -197,8 +198,10 @@ def plando_reachable():
             door_edges = known_edges(parse_entrances((loc, "EN", target) for loc, target in json.loads(raw).items()))
     except (ValueError, AttributeError):
         return text_resp("could not read modes and inventory", 400)
+    # an EnemyRando plando's //EnemyRolls= line: its paths follow the roll
+    rolls = rolls_of(request.form.get("enemyRolls"))
     areas = {}
-    for area, reqs in Map.get_reachable_areas(PlayerState(codes), modes, door_edges=door_edges).items():
+    for area, reqs in Map.get_reachable_areas(PlayerState(codes), modes, door_edges=door_edges, enemy_rolls=rolls).items():
         areas[area] = [{item: count for (item, count) in req.cnt.items()} for req in reqs if len(req.cnt)]
     return json_resp(areas)
 
