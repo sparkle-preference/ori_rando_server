@@ -39,6 +39,10 @@ class _Game(object):
     def __init__(self, gid=7, player_users=()):
         self.key = _Key(gid)
         self._players = [_Player(u) for u in player_users]
+        self.granted = {}   # world -> manifest slots already delivered
+
+    def player(self, world, create=False):
+        return type("W", (), {"slot_check": lambda _, slot: slot in self.granted.get(world, ())})()
 
     def fetch_params(self):
         return type("P", (), {"ap_mode": True, "players": 2})()
@@ -150,6 +154,11 @@ class HintBuyTestCase(unittest.TestCase):
     def test_a_world_out_of_range_is_refused(self):
         self.assertEqual(self.buy(world=9)[0], 400)
 
+    def test_a_copy_that_already_arrived_cannot_be_bought(self):
+        self.game.granted = {1: {5}}
+        self.assertEqual(self.buy()[0], 409)
+        self.assertEqual(self.rows[(7, 1)][5]["s"], HINT_OFFERED)
+
     # --- what the page reads ---
 
     def test_the_listing_reports_offers_and_the_price_per_world(self):
@@ -175,6 +184,12 @@ class HintBuyTestCase(unittest.TestCase):
         body = netcode.ap_hints(7)[1]
         self.assertEqual(body["worlds"][0]["offers"],
                          [{"slot": 5, "key": "EV|0", "name": "Water Vein"}])
+
+    def test_an_offer_whose_copy_arrived_is_not_listed(self):
+        self.rows[(7, 1)][6] = {"s": HINT_OFFERED, "k": "RB|300"}
+        self.game.granted = {1: {5}}
+        body = netcode.ap_hints(7)[1]
+        self.assertEqual([o["slot"] for o in body["worlds"][0]["offers"]], [6])
 
 
 if __name__ == "__main__":

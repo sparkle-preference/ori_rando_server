@@ -294,6 +294,11 @@ def _ap_game(game_id):
     return game, None
 
 
+def _slot_arrived(player, slot):
+    """An offer whose copy already reached the world has nothing left to reveal."""
+    return bool(player) and 0 <= int(slot) < 256 and player.slot_check(int(slot))
+
+
 def ap_hints(game_id):
     """GET ap/hints: what each world could buy, and the room's price.
     An offer is a hint Ori unlocked that nothing free answered."""
@@ -304,9 +309,13 @@ def ap_hints(game_id):
     worlds = []
     for world in range(1, (game.fetch_params().players or 1) + 1):
         points, cost = APHints.price(game_id, world)
-        offers = []
+        offers, player = [], None
         for slot, entry in sorted(APHints.load(game_id, world).items()):
             if entry.get("s") != HINT_OFFERED:
+                continue
+            if player is None:
+                player = game.player(world, create=False) or False
+            if _slot_arrived(player, slot):
                 continue
             key = entry.get("k", "")
             code, _, ident = key.partition("|")
@@ -333,6 +342,8 @@ def ap_buy_hint(game_id, payload):
         return 400, "world and slot are required"
     if not 1 <= world <= (game.fetch_params().players or 1):
         return 400, "Game %s has no world %s" % (game_id, world)
+    if _slot_arrived(game.player(world, create=False), slot):
+        return 409, "That hint is not for sale"
     points, cost = APHints.price(game_id, world)
     if points < cost:
         return 402, "World %s has %s hint points and a hint costs %s" % (world, points, cost)
