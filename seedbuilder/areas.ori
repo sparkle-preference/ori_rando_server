@@ -57,6 +57,16 @@
 --
 -- Please make sure to provide a path describing the anchor point of your area.
 -- This will make it much easier for others to collaborate on this logic.
+--
+-- A path, pickup or conn line may end in an enemy tag, "--@ Name:set": the placement
+-- the path needs and what it may roll (seedbuilder/enemytags.py). "--@?" marks a draft.
+-- A word in a set may end in (Ndbash): those whose body takes N or more double bashes there,
+-- or in (Nchase): birds that follow Ori N or more from where they start; (Nsight): frogs that see
+-- Ori from N or more; (Nrange): worms and elementals that shoot from N or more; (Nhop): fronkeys that
+-- hop N or more. A rolled enemy's distance is raised to its minimum in a seed whose //Enemies= line
+-- says floors=on.
+-- "--@set Name = words" names words that several sets share; the name then goes in a set like any word,
+-- as in "Slot:Fronkeys+Shooters", but takes no (filter) of its own.
 
 -- all pickups in the game
 loc: FirstPickup 92 -227 EX15 0 Glades

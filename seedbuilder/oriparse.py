@@ -1,6 +1,8 @@
+import re
 import sys
 from os import path
 from collections import OrderedDict
+from itertools import product
 
 def _parsefatal(line, msg):
     if _VERBOSE:
@@ -186,6 +188,194 @@ _REQS = [
     "UpperSorrowKeys"
 ]
 
+# Enemy tags live after "--", so a reader that stops there sees the line untagged.
+# "--@ <expr>" ends a path, conn or pickup line; "--@?" means the same, unreviewed.
+TAG_MARKS = ("--@", "--@?")
+_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+# a set's word, maybe with one filter: (Ndbash), N or more double bashes there; (Nchase), (Nsight), (Nrange), (Nhop),
+# birds that chase, frogs that see, worms and elementals that shoot from, fronkeys that hop N or more
+_WORD = re.compile(r"^[A-Za-z][A-Za-z0-9]*(\([1-9][0-9]*(dbash|chase|sight|range|hop)\))?$")
+# a tag whose conditions multiply past this many branches is refused
+_MAX_BRANCHES = 256
+
+
+def _cut(tokens):
+    """Tokens up to the first that starts a comment."""
+    return next((tokens[:j] for j, t in enumerate(tokens) if t[:2] == "--"), tokens)
+
+
+STRAY_MARK = "ignoring a later --@: a line takes one tag, before any -- note"
+
+
+def _stray_mark(tokens):
+    return any(t[:3] == "--@" for t in tokens)
+
+
+def _parse_tag(tokens):
+    """Tokens after --@ -> (branches, None) or (None, error). A term is (name, words), or (cond, None)."""
+    if not tokens:
+        return None, "an empty tag"
+    branches, branch = [], []
+    for token in tokens + ["|"]:
+        if token == "|":
+            if not branch:
+                return None, "a side of | is empty"
+            branches.append(branch)
+            branch = []
+            continue
+        if "|" in token:
+            return None, "`%s`: put spaces around |" % token
+        name, colon, words = token.partition(":")
+        if not _NAME.match(name):
+            return None, "`%s` is not a name" % token
+        if not colon:
+            branch.append((name, None))
+            continue
+        words = words.split("+")
+        if not all(_WORD.match(w) for w in words):
+            return None, ("`%s`: a set is words joined with +, each maybe ending in a filter like (3dbash), (45chase), "
+                          "(25sight) or (40range)" % token)
+        branch.append((name, tuple(words)))
+    return branches, None
+
+
+def tag_and(a, b):
+    """Both tags, as one: every pairing of their branches."""
+    out = []
+    for x, y in product(a, b):
+        branch = tuple(dict.fromkeys(x + y))
+        if branch not in out:
+            out.append(branch)
+    return tuple(out)
+
+
+def _spell_out(words, sets):
+    """A set's words with each --@set among them as the words it stands for. Raises ValueError."""
+    out = []
+    for word in words:
+        name, paren, _ = word.partition("(")
+        if name in sets and paren:
+            raise ValueError("`%s`: %s is a --@set, which takes no filter" % (word, name))
+        out += sets.get(name, (word,))
+    return tuple(dict.fromkeys(out))
+
+
+def _expand_tags(contents, raw_conds, raw_tags):
+    """Every tag as branches of (name, words) atoms, with each condition and each named set standing in for its own."""
+    names, conds, sets = contents["enemy"]["names"], contents["enemy"]["conds"], contents["enemy"]["sets"]
+
+    def expand(branches, seen):
+        out = []
+        for branch in branches:
+            acc = ((),)
+            for name, words in branch:
+                if words is not None:
+                    if name in raw_conds:
+                        raise ValueError("`%s` is a --@cond, which takes no set" % name)
+                    if name not in names:
+                        raise ValueError("`%s` has no --@name" % name)
+                    acc = tag_and(acc, (((name, _spell_out(words, sets)),),))
+                    continue
+                if name in names:
+                    raise ValueError("`%s` needs a set, as in %s:vanilla" % (name, name))
+                if name not in raw_conds:
+                    raise ValueError("`%s` is neither a --@name nor a --@cond" % name)
+                if name in seen:
+                    raise ValueError("`%s` refers to itself" % name)
+                acc = tag_and(acc, expand(raw_conds[name][0], seen | {name}))
+                if len(acc) > _MAX_BRANCHES:
+                    raise ValueError("more than %d branches" % _MAX_BRANCHES)
+            out += [b for b in acc if b not in out]
+        return tuple(out)
+
+    for name, (branches, line) in raw_conds.items():
+        try:
+            conds[name] = expand(branches, {name})
+        except ValueError as e:
+            _parseerror(line, "ignoring --@cond %s: %s" % (name, e))
+    expanded = OrderedDict()
+    for key, (branches, line) in raw_tags.items():
+        try:
+            expanded[key] = expand(branches, frozenset())
+        except ValueError as e:
+            _parseerror(line, "ignoring an enemy tag: %s" % e)
+    return expanded
+
+
+def _declare(tokens, line, contents, raw_conds):
+    """A --@name, --@cond or --@set line."""
+    names, sets = contents["enemy"]["names"], contents["enemy"]["sets"]
+    body = _cut(tokens[1:])
+    if _stray_mark(tokens[1 + len(body):]):
+        _parseerror(line, STRAY_MARK)
+    tokens = tokens[:1] + body
+    name = tokens[1] if len(tokens) > 1 else ""
+    if not _NAME.match(name):
+        _parseerror(line, "ignoring %s with no name" % tokens[0])
+        return
+    if name in names or name in raw_conds or name in sets:
+        _parseerror(line, "ignoring a second declaration of `%s`" % name)
+        return
+    if tokens[0] == "--@name":
+        try:
+            if len(tokens) != 6:
+                raise ValueError
+            names[name] = " ".join(str(int(t)) for t in tokens[2:])
+        except ValueError:
+            _parseerror(line, "ignoring --@name %s: it takes the placement's guid, four numbers" % name)
+        return
+    if tokens[0] == "--@set":
+        words = tokens[3].split("+") if len(tokens) == 4 and tokens[2] == "=" else []
+        # its name is a word in a tag's set, so it takes letters and digits only
+        if not words or not all(_WORD.match(w) for w in [name] + words):
+            _parseerror(line, "ignoring --@set %s: write --@set %s = <words joined with +>" % (name, name))
+            return
+        try:
+            sets[name] = _spell_out(words, sets)
+        except ValueError as e:
+            _parseerror(line, "ignoring --@set %s: %s" % (name, e))
+        return
+    if len(tokens) < 4 or tokens[2] != "=":
+        _parseerror(line, "ignoring --@cond %s: write --@cond %s = <tag>" % (name, name))
+        return
+    branches, err = _parse_tag(tokens[3:])
+    if err:
+        _parseerror(line, "ignoring --@cond %s: %s" % (name, err))
+        return
+    raw_conds[name] = (branches, line)
+
+
+def _record_tag(contents, raw_tags, key, branches, draft, line):
+    if key in raw_tags:
+        # a conn named twice in one home: both its lines' tags hold
+        branches = [x + y for x, y in product(raw_tags[key][0], branches)]
+    raw_tags[key] = (branches, line)
+    if draft:
+        contents["enemy"]["drafts"].append((line, key[0], key[1]))
+
+
+def _attach_tags(contents, expanded):
+    """conn["enemy"]: each path's tag, the conn line's joined in, or None; conn["enemy_free"]: a pathless conn's."""
+    for home, target in dict.fromkeys((home, target) for home, target, _ in expanded):
+        conn = contents["homes"][home]["conns"][target]
+        conn_tag = expanded.get((home, target, None))
+        tags = []
+        for k in range(len(conn["paths"])):
+            tag = expanded.get((home, target, k))
+            if conn_tag is not None:
+                tag = conn_tag if tag is None else tag_and(conn_tag, tag)
+            tags.append(tag)
+        if any(tag is not None for tag in tags):
+            conn["enemy"] = tags
+        if not conn["paths"] and conn_tag is not None:
+            conn["enemy_free"] = conn_tag
+
+
+def tag_text(tag):
+    """A tag in branches, written as areas.ori says it."""
+    return " | ".join(" ".join("%s:%s" % (name, "+".join(words)) for name, words in branch) for branch in tag)
+
+
 def get_areas(areas_ori_path="", verbose=False):
     if areas_ori_path == "":
         dir_path = path.dirname(path.realpath(__file__))
@@ -206,10 +396,15 @@ def ori_load(lines, verbose=False):
 
     contents = OrderedDict([
         ('locs', OrderedDict()),
-        ('homes', OrderedDict())
+        ('homes', OrderedDict()),
+        # names: --@name -> guid; sets: --@set -> its words; conds: --@cond -> its tag; drafts: (line, home, target) per --@? tag
+        ('enemy', OrderedDict([('names', OrderedDict()), ('sets', OrderedDict()), ('conds', OrderedDict()), ('drafts', [])])),
     ])
     context_home = None
     context_conn = None
+    raw_conds = OrderedDict()
+    # (home, target, path index, or None for the conn line) -> (branches, line)
+    raw_tags = OrderedDict()
     i = 0
 
     while i < len(lines):
@@ -219,13 +414,38 @@ def ori_load(lines, verbose=False):
         # "--" starts a comment
         if len(tokens) == 0:
             continue
+        if tokens[0] in ("--@name", "--@cond", "--@set"):
+            _declare(tokens, i, contents, raw_conds)
+            continue
         if tokens[0][:2] == "--":
+            if tokens[0][:3] == "--@":
+                _parseerror(i, "ignoring an enemy tag with no path, conn or pickup line to end")
             continue
 
+        enemy_tag = None
         for j in range(len(tokens)):
             if tokens[j][:2] == "--":
+                rest = tokens[j + 1:]
+                if tokens[j] in TAG_MARKS:
+                    body = _cut(rest)
+                    rest = rest[len(body):]
+                    enemy_tag, err = _parse_tag(body)
+                    if err:
+                        _parseerror(i, "ignoring an enemy tag: %s" % err)
+                    elif tokens[j] == "--@?":
+                        enemy_draft = True
+                    else:
+                        enemy_draft = False
+                elif tokens[j][:3] == "--@":
+                    _parseerror(i, "ignoring `%s`: a tag is --@ then a space" % tokens[j])
+                if _stray_mark(rest):
+                    _parseerror(i, STRAY_MARK)
                 tokens = tokens[:j]
                 break
+
+        if enemy_tag and tokens[0][-1:] == ":" and tokens[0][:-1] not in ("pickup", "conn"):
+            _parseerror(i, "ignoring an enemy tag on a %s line" % tokens[0])
+            enemy_tag = None
 
         if tokens[0][-1:] == ":":
             type_marker = tokens[0][:-1]
@@ -312,6 +532,8 @@ def ori_load(lines, verbose=False):
                     _parsewarn(i, "ignoring extra fields in %s connection for `%s` in home `%s`" % (type_marker, name, context_home))
 
                 context_conn = name
+                if enemy_tag:
+                    _record_tag(contents, raw_tags, (context_home, name, None), enemy_tag, enemy_draft, i)
         else:
             # no type marker: a logic path
             valid = True
@@ -432,8 +654,12 @@ def ori_load(lines, verbose=False):
             elif context_conn[-3:] != "Map" and has_mapstone:
                 _parsewarn(i, "`%s` logic path (from: `%s` to: `%s`) incorrectly has a mapstone requirement" % (tokens[0], context_home, context_conn))
 
-            contents["homes"][context_home]["conns"][name]["paths"].append((path_tags, ) + tuple(output_tokens))
+            paths = contents["homes"][context_home]["conns"][context_conn]["paths"]
+            if enemy_tag:
+                _record_tag(contents, raw_tags, (context_home, context_conn, len(paths)), enemy_tag, enemy_draft, i)
+            paths.append((path_tags, ) + tuple(output_tokens))
 
+    _attach_tags(contents, _expand_tags(contents, raw_conds, raw_tags))
 
     connected = {
         "SunkenGladesRunaway": True
