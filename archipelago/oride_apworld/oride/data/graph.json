@@ -1762,7 +1762,7 @@
        "Climb"
       ],
       "tags": [
-       "masterCore"
+       "masterLure"
       ]
      },
      {
@@ -1771,7 +1771,7 @@
        "WallJump"
       ],
       "tags": [
-       "masterCore"
+       "masterLure"
       ]
      }
     ],
@@ -10144,6 +10144,7 @@
        "Health=6"
       ],
       "tags": [
+       "expertLure",
        "expertDamageBoost"
       ]
      },
@@ -16189,7 +16190,7 @@
        "Bash"
       ],
       "tags": [
-       "masterCore"
+       "masterLure"
       ]
      },
      {
@@ -34968,6 +34969,7 @@
        "Health=7"
       ],
       "tags": [
+       "masterLure",
        "masterDamageBoost",
        "masterUltraDefense"
       ]

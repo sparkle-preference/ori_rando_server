@@ -4,9 +4,9 @@ import os
 import unittest
 
 from archipelago.convert import ap_variations
-from archipelago.yaml_emit import arena_killers, make_config
+from archipelago.yaml_emit import BASE_DATA_VERSION, DATA_VERSION, arena_killers, make_config
 from enums import Variation
-from seedbuilder import enemyroll
+from seedbuilder import enemyroll, enemytags
 
 
 def apworld_shared():
@@ -49,6 +49,15 @@ class YamlTests(unittest.TestCase):
         # vanilla's own elemental rooms ride along; their paths already carry a killer
         vanilla = {(k["home"], k["target"]) for k in arena_killers([None] * len(rolls))}
         self.assertTrue(vanilla and vanilla < edges, vanilla)
+
+    def test_only_graph_overrides_need_the_newest_apworld(self):
+        rolls = enemytags.roll_world("yaml", 1, None, enemytags.path_tags(["casual-core"]), floors=True)
+        stamped = lambda **kw: make_config({}, [], {}, ["casual-core"], **kw)["data_version"]
+        enemy = ap_variations([Variation.ENEMY_RANDO])
+        self.assertEqual(stamped(), BASE_DATA_VERSION)
+        self.assertEqual(stamped(variations=enemy, enemy_rolls=[None] * len(rolls)), BASE_DATA_VERSION)
+        self.assertEqual(stamped(variations=enemy, enemy_rolls=rolls), DATA_VERSION)
+        self.assertLess(BASE_DATA_VERSION, DATA_VERSION)
 
 
 class ApworldTests(unittest.TestCase):

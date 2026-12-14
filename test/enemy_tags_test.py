@@ -31,8 +31,12 @@ VALLEY_FRONKEY = "-1646319111 1117944670 -1885352537 39044319"  # Valley entry; 
 MISTY_BANELING = "583530277 1083958707 714203556 -873835830"    # Misty ceiling climb; a drop slime there hangs
 GROTTO_SPITTER_A = "-914231685 1160164053 22556349 1732849398"  # the Grotto double jump room's two
 GROTTO_SPITTER_B = "-579696523 1080955187 -560491375 1864960629"
+BLACKROOT_FROG = "-1085265029 1116939093 62547864 -69710347"    # a grenade escalation frog; role prefab:spitterEnemy!
 SORROW_FRONKEY = "-1066136272 1254715520 1582999968 1163788634"  # the Left Sorrow ice puzzle's, 40 hp
 BLACKROOT_ARENA_BIRD = "-286380195 1331973895 -1965207132 394059935"  # a grenade escalation room's, 28 hp
+FORLORN_BANELING = "1149132243 1207631429 726726824 -1689590143"  # the Forlorn approach wall's
+FORLORN_TREE_FRONKEY = "692748525 1125809836 -543104598 -2048984876"  # the two that carry Ori up to the lever
+FORLORN_SHAFT_FRONKEY = "-1857291577 1269212293 1048518332 -1453533795"
 SWAMP_MORTAR_WORM = "179076552 1311765353 1965435571 -714190241"  # the mortar puzzle's first, by the Grotto drain exp
 PRESETS = ("Casual", "Standard", "Expert", "Master")
 
@@ -407,6 +411,19 @@ class Filters(unittest.TestCase):
             self.assertEqual(errors, [])
             self.assertIn("Frog:%s: no enemy there meets it" % word, enemytags.lint(meta))
 
+    def test_a_filter_every_roll_there_meets_with_the_minimums_and_without_is_a_lint(self):
+        t = enemyroll.table()
+        floor = t["floors"]["dashOwlEnemy"]["MaxDistanceFromStartPosition"]
+        own = enemytags.chase(slot(SORROW_BIRD), None)
+        dead = "Birds(%dchase)" % min(own, min(v["chase"] for v in t["variants"] if v["kind"] == "Birds"))
+        meta, errors = parse(TINY.replace("--@ Fronkey:bash", "--@ Fronkey:bash | Bird:" + dead))
+        self.assertEqual(errors, [])
+        self.assertIn("Bird:%s: every Birds roll there meets the filter" % dead, enemytags.lint(meta))
+        # one the minimums alone make dead still sorts the birds of a world without them
+        for live in ("Birds(%dchase)" % min(floor, own), "Birds(%dchase)" % (max(floor, own) + 1)):
+            self.assertEqual(enemytags.lint(parse(TINY.replace("--@ Fronkey:bash", "--@ Fronkey:bash | Bird:" + live))[0]), [],
+                             live)
+
     def test_a_repair_keeps_to_the_variants_a_filter_admits(self):
         meta = parse("loc: Cell 0 0 EC1 1 Glades\n--@name Fronkey %s\nhome: SunkenGladesRunaway\n"
                      "\tpickup: Cell --@ Fronkey:Fronkeys(8dbash)\n" % SORROW_FRONKEY)[0]
@@ -749,6 +766,23 @@ class Repair(unittest.TestCase):
                                capture_output=True, text=True, check=True).stdout for h in ("1", "2")}
         self.assertEqual(len(outs), 1, outs)
 
+    def test_the_report_lists_what_each_slot_may_narrow_to_and_what_its_role_leaves(self):
+        from enums import LogicPath
+        casual = {"Casual": [LogicPath.CASUAL_CORE]}
+        lines = enemytags.report(parse(TINY)[0], casual)
+        self.assertEqual(lines[:2], ["lint: clean", "Casual: 3 tagged slots"])
+        fronkey = next(l for l in lines if VALLEY_FRONKEY in l)
+        self.assertIn("role None", fronkey)
+        self.assertTrue(fronkey.endswith(": jumperEnemy"), fronkey)
+        # the default variations turn the Stomp path off, so the Ledge's tag can narrow
+        lines = enemytags.report(parse(TINY.replace("casual Stomp", "casual Stomp OpenWorld"))[0], casual)
+        fronkey = next(l for l in lines if VALLEY_FRONKEY in l)
+        bash = enemytags.set_text(slot(VALLEY_FRONKEY), bash_at(VALLEY_FRONKEY))
+        self.assertTrue(fronkey.endswith(": jumperEnemy | %s" % bash), fronkey)
+        green = "loc: Cell 0 0 EC1 1 Glades\n--@name Frog %s\nhome: SunkenGladesRunaway\n\tpickup: Cell --@ Frog:Frogs\n" % BLACKROOT_FROG
+        frog = next(l for l in enemytags.report(parse(green)[0], casual) if BLACKROOT_FROG in l)
+        self.assertTrue(frog.endswith(": fastSpitterEnemy+spitterEnemy; role leaves spitterEnemy"), frog)
+
 
 class Resolution(unittest.TestCase):
     def setUp(self):
@@ -807,6 +841,752 @@ class Resolution(unittest.TestCase):
         self.assertEqual(logic.paths("LowerGinsoTree", "GinsoMiniBossDoor", conn, kills=False), conn["paths"])
 
 
+class RealTags(unittest.TestCase):
+    """Real-file climbs keep their paths under the rolls that can carry them and lose them under the rest."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.meta = get_areas()
+
+    def paths(self, home, target, rolls=None, floors=False, **prefabs):
+        rolls = list(rolls or vanilla_rolls())
+        for name, prefab in prefabs.items():
+            rolls[slot(self.meta["enemy"]["names"][name])] = variant(prefab)
+        conn = self.meta["homes"][home]["conns"][target]
+        return [tuple(p[1:]) for p in enemytags.EnemyLogic(rolls, self.meta, floors).paths(home, target, conn, kills=False) or ()]
+
+    def test_the_bash_climb_to_wilhelms_ledge_needs_three_of_its_birds(self):
+        for home in ("ValleyStompless", "ValleyMain"):
+            self.assertIn(("Bash",), self.paths(home, "WilhelmLedge", SorrowValleyDBirdA=enemyroll.LASER))
+            for bird in ("SorrowValleyDBirdB", "SorrowValleyDBirdC", "SorrowValleyDBirdD"):
+                self.assertNotIn(("Bash",), self.paths(home, "WilhelmLedge", **{bird: enemyroll.LASER}), (home, bird))
+
+    def test_one_of_wilhelms_birds_may_shoot_and_the_rest_may_be_fish_on_the_climb_to_his_ledge(self):
+        birds = ("SorrowValleyDBirdB", "SorrowValleyDBirdC", "SorrowValleyDBirdD")
+        for home in ("ValleyStompless", "ValleyMain"):
+            for bird in birds:
+                fish = {b: "fishEnemy" for b in birds if b != bird}
+                for prefab in ("floatTurretEnemyFire", "floatTurretEnemyWood", "shootingSpiderEnemy", "fishEnemy"):
+                    self.assertIn(("Bash",), self.paths(home, "WilhelmLedge", **{bird: prefab}, **fish), (home, bird, prefab))
+                self.assertNotIn(("Bash",), self.paths(home, "WilhelmLedge", **{bird: "swarmEnemyLarge"}), (home, bird))
+                # one fire elemental carries it whatever stands at the other two
+                lasers = {b: enemyroll.LASER for b in fish}
+                self.assertIn(("Bash",), self.paths(home, "WilhelmLedge", **{bird: "floatTurretEnemyFire"}, **lasers), (home, bird))
+                self.assertNotIn(("Bash",), self.paths(home, "WilhelmLedge", **{bird: "floatTurretEnemyWood"}, **lasers), (home, bird))
+            self.assertNotIn(("Bash",), self.paths(home, "WilhelmLedge", SorrowValleyDBirdD="floatTurretEnemyWood",
+                                                   SorrowValleyDBirdC="floatTurretEnemyWood"))
+
+    def test_a_turret_elemental_counts_wherever_a_bird_does_by_wilhelms_ledge(self):
+        self.assertIn(("Bash",), self.paths("ValleyStompless", "WilhelmLedge", SorrowValleyDBirdD="floatTurretEnemyWood"))
+        birds = ("SorrowValleyDBirdA", "SorrowValleyDBirdB", "SorrowValleyDBirdC", "SorrowValleyDBirdD")
+        self.assertIn(("Bash",), self.paths("WilhelmLedge", "ValleyStompless", **{b: "floatTurretEnemyWood" for b in birds}))
+        self.assertNotIn(("Bash",), self.paths("WilhelmLedge", "ValleyStompless", **{b: enemyroll.LASER for b in birds}))
+
+    def test_the_wilhelm_exp_lure_needs_the_bird_nearest_the_ledge(self):
+        lure = ("Bash", "WallJump")
+        self.assertIn(lure, self.paths("WilhelmLedge", "WilhelmExp"))
+        self.assertIn(lure, self.paths("WilhelmLedge", "WilhelmExp", SorrowValleyDBirdB="floatTurretEnemyFire"))
+        self.assertNotIn(lure, self.paths("WilhelmLedge", "WilhelmExp", SorrowValleyDBirdA="floatTurretEnemyFire"))
+
+    def test_a_lured_bird_chases_at_least_as_far_as_the_slots_own(self):
+        lure, at = ("Bash", "WallJump"), slot(self.meta["enemy"]["names"]["SorrowValleyDBirdA"])
+        bird = {v["chase"]: i for i, v in enumerate(enemyroll.table()["variants"]) if v["kind"] == "Birds"}
+        for chase in sorted(bird):
+            rolls = vanilla_rolls()
+            rolls[at] = bird[chase]
+            kept = lure in self.paths("WilhelmLedge", "WilhelmExp", rolls)
+            self.assertEqual(kept, enemytags.chase(at, bird[chase]) >= enemytags.chase(at, None), chase)
+
+    def test_the_expert_bashes_to_the_wilhelm_exp_need_a_flier_at_the_bird_nearest_the_ledge(self):
+        climb, double = ("Bash", "Climb"), ("Bash",)
+        for prefab in ("dashOwlEnemy", "floatTurretEnemyWood", "shootingSpiderEnemy"):
+            paths = self.paths("WilhelmLedge", "WilhelmExp", SorrowValleyDBirdA=prefab)
+            self.assertIn(climb, paths, prefab)
+            self.assertIn(double, paths, prefab)
+        paths = self.paths("WilhelmLedge", "WilhelmExp", SorrowValleyDBirdA=enemyroll.LASER)
+        self.assertNotIn(climb, paths)
+        self.assertNotIn(double, paths)
+        # swarms don't fly, so none stands in for the bird
+        paths = self.paths("WilhelmLedge", "WilhelmExp", SorrowValleyDBirdA="swarmEnemyLarge")
+        self.assertNotIn(climb, paths)
+        self.assertNotIn(double, paths)
+
+    def test_any_flier_but_a_laser_stands_in_for_a_bird(self):
+        self.assertIn(("Bash", "Glide", "ChargeJump", "WallJump"),
+                      self.paths("HoruInnerEntrance", "HoruMapLedge", HoruHubMidElementalE="floatTurretEnemyWood"))
+        for prefab in ("floatTurretEnemyFire", "floatTurretEnemyWood", "shootingSpiderEnemy", "spreadshotSpiderEnemy", "fishEnemy", enemyroll.LASER):
+            self.assertEqual(("Bash",) in self.paths("SorrowMapstoneArea", "SorrowMapstone", SorrowMapBird=prefab, SorrowMapFrog="acidSlugEnemy"),
+                             prefab != enemyroll.LASER, prefab)
+
+    def test_a_fish_carries_a_climb_wherever_any_bird_does_and_gets_to_ori(self):
+        t = enemyroll.table()
+        birds, fish = ({i for i, v in enumerate(t["variants"]) if v["kind"] == k} for k in ("Birds", "Fish"))
+        edges, _ = enemytags.compiled(self.meta)
+        # where the bird is too far off for a fish to notice Ori from
+        far = {("SpiderWaterArea", target, "GroveSpiderIntroductionSpiderB") for target in ("GroveAboveSpiderWaterExp", "GroveAboveSpiderWaterHealthCell", "HollowGrove")} | {
+            ("SpiderWaterArea", "SpiderSacArea", "GroveSpiderCavernPuzzleSpiderA"), ("HoruFieldsPushBlock", "HoruFieldsEnergyCell", "GroveBElementalC"),
+            ("HorufieldsHoruDoor", "HoruFieldsPushBlock", "GroveBElementalB"),
+            ("WilhelmLedge", "SorrowBashLedge", "SorrowValleyDBirdA"), ("WilhelmLedge", "SorrowBashLedge", "SorrowValleyDBirdB"),
+            ("ValleyStompless", "KuroPerchExp", "SorrowValleyDBirdC"), ("ValleyMain", "KuroPerchExp", "SorrowValleyDBirdC")}
+        names, left = {slot(guid): name for name, guid in self.meta["enemy"]["names"].items()}, set()
+        for edge, (tags, free) in edges.items():
+            for path, tag in zip(self.meta["homes"][edge[0]]["conns"][edge[1]]["paths"], tags or ()):
+                doubles = any("DoubleBash" in x for x in path[0]) or (any(x.startswith("master") for x in path[0]) and "Bash" in path)
+                # a lured bird is the placed one or a farther chaser, which no fish is
+                if tag and not doubles and not any(x.endswith("Lure") for x in path[0]):
+                    for at, rolls in (atom for branch in tag for atom in branch):
+                        if t["placements"][at]["spot"] == "air" and birds <= rolls and not fish <= rolls:
+                            left.add((*edge, names[at]))
+        self.assertEqual(left, far)
+
+    def test_a_laser_carries_a_bash_only_where_ori_starts_on_the_ground_and_can_hide_from_it(self):
+        # no worm carries any of these, so the laser is alone
+        worms = [variant("mortarWormEnemy")] * len(vanilla_rolls())
+        for name, kept, edges in (
+                ("GinsoWoodElemental", True, (
+                    ("UpperGinsoDoorOpened", "GinsoTeleporter", ("Bash", "DoubleJump"), ("Bash", "Glide"), ("Bash",)),
+                    ("GinsoTeleporter", "TopGinsoTree", ("GinsoKey", "Bash", "DoubleJump", "WallJump"), ("GinsoKey", "Bash", "DoubleJump", "Climb")),
+                    ("TopGinsoTree", "GinsoEscape", ("Bash", "ChargeJump"), ("Bash", "DoubleJump"), ("Bash", "Glide", "WallJump"),
+                     ("Bash", "Glide", "Climb"), ("Bash",)))),
+                ("GroveBElementalA", True, (
+                    ("HoruFieldsPushBlock", "HoruFieldsPlant", ("Bash", "ChargeFlame")),
+                    ("HoruFieldsPushBlock", "HoruFieldsEnergyCell", ("Bash", "DoubleJump"), ("Bash", "Glide"), ("Bash",)))),
+                ("HoruHubMidElementalF", True, (("R4OuterEntrance", "HoruLavaDrainedRightExp", ("Bash",)),)),
+                ("GroveBElementalA", False, (("HoruFields", "HoruFieldsPushBlock", ("Bash",)),)),
+                ("GroveBElementalB", False, (("HoruFields", "HoruFieldsPushBlock", ("Bash",)),)),
+                ("GroveBElementalC", False, (("HoruFields", "HoruFieldsPushBlock", ("Bash",)),
+                                             ("HoruFields", "HorufieldsHoruDoor", ("Bash", "Glide", "WallJump")))),
+                ("HoruHubMidElementalF", False, (("HoruInnerEntrance", "HoruLavaDrainedRightExp", ("Open", "Glide", "Bash"), ("Open", "Bash")),)),
+                ("HoruHubMidElementalE", False, (("HoruInnerEntrance", "R3OuterEntrance", ("Open", "Bash")),))):
+            for home, target, *climbs in edges:
+                fire, laser = (self.paths(home, target, worms, **{name: e}) for e in ("floatTurretEnemyFire", enemyroll.LASER))
+                for path in climbs:
+                    self.assertIn(path, fire, (name, home, target))
+                    self.assertEqual(path in laser, kept, (name, home, target, path))
+
+    def test_r2s_corridor_takes_a_flier_at_each_of_its_eight_spots_and_no_laser(self):
+        kits = [("Stomp", "Bash", "Glide") + kit + (way,) for kit in ((), ("DoubleJump",)) for way in ("WallJump", "Climb", "ChargeJump")]
+        self.assertLessEqual(set(kits), set(self.paths("R2", "HoruR2")))
+        for x in "ABCDEFGH":
+            for prefab, kept in (("dashOwlEnemy", True), ("shootingSpiderEnemy", True), (enemyroll.LASER, False)):
+                got = set(self.paths("R2", "HoruR2", **{"HoruProjectileCorridorElemental" + x: prefab}))
+                self.assertEqual(set(kits) & got, set(kits) if kept else set(), (x, prefab))
+
+    def double_bash(self, home, target, path=("Bash",), **rolled):
+        """Whether the edge keeps this expert DoubleBash path with these slots rolled to these variants."""
+        rolls = vanilla_rolls()
+        for name, r in rolled.items():
+            rolls[slot(self.meta["enemy"]["names"][name])] = r
+        conn = self.meta["homes"][home]["conns"][target]
+        return any(p[0] == ["expertDoubleBash"] and tuple(p[1:]) == path
+                   for p in enemytags.EnemyLogic(rolls, self.meta).paths(home, target, conn, kills=False) or ())
+
+    def flier(self, kind, name, test):
+        """A variant of this kind whose count of double bashes at this named slot passes the test."""
+        at = slot(self.meta["enemy"]["names"][name])
+        return next(i for i, v in enumerate(enemyroll.table()["variants"])
+                    if v["kind"] == kind and test(enemytags.double_bashes(at, i)))
+
+    def test_the_double_bash_up_the_hub_to_r1_takes_shooters_or_low_down_a_flier_and_no_laser(self):
+        low, high = ("HoruHubMidElementalE", "HoruHubMidElementalB", "HoruHubMidElementalC"), ("HoruHubMidElementalD", "HoruHubTopElemental", "HoruHubClimbTurret")
+        climb = ("HoruInnerEntrance", "R1OuterEntrance")
+        for name in low + high:
+            for prefab in ("floatTurretEnemyWood", "shootingSpiderEnemy"):
+                self.assertTrue(self.double_bash(*climb, **{name: variant(prefab)}), (name, prefab))
+            self.assertFalse(self.double_bash(*climb, **{name: variant(enemyroll.LASER)}), name)
+            for kind in ("Birds", "Fish"):
+                self.assertEqual(self.double_bash(*climb, **{name: self.flier(kind, name, lambda n: n >= 3)}), name in low, (name, kind))
+
+    def test_each_expert_double_bash_up_the_hub_takes_every_flier_on_its_way(self):
+        low, mid, high = (("HoruHubMidElementalE", "HoruHubMidElementalB"), ("HoruHubMidElementalC",), ("HoruHubMidElementalD",))
+        top = ("HoruHubTopElemental", "HoruHubClimbTurret", "HoruHubLavaElemental")
+        drained = ("Open", "Bash")
+        for target, path, names in (("L3OuterEntrance", drained, low), ("L2OuterEntrance", drained, low + mid), ("R2OuterEntrance", drained, low + mid),
+                                    ("HoruMapLedge", ("Bash",), low + mid + high), ("R1OuterEntrance", ("Bash",), low + mid + high + top[:2]),
+                                    ("L1OuterEntrance", ("Bash",), low + mid + high + top)):
+            self.assertTrue(self.double_bash("HoruInnerEntrance", target, path), target)
+            for name in low + mid + high + top:
+                self.assertEqual(self.double_bash("HoruInnerEntrance", target, path, **{name: variant(enemyroll.LASER)}), name not in names, (target, name))
+
+    def test_a_stand_in_on_a_double_bash_line_takes_as_many_double_bashes_as_a_bird(self):
+        birds = ("ThreeBirdCellBirdA", "ThreeBirdCellBirdB", "ThreeBirdCellBirdC")
+        for edge in (("LowerValley", "ValleyThreeBirdLever"), ("ValleyThreeBirdLever", "ValleyMainFACS"),
+                     ("ValleyThreeBirdLever", "LowerValley")):
+            self.assertTrue(self.double_bash(*edge), edge)
+            for n, kept in ((2, False), (3, True)):
+                fish = {b: self.flier("Fish", b, lambda m: m == n if n == 2 else m >= n) for b in birds}
+                self.assertEqual(self.double_bash(*edge, **fish), kept, (edge, n))
+
+    def test_a_fish_standing_in_on_a_double_bash_line_with_no_wall_takes_three(self):
+        # the last counts the heuristic's own fish, not a stand-in's
+        for name, edge, others in (("HoruHubMidElementalC", ("HoruInnerEntrance", "R1OuterEntrance"), {}),
+                                   ("HoruHubMidElementalC", ("HoruInnerEntrance", "L1OuterEntrance"), {})):
+            two, three = self.flier("Fish", name, lambda n: n == 2), self.flier("Fish", name, lambda n: n >= 3)
+            self.assertFalse(self.double_bash(*edge, **dict(others, **{name: two})), name)
+            self.assertTrue(self.double_bash(*edge, **dict(others, **{name: three})), name)
+
+    def test_double_bashes_off_a_rhino_a_slime_or_a_swarm_top_out_at_one_launch(self):
+        swarm = self.flier("Swarms", "HoruHubMidElementalC", lambda n: n >= 3)
+        self.assertFalse(self.double_bash("HoruInnerEntrance", "R1OuterEntrance", HoruHubMidElementalC=swarm))
+        frog = slot(self.meta["enemy"]["names"]["SorrowGetChargeJumpFrog"])
+        healthy = max((i for i, v in enumerate(enemyroll.table()["variants"]) if v["prefab"] == "acidSlugEnemy"),
+                      key=lambda i: enemytags.health(frog, i))
+        for prefab in ("armouredRammingEnemy", "acidSlugEnemy"):
+            rolls = vanilla_rolls()
+            rolls[frog] = variant(prefab) if prefab != "acidSlugEnemy" else healthy
+            self.assertNotIn(("Bash",), self.paths("AboveChargeJumpArea", "AboveChargeJumpAbilityCell", rolls), prefab)
+        paths = self.paths("SwampKeyDoorOpened", "RightSwamp", SwampStompAbilityWorm="armouredRammingEnemy")
+        self.assertNotIn(("Water", "Bash"), paths)
+
+    def test_the_climb_from_l1_to_r1_takes_anything_bashable_by_it(self):
+        for prefab in ("dropSlugEnemy", "mortarWormEnemy", "jumperEnemy"):
+            self.assertIn(("Bash",), self.paths("L1OuterEntrance", "R1OuterEntrance", HoruHubMidSlimeF=prefab,
+                                                HoruHubMidElementalD=enemyroll.LASER), prefab)
+
+    def test_a_fish_standing_in_on_a_double_bash_line_takes_three_double_bashes_or_two_by_a_wall(self):
+        t = enemyroll.table()
+        fish = [i for i, v in enumerate(t["variants"]) if v["prefab"] == "fishEnemy"]
+        spots = next(k["spots"] for k in t["kinds"] if k["name"] == "Fish")
+        edges, _ = enemytags.compiled(self.meta)
+        for (home, target), (tags, _) in edges.items():
+            for path, tag in zip(self.meta["homes"][home]["conns"][target]["paths"], tags or ()):
+                sets, toks = path[0], path[1:]
+                if not tag or not (any("DoubleBash" in s for s in sets) or (any(s.startswith("master") for s in sets) and "Bash" in toks)):
+                    continue
+                need = 2 if "WallJump" in toks or "Climb" in toks else 3
+                for at, rolls in (atom for branch in tag for atom in branch):
+                    p = t["placements"][at]
+                    # a fish's own spot keeps the fish placed there
+                    if p["spot"] in spots and p["kind"] != "Fish":
+                        weak = [r for r in fish if r in rolls and enemytags.double_bashes(at, r) < need]
+                        self.assertEqual(weak, [], (home, target, path, at))
+
+    def test_no_tag_takes_a_swarm_at_an_air_spot_or_an_elemental_on_the_ground(self):
+        t = enemyroll.table()
+        swarms, elementals = ({i for i, v in enumerate(t["variants"]) if v["kind"] == k} for k in ("Swarms", "Elementals"))
+        edges, _ = enemytags.compiled(self.meta)
+        for edge, (tags, free) in edges.items():
+            for tag in [x for x in tags or () if x] + ([free] if free else []):
+                for s, rolls in (atom for branch in tag for atom in branch):
+                    spot = t["placements"][s]["spot"]
+                    self.assertFalse(rolls & {"air": swarms, "floor": elementals, "rhino": elementals}.get(spot, set()), (edge, s))
+
+    def test_r4s_swarm_spot_rolls_ground_enemies_and_the_bashable_ones_carry_its_bashes(self):
+        t, at = enemyroll.table(), slot(self.meta["enemy"]["names"]["HoruLaserPuzzleSwarm"])
+        # only the slot's own scene rolls; the rest copies the blank
+        redo = (vanilla_rolls(), {t["placements"][at]["scene"]})
+        for opts in (None, enemyopts.PRESETS["Chaos"]):
+            rolls = {enemyroll.roll(str(seed), 1, opts, None, redo)[at] for seed in range(40)} - {None}
+            self.assertFalse({t["variants"][r]["kind"] for r in rolls} & {"Birds", "Elementals", "Spiders", "Fish"}, opts)
+        climbs = (("HoruR4CutsceneTrigger", "HoruR4DrainedExp", ("Bash",)),
+                  ("HoruR4CutsceneTrigger", "HoruR4LaserExp", ("Bash",)))
+        for home, target, path in climbs:
+            for prefab in ("jumperEnemy", "spitterEnemy", "acidSlugEnemy", "kamikazeSootEnemy", "armouredRammingEnemy", "swarmEnemyMedium"):
+                self.assertIn(path, self.paths(home, target, HoruLaserPuzzleSwarm=prefab), (home, target, prefab))
+            for prefab in ("mortarWormEnemy", "floatTurretEnemyFire"):
+                self.assertNotIn(path, self.paths(home, target, HoruLaserPuzzleSwarm=prefab), (home, target, prefab))
+
+    def test_the_bashes_up_to_r4s_ledge_go_off_the_rolling_ball_and_ask_for_no_enemy(self):
+        for home, target in (("HoruR4StompHideout", "HoruR4CutsceneTrigger"), ("HoruR4PuzzleEntrance", "HoruR4LaserExp")):
+            self.assertTrue(self.double_bash(home, target, HoruLaserPuzzleSwarm=variant(enemyroll.LASER)), (home, target))
+        for home, target in (("HoruR4StompHideout", "HoruR4CutsceneTrigger"), ("HoruR4PuzzleEntrance", "HoruR4LaserExp"),
+                             ("HoruR4PuzzleEntrance", "HoruR4CutsceneTrigger")):
+            self.assertIn(("Bash", "ChargeJump"), self.paths(home, target, HoruLaserPuzzleSwarm=enemyroll.LASER), (home, target))
+
+    def test_the_bash_to_the_outer_swamp_health_cell_takes_what_lifts_ori_three_launches(self):
+        at = slot(self.meta["enemy"]["names"]["SwampASwarm"])
+        for i, v in enumerate(enemyroll.table()["variants"]):
+            rolls = vanilla_rolls()
+            rolls[at] = i
+            # a dying swarm throws two more up
+            kept = v["kind"] in ("Fronkeys", "Swarms", "Frogs", "Banelings", "Worms")
+            self.assertEqual(("Bash",) in self.paths("OuterSwampSwarmLedge", "OuterSwampHealthCell", rolls), kept, i)
+
+    def test_an_enemy_out_of_shot_of_a_climb_never_carries_it(self):
+        lasers = [variant(enemyroll.LASER)] * len(vanilla_rolls())
+        # both climbs are some hundred units from these two scenes' enemies, farther than any enemy shoots
+        far = ("sorrowPassForestB", "mistyWoodsProjectileBashing")
+        for home, target, path, near in (("LowerValley", "MistyEntrance", ("Bash", "WallJump"), "sorrowPassEntranceA"),
+                                         ("MistyEntrance", "MistyEntranceTreeExp", ("Bash",), "mistyWoodsJumpProjectile")):
+            carried = set()
+            for at, p in enumerate(enemyroll.table()["placements"]):
+                if p["scene"] in far + (near,):
+                    rolls = list(lasers)
+                    rolls[at] = variant("mortarWormEnemy")
+                    if path in self.paths(home, target, rolls):
+                        carried.add(p["scene"])
+            self.assertEqual(carried, {near}, (home, target))
+
+    def test_the_bashes_by_the_three_bird_cell_need_its_three_birds_or_fish_and_let_one_of_them_shoot(self):
+        birds = ("ThreeBirdCellBirdA", "ThreeBirdCellBirdB", "ThreeBirdCellBirdC")
+        for home, target, path in (("ValleyEntry", "ValleyThreeBirdAbilityCell", ("Bash", "OpenWorld")), ("ValleyThreeBirdLever", "ValleyThreeBirdAbilityCell", ("Bash",)),
+                                   ("ValleyEntry", "ValleyThreeBirdLever", ("Bash", "OpenWorld")), ("ValleyStompFloor", "ValleyThreeBirdLever", ("Bash",))):
+            for bird in birds:
+                fish = {b: "fishEnemy" for b in birds if b != bird}
+                for prefab in ("floatTurretEnemyFire", "spreadshotSpiderEnemy", "fishEnemy"):
+                    self.assertIn(path, self.paths(home, target, **{bird: prefab}, **fish), (home, target, bird, prefab))
+                self.assertNotIn(path, self.paths(home, target, **{bird: enemyroll.LASER}), (home, target, bird))
+                # two shooters this close kill each other
+                self.assertNotIn(path, self.paths(home, target, **{b: "floatTurretEnemyWood" for b in fish}), (home, target, bird))
+
+    def test_the_casual_bashes_out_of_the_valley_entrance_go_off_a_ground_enemy_and_a_flier(self):
+        lasers = [variant(enemyroll.LASER)] * len(vanilla_rolls())
+        climbs = (("ValleyEntryTree", ("Bash", "Climb")), ("ValleyPostStompDoor", ("Stomp", "WallJump", "Bash")),
+                  ("ValleyPostStompDoor", ("WallJump", "Bash", "OpenWorld")))
+        for target, path in climbs:
+            for flier in ("ValleyOverworldForestABirdC", "ValleyOverworldForestABirdD"):
+                for prefab in ("jumperEnemy", "spitterEnemy", "fastSpitterEnemy", "kamikazeSootEnemy", "mortarWormEnemy"):
+                    for bird in ("dashOwlEnemy", "fishEnemy", "floatTurretEnemyFire", "spreadshotSpiderEnemy"):
+                        self.assertIn(path, self.paths("ValleyEntry", target, lasers, **{"ValleyEntryFronkey": prefab, flier: bird}), (target, prefab, bird))
+                for prefab in ("swarmEnemyLarge", "armouredRammingEnemy", "acidSlugEnemy"):
+                    self.assertNotIn(path, self.paths("ValleyEntry", target, lasers, **{"ValleyEntryFronkey": prefab, flier: "dashOwlEnemy"}), (target, prefab))
+            self.assertNotIn(path, self.paths("ValleyEntry", target, lasers, ValleyEntryFronkey="jumperEnemy"), target)
+
+    def test_the_double_bash_up_the_cliff_to_misty_goes_off_a_baneling_or_in_the_open_a_worm_or_a_healthy_fronkey_or_spitter(self):
+        lasers, t = [variant(enemyroll.LASER)] * len(vanilla_rolls()), enemyroll.table()
+        for x in "ABCD":
+            name = "ValleyEntranceAFrog" + x
+            at = slot(self.meta["enemy"]["names"][name])
+            for i, v in enumerate(t["variants"]):
+                rolls = list(lasers)
+                rolls[at] = i
+                kept = v["kind"] == "Banelings" or x != "A" and (
+                    v["kind"] == "Worms" or v["kind"] in ("Fronkeys", "Frogs") and enemytags.double_bashes(at, i) >= 14)
+                for wall in ("WallJump", "Climb"):
+                    self.assertEqual(("Bash", wall) in self.paths("LowerValley", "MistyEntrance", rolls), kept, (name, i, wall))
+
+    def test_a_climb_takes_any_roll_enough_for_it(self):
+        self.assertIn(("Bash",), self.paths("L1OuterEntrance", "R1OuterEntrance",
+                                            HoruHubMidSlimeF="mortarWormEnemy", HoruHubMidElementalD="dashOwlEnemy"))
+        self.assertIn(("Glide", "Bash"), self.paths("DeathGauntletDoorOpened", "DeathGauntlet", GroveShortcutASlime="mortarWormFireEnemy"))
+
+    def test_a_swarm_on_the_floor_carries_a_climb_one_launch_clears(self):
+        lasers = [variant(enemyroll.LASER)] * len(vanilla_rolls())
+        for home, target, path, name in (("OuterSwampLowerArea", "OuterSwampSwarmLedge", ("Bash",), "SwampFloorWormB"),
+                                         ("LowerSorrow", "SorrowMainShaftKeystoneArea", ("Bash", "WallJump"), "SorrowHubRFrogC")):
+            self.assertIn(path, self.paths(home, target, lasers, **{name: "swarmEnemyLarge"}), (home, target))
+
+    def test_a_climb_with_a_second_stretch_takes_no_enemy_a_bash_leaves_below_it(self):
+        for home, target, path, name in (("GladesMain", "GladesMainAttic", ("expertCore", "Bash"), "GladesWaterholeFronkeyB"),
+                                         ("GladesMain", "GladesMainAttic", ("expertDoubleBash", "Bash"), "GladesWaterholeFronkeyB"),
+                                         ("GrenadeArea", "GrenadeAreaExp", ("expertDoubleBash", "Bash", "DoubleJump"),
+                                          "BlackrootChargeDashIntroRBaneling")):
+            conn = self.meta["homes"][home]["conns"][target]
+            # double bashes off a baneling have no end, one bash leaves it below
+            for prefab, kept in (("jumperEnemy", True), ("spitterEnemy", True), ("mortarWormEnemy", True),
+                                 ("kamikazeSootEnemy", path[0] == "expertDoubleBash"), ("swarmEnemyLarge", False),
+                                 ("starSlugEnemy", False), ("armouredRammingEnemy", False)):
+                rolls = vanilla_rolls()
+                rolls[slot(self.meta["enemy"]["names"][name])] = variant(prefab)
+                paths = enemytags.EnemyLogic(rolls, self.meta).paths(home, target, conn, kills=False)
+                self.assertEqual(path in [tuple(p[0]) + tuple(p[1:]) for p in paths], kept, (target, path, prefab))
+
+    def test_a_tag_takes_swarms_on_the_floor_where_it_takes_rhinos(self):
+        t = enemyroll.table()
+        swarms, rhinos = ({i for i, v in enumerate(t["variants"]) if v["kind"] == k} for k in ("Swarms", "Rhinos"))
+        edges, _ = enemytags.compiled(self.meta)
+        for edge, (tags, free) in edges.items():
+            # a swarm stands there in vanilla, or the climb starts at a drop, which a rhino keeps 5 from
+            if edge in (("OuterSwampSwarmLedge", "OuterSwampHealthCell"), ("SpiderWaterArea", "DeathGauntletRoof"), ("LowerSorrow", "SorrowSpikeKeystone")):
+                continue
+            for tag in [x for x in tags or () if x] + ([free] if free else []):
+                for s, rolls in (atom for branch in tag for atom in branch):
+                    if t["placements"][s]["spot"] in ("floor", "rhino"):
+                        self.assertEqual(swarms & rolls, swarms if rhinos <= rolls else set(), (edge, s))
+
+    def carried_alone(self, home, target, path, prefab):
+        """name -> whether this prefab at that slot of the path's tag alone keeps the path; air spots left out."""
+        conn, names, t = self.meta["homes"][home]["conns"][target], self.meta["enemy"]["names"], enemyroll.table()
+        tag = next(tag for p, tag in zip(conn["paths"], conn["enemy"]) if tuple(p[1:]) == path)
+        lasers = [variant(enemyroll.LASER)] * len(vanilla_rolls())
+        return {name: path in self.paths(home, target, lasers, **{name: prefab}) for branch in tag for name, _ in branch
+                if t["placements"][slot(names[name])]["spot"] != "air"}
+
+    def test_a_double_bash_climb_past_one_launch_takes_no_swarm_slime_or_rhino(self):
+        for home, target, path in (("HoruTeleporter", "HoruInnerEntrance", ("Open", "Bash")),
+                                   ("HoruFields", "HoruFieldsPushBlock", ("Bash",)),
+                                   ("LowerSorrow", "SorrowSpikeKeystone", ("Bash",)),
+                                   ("LowerSorrow", "SorrowMainShaftKeystoneArea", ("Bash",)),
+                                   ("LeftSorrow", "LeftSorrowKeystones", ("Bash",)),
+                                   ("LeftSorrowKeystones", "LeftSorrowKeystone2", ("Bash",)),
+                                   ("LeftSorrowKeystones", "LeftSorrowKeystone3", ("Bash",)),
+                                   ("LeftSorrowKeystones", "LeftSorrowKeystone4", ("Bash",)),
+                                   ("LeftSorrowKeystones", "LeftSorrowEnergyCell", ("Bash",)),
+                                   ("ValleyPostStompDoor", "ValleyRight", ("Bash",)),
+                                   ("MistyBeforeDocks", "MistyAbove200xp", ("Bash",))):
+            for prefab, kept in (("jumperEnemy", True), ("fastSpitterEnemy", True), ("swarmEnemyLarge", False),
+                                 ("acidSlugEnemy", False), ("starSlugEnemy", False), ("armouredRammingEnemy", False)):
+                self.assertEqual(set(self.carried_alone(home, target, path, prefab).values()), {kept}, (home, target, prefab))
+
+    def test_a_double_bash_climb_past_one_launch_keeps_the_slimes_where_slimes_are_all_that_stand_there(self):
+        for prefab, kept in (("jumperEnemy", True), ("starSlugEnemy", True), ("swarmEnemyLarge", False), ("armouredRammingEnemy", False)):
+            self.assertEqual(set(self.carried_alone("HollowGrove", "HollowGroveTreeAbilityCell", ("Bash",), prefab).values()), {kept}, prefab)
+
+    def test_a_worm_by_a_double_bash_climb_past_one_launch_carries_it(self):
+        lasers = [variant(enemyroll.LASER)] * len(vanilla_rolls())
+        for home, target, name, other in (("LowerSorrow", "SorrowSpikeKeystone", "SorrowHubRSlimeA", "SorrowHubRFrogB"),
+                                          ("MistyBeforeDocks", "MistyAbove200xp", "MistyDocksFrog", None)):
+            self.assertIn(("Bash",), self.paths(home, target, lasers, **{name: "mortarWormEnemy"}), (home, target))
+            if other:
+                self.assertNotIn(("Bash",), self.paths(home, target, lasers, **{other: "mortarWormEnemy"}), (home, target))
+
+    def test_a_double_bash_climb_takes_a_body_with_the_health_for_two_double_bashes(self):
+        self.assertIn(("Bash",), self.paths("AboveChargeJumpArea", "AboveChargeJumpAbilityCell", SorrowGetChargeJumpFrog="jumperEnemy"))
+
+    def test_double_bashes_off_a_worms_shot_or_a_baneling_have_no_end(self):
+        for prefab in ("mortarWormFireEnemy", "kamikazeSootEnemy"):
+            paths = self.paths("SwampKeyDoorOpened", "RightSwamp", SwampStompAbilityWorm=prefab)
+            self.assertIn(("Water", "Bash"), paths, prefab)
+            self.assertIn(("Bash", "Health=5"), paths, prefab)
+            self.assertIn(("Bash",), self.paths("AboveChargeJumpArea", "AboveChargeJumpAbilityCell", SorrowGetChargeJumpFrog=prefab))
+        self.assertIn(("Bash", "ChargeJump"), self.paths("GrenadeArea", "GrenadeAreaExp", BlackrootChargeDashIntroRBaneling="mortarWormEnemy"))
+        self.assertNotIn(("Bash", "ChargeJump"), self.paths("GrenadeArea", "GrenadeAreaExp", BlackrootChargeDashIntroRBaneling="dashOwlEnemy"))
+
+    def test_only_a_healthy_fronkey_or_fast_spitter_carries_the_double_bashes_to_right_swamp(self):
+        double_bashes = {("Water", "Bash"), ("Bash", "Health=5")}
+        at = slot(self.meta["enemy"]["names"]["SwampStompAbilityWorm"])
+        for floors in (False, True):
+            self.assertLessEqual(double_bashes, set(self.paths("SwampKeyDoorOpened", "RightSwamp", floors=floors,
+                                                               SwampStompAbilityWorm="mortarWormEnemy")))
+            for i, v in enumerate(enemyroll.table()["variants"]):
+                need = {"jumperEnemy": 6, "fastSpitterEnemy": 8, "spitterEnemy": 99}.get(v["prefab"])
+                if need:
+                    rolls = vanilla_rolls()
+                    rolls[at] = i
+                    carried = double_bashes & set(self.paths("SwampKeyDoorOpened", "RightSwamp", rolls, floors))
+                    self.assertEqual(carried, double_bashes if enemytags.double_bashes(at, i) >= need else set(), (i, floors))
+
+    def test_the_ginso_escape_double_bashes_need_their_chain(self):
+        for exp in ("GinsoEscapeProjectileExp", "GinsoEscapeHangingExp", "GinsoEscapeComplete"):
+            self.assertIn(("Bash",), self.paths("GinsoEscape", exp), exp)
+            self.assertIn(("Bash",), self.paths("GinsoEscape", exp, GinsoWaterRisingBtmFronkeyB="kamikazeSootEnemy"), exp)
+            self.assertNotIn(("Bash",), self.paths("GinsoEscape", exp, GinsoWaterRisingBtmFronkeyB="armouredRammingEnemy"), exp)
+
+    def test_a_climb_its_lanterns_carry_needs_no_enemy(self):
+        lasers = [variant(enemyroll.LASER)] * len(vanilla_rolls())
+        for home, target, path in (("OutsideForlorn", "OutsideForlornCliff", ("Bash", "Glide")),
+                                   ("OutsideForlorn", "OutsideForlornCliff", ("Bash", "DoubleJump")),
+                                   ("ValleyTeleporter", "ValleyPostStompDoor", ("Bash", "Water")),
+                                   ("ValleyRight", "ValleyTeleporter", ("Bash", "Glide")),
+                                   ("ValleyRight", "ValleyTeleporter", ("Bash",)),
+                                   ("ValleyStompless", "MistyEntrance", ("Bash", "OpenWorld")),
+                                   ("ValleyMain", "MistyEntrance", ("Bash",)),
+                                   ("HoruInnerEntrance", "HoruLavaDrainedLeftExp", ("Open", "Bash"))):
+            self.assertIn(path, self.paths(home, target, lasers), (home, target))
+
+    def test_a_climb_takes_only_the_enemies_that_carry_it(self):
+        laser, l3 = enemyroll.LASER, ("L3", "HoruL3", ("Bash", "Glide", "WallJump", "Stomp"))
+        for (home, target, path), others, name, takes, leaves in (
+                (("MistyBeforeDocks", "MistyAbove200xp", ("Bash", "Glide", "Climb", "DoubleJump")), {}, "MistyDocksFrog",
+                 ("spitterEnemy", "mortarWormEnemy"), ("jumperEnemy", "acidSlugEnemy")),
+                (("LowerValley", "LowerValleyPlantApproach", ("Bash", "DoubleJump")), {"ValleyEntranceAFrogD": "mortarWormEnemy"}, "ValleyEntranceAFrogC",
+                 ("fastSpitterEnemy", "mortarWormEnemy"), ("spitterEnemy", "jumperEnemy")),
+                (("LowerValley", "LowerValleyPlantApproach", ("Bash", "Glide")), {"ValleyEntranceAFrogD": "mortarWormEnemy"}, "ValleyEntranceAFrogC",
+                 ("spitterEnemy", "mortarWormEnemy"), ("jumperEnemy",)),
+                (("MistyPostFeatherTutorial", "MistyFrogNookExp", ("Bash",)), {"MistyIntroSlime": "jumperEnemy"}, "MistyIntroFrogB",
+                 ("spitterEnemy",), ("jumperEnemy", "mortarWormEnemy")),
+                (("LeftSorrow", "LeftSorrowAbilityCell", ("Bash", "Glide")), {}, "SorrowLeverSpider", ("dashOwlEnemy", "floatTurretEnemyWood"), (laser,)),
+                (("MoonGrottoAboveTeleporter", "MoonGrottoSwampAccessArea", ("Bash",)), {}, "GrottoHubSplitBSpider", ("dashOwlEnemy",), (laser,)),
+                (("MoonGrottoAboveTeleporter", "MoonGrottoSwampAccessArea", ("Bash",)), {}, "GrottoHubSplitCSpider", ("dashOwlEnemy",), (laser,)),
+                (("MoonGrottoSwampAccessArea", "GrottoSwampDrainAccessExp", ("Bash", "DoubleJump", "Glide")), {}, "GrottoHubSplitBSpider",
+                 ("dashOwlEnemy", "floatTurretEnemyFire"), (laser,)),
+                (("UpperGinsoRedirectArea", "UpperGinsoTree", ("Bash", "WallJump")), {}, "GinsoBashRedirectArtWormB", ("spitterEnemy",), ("jumperEnemy",)),
+                (("UpperGinsoEnergyCellWarp", "UpperGinsoTree", ("Bash",)), {}, "GinsoBashRedirectArtWormA", ("mortarWormFireEnemy",), ("fastSpitterEnemy",)),
+                (("TopGinsoTree", "TopGinsoLeftLowerExp", ("Bash", "DoubleJump")), {}, "GinsoTurretsSpider", ("dashOwlEnemy",), (laser,)),
+                (l3, {"HoruBreakyPathBtmWorm": "jumperEnemy"}, "HoruBreakyPathBtmElementalA", ("shootingSpiderEnemy", "dashOwlEnemy"), (laser,)),
+                (l3, {}, "HoruBreakyPathBtmElementalB", ("dashOwlEnemy", "shootingSpiderEnemy"), (laser,)),
+                (l3, {"HoruBreakyPathTopWormA": "mortarWormEnemy"}, "HoruBreakyPathTopWormB", ("mortarWormEnemy",), ("fastSpitterEnemy",)),
+                (("MistyPreMortarCorridor", "MistyMortarCorridorHiddenExp", ("DoubleJump", "Bash")), {}, "MistyGlideMazeAWormF", ("mortarWormEnemy",), ("jumperEnemy",)),
+                (("LowerSorrow", "SorrowHiddenKeystone", ("Bash", "ChargeJump", "DoubleJump", "WallJump")),
+                 {"SorrowHubRWorm": "mortarWormEnemy", "SorrowHubRSlimeA": "jumperEnemy"}, "SorrowHubRDropSlime", ("dropSlugEnemy", "mortarWormEnemy"), ("jumperEnemy",)),
+                (("AboveChargeJumpArea", "SorrowTeleporter", ("Bash", "WallJump", "DoubleJump", "Glide")), {}, "SorrowGauntletSpider",
+                 ("shootingSpiderEnemy", "floatTurretEnemyFire"), ("dashOwlEnemy", "floatTurretEnemyWood")),
+                (("WilhelmLedge", "SorrowBashLedge", ("Bash",)), {"SorrowValleyDBirdB": laser, "SorrowValleyDBirdC": laser}, "SorrowValleyDBirdA",
+                 ("floatTurretEnemyFire", "shootingSpiderEnemy"), ("dashOwlEnemy",))):
+            for prefab in takes + leaves:
+                self.assertEqual(path in self.paths(home, target, **{**others, name: prefab}), prefab in takes, (home, target, path, name, prefab))
+
+    def test_a_shot_carried_out_of_its_room_is_a_spiders(self):
+        # an elemental's shot goes as its enemy's room does
+        for home, target, path, name in (("GumoHideout", "LeftGumoHideout", ("WallJump", "Bash"), "GrottoMovingPlatformVerticalSpider"),
+                                         ("GumoHideout", "SideFallCell", ("Bash",), "GrottoMovingPlatformVerticalSpider"),
+                                         ("BelowSunstoneArea", "SunstoneArea", ("Bash",), "SorrowGauntletSpider")):
+            for prefab in ("shootingSpiderEnemy", "spreadshotSpiderEnemy", "floatTurretEnemyFire", "floatTurretEnemyWood", enemyroll.LASER, "dashOwlEnemy"):
+                self.assertEqual(path in self.paths(home, target, **{name: prefab}), "Spider" in prefab, (home, target, prefab))
+
+    def test_the_main_shafts_second_floor_takes_the_spitter_beside_it(self):
+        climb = ("LowerSorrow", "SunstoneArea")
+        for worm, ledge, kept in (("mortarWormEnemy", "spitterEnemy", True), ("mortarWormEnemy", "fastSpitterEnemy", True),
+                                  ("mortarWormEnemy", "jumperEnemy", False), ("jumperEnemy", "fastSpitterEnemy", False)):
+            self.assertEqual(("Bash", "Glide") in self.paths(*climb, SorrowHubRWorm=worm, SorrowShaftLedgeFrog=ledge), kept, (worm, ledge))
+
+    def test_the_bashes_that_bring_an_enemy_along_are_lure_paths_and_name_it(self):
+        for home, target, paths, name, brought in (
+                ("Swamp", "InnerSwampDrainExp", [("Bash", "Ability=12", "Health=7")], "SwampActTwoStartFish", "fishEnemy"),
+                ("InnerSwampDrainBroken", "Swamp", [("Bash",)], "SwampActTwoStartFish", "fishEnemy"),
+                ("ChargeJumpArea", "AboveChargeJumpArea", [("Bash", "Climb"), ("Bash", "WallJump")], "ChargeJumpTreeFrog", "fastSpitterEnemy")):
+            conn = self.meta["homes"][home]["conns"][target]
+            for path in paths:
+                self.assertEqual(["masterLure" in p[0] for p in conn["paths"] if tuple(p[1:]) == path], [True], (home, target, path))
+                for prefab in ("fishEnemy", "fastSpitterEnemy", "dashOwlEnemy", "acidSlugEnemy"):
+                    self.assertEqual(path in self.paths(home, target, **{name: prefab}), prefab == brought, (home, target, path, prefab))
+
+    def test_the_ways_up_from_the_pit_to_the_forlorn_tree_exp_ask_for_no_enemy(self):
+        paths = self.paths("OutsideForlorn", "OutsideForlornTreeExp", [variant(enemyroll.LASER)] * len(vanilla_rolls()))
+        self.assertEqual(set(paths), {("WallJump",), ("Climb",), ("ChargeJump",), ("Bash", "Grenade")})
+
+    def test_the_bash_swims_of_glades_and_grove_go_off_the_enemy_in_the_water(self):
+        lasers = [variant(enemyroll.LASER)] * len(vanilla_rolls())
+        for home, target, path, name in (
+                ("SunkenGladesRunaway", "GladesMainPool", ("Bash", "Health=3"), "GladesIntroSplitAFish"),
+                ("SpiderWaterArea", "GroveSpiderWaterSwim", ("Bash", "Health=5"), "GroveSpiderIntroductionFishA"),
+                ("SpiderWaterArea", "GroveSpiderWaterSwim", ("Bash", "Ability=12", "Health=3"), "GroveSpiderIntroductionFishA")):
+            self.assertNotIn(path, self.paths(home, target, lasers), (home, path))
+            for prefab in ("fishEnemy", "dashOwlEnemy", "acidSlugEnemy", "spitterEnemy"):
+                self.assertIn(path, self.paths(home, target, lasers, **{name: prefab}), (home, path, prefab))
+
+    def test_a_floor_on_the_way_opens_to_the_enemies_that_break_it(self):
+        breakers = {"jumperEnemy", "spitterEnemy", "fastSpitterEnemy", "mortarWormEnemy", "mortarWormFireEnemy", "kamikazeSootEnemy"}
+        fast, worms, slime = {"fastSpitterEnemy"}, {"mortarWormEnemy", "mortarWormFireEnemy"}, {"dropSlugEnemy"}
+        # every other enemy stays the placed one, so a second slot that opened the floor would show
+        for home, target, paths, name, opens in (
+                ("OuterSwampSwarmLedge", "OuterSwampStompExp", [("Water",), ("Free",)], "SwampFloorWormA", breakers),
+                ("SorrowMapstoneArea", "LowerSorrow", [("Bash",)], "SorrowMapFrog", breakers),
+                ("DeathGauntlet", "DeathGauntletStompSwim", [("Health=3",)], "DeathGauntletFronkey",
+                 {"jumperEnemy", "fastSpitterEnemy", "kamikazeSootEnemy"}),
+                ("RightSwamp", "StompAreaExp", [("Bash",), ("ChargeFlame",), ("Dash", "Energy=1", "Ability=6"), ("Grenade",)],
+                 "StompTreeWorm", worms),
+                ("RightSwamp", "StompAreaRoofExp", [("Bash",)], "StompTreeWorm", worms),
+                ("LowerSorrow", "SorrowMapstoneArea", [("Bash", "WallJump"), ("Bash", "Climb"), ("Bash",)], "SorrowShaftFrog",
+                 fast | worms | {"kamikazeSootEnemy"}),
+                ("LowerSorrow", "LeftSorrow", [("Glide", "Bash"), ("Glide", "WallJump"), ("Glide", "Climb"), ("Glide", "DoubleJump"),
+                                               ("Dash", "Bash", "Ability=6"), ("Bash",)], "SorrowHubLFrog", fast),
+                ("LowerSorrow", "SorrowHealthCell", [("Bash",)], "SorrowDropSlime", slime),
+                ("LowerSorrow", "MiddleSorrow", [("Dash", "Ability=6")], "SorrowShaftFrog", fast),
+                ("LowerSorrow", "MiddleSorrow", [("Bash", "Glide")], "SorrowShaftFrog", fast | {"spitterEnemy"}),
+                ("LowerSorrow", "MiddleSorrow", [("Bash",)], "SorrowHubRWorm", worms),
+                ("LowerSorrow", "SunstoneArea", [("Bash", "Glide")], "SorrowHubRWorm", worms),
+                ("MiddleSorrow", "SunstoneArea", [("Bash", "Glide")], "SorrowShaftLedgeFrog", fast | {"spitterEnemy"}),
+                ("LeftSorrowLowerDoor", "LeftSorrow", [("Glide", "Bash", "Stomp"), ("Bash", "Stomp", "Health=5"), ("Bash", "Grenade", "Stomp"),
+                                                       ("Bash", "DoubleJump", "Stomp")], "SorrowDropSlime", slime),
+                ("ChargeJumpDoorOpen", "ChargeJumpArea", [("Glide",)], "ChargeJumpTreeFrog", fast)):
+            for prefab in sorted(breakers | slime | {"acidSlugEnemy", "armouredRammingEnemy", "swarmEnemyLarge"}):
+                kept = self.paths(home, target, **{name: prefab})
+                for path in paths:
+                    self.assertEqual(path in kept, prefab in opens, (home, target, path, prefab))
+
+    def test_the_double_bash_to_the_sorrow_maps_floor_needs_a_climb_and_an_opener(self):
+        lasers = [variant(enemyroll.LASER)] * len(vanilla_rolls())
+        for rolled, kept in (({"SorrowShaftFrog": "fastSpitterEnemy"}, False), ({"SorrowHubRFrogC": "jumperEnemy"}, False),
+                             ({"SorrowShaftFrog": "fastSpitterEnemy", "SorrowHubRFrogC": "jumperEnemy"}, True)):
+            self.assertEqual(("Bash",) in self.paths("LowerSorrow", "SorrowMapstoneArea", lasers, **rolled), kept, rolled)
+
+    def test_the_way_down_past_left_sorrows_lower_door_goes_off_the_ceiling_slime(self):
+        way = ("Bash", "ChargeJump", "Stomp", "Climb")
+        self.assertIn(way, self.paths("LeftSorrowLowerDoor", "LeftSorrow", SorrowIcePuzzleSlime="starSlugEnemy"))
+        self.assertNotIn(way, self.paths("LeftSorrowLowerDoor", "LeftSorrow", SorrowIcePuzzleSlime="mortarWormEnemy"))
+
+    def test_a_fish_stands_in_for_a_bird_only_where_it_gets_to_ori(self):
+        def bash(far, near):
+            return ("Bash",) in self.paths("SpiderWaterArea", "HollowGrove", GroveSpiderIntroductionSpiderB=far, GroveSpiderIntroductionSpiderA=near)
+        self.assertTrue(bash(enemyroll.LASER, "fishEnemy"))
+        self.assertTrue(bash("dashOwlEnemy", enemyroll.LASER))
+        self.assertFalse(bash("fishEnemy", enemyroll.LASER))
+
+    def test_the_floor_by_the_charge_jump_door_needs_its_fast_spitter_or_a_charge_jump_with_a_dash_or_a_bashed_grenade(self):
+        conn = self.meta["homes"]["ChargeJumpDoorOpen"]["conns"]["ChargeJumpArea"]
+        # a Charge Jump hurts only what is ahead of Ori, so standing on a floor he has to be turned along it
+        self.assertEqual(self.paths("ChargeJumpDoorOpen", "ChargeJumpArea", ChargeJumpTreeFrog="acidSlugEnemy"),
+                         [tuple(p[1:]) for p in conn["paths"] if "ChargeJump" in p and ("Dash" in p or "Grenade" in p)])
+        frog, tags = slot(self.meta["enemy"]["names"]["ChargeJumpTreeFrog"]), enemytags.path_tags(lp.value for lp in presets["Casual"])
+        for seed in ("one", "two", "three", "four", "five"):
+            rolls = enemytags.roll_world(seed, 1, None, tags, enemytags.off_tokens(()), self.meta)
+            self.assertIn(rolls[frog], (None,) + tuple(i for i, v in enumerate(enemyroll.table()["variants"])
+                                                       if v["prefab"] == "fastSpitterEnemy"), seed)
+
+    def test_the_ways_to_the_charge_flame_tree_and_left_sorrows_middle_door_ask_for_no_enemy(self):
+        lasers = [variant(enemyroll.LASER)] * len(vanilla_rolls())
+        for home, target, paths in (("ChargeFlameAreaStump", "ChargeFlameSkillTreeChamber", [("WallJump",), ("Climb",), ("ChargeJump",), ("DoubleJump",)]),
+                                    ("LeftSorrowKeystones", "LeftSorrowMiddleDoorClosed", [("Free",)]),
+                                    ("LeftSorrowTumbleweedDoorWarp", "LeftSorrowMiddleDoorClosed", [("Free",)]),
+                                    ("LeftSorrowMiddleDoorClosed", "LeftSorrowMiddleDoorOpen", [("Keystone=4",), ("Keysanity", "MidSorrowKeys")])):
+            for path in paths:
+                self.assertIn(path, self.paths(home, target, lasers), (home, target))
+
+    def test_the_bashes_down_to_the_charge_jump_tree_cross_the_thorns_off_one_spider_and_open_the_floors_with_the_others_shot(self):
+        for path in (("Bash", "WallJump"), ("Bash", "Climb"), ("Bash",)):
+            for name, takes in (("ChargeJumpTreeSpiderA", {"shootingSpiderEnemy", "floatTurretEnemyFire"}),
+                                ("ChargeJumpTreeSpiderB", {"shootingSpiderEnemy", "floatTurretEnemyFire", "floatTurretEnemyWood"})):
+                for prefab in ("shootingSpiderEnemy", "floatTurretEnemyFire", "floatTurretEnemyWood", enemyroll.LASER, "dashOwlEnemy"):
+                    self.assertEqual(path in self.paths("AboveChargeJumpArea", "ChargeJumpArea", **{name: prefab}), prefab in takes, (path, name, prefab))
+
+    def test_the_master_bash_up_from_the_forlorn_approach_needs_one_of_two_banelings(self):
+        for near, far, kept in (("kamikazeSootEnemy", "starSlugEnemy", True), ("starSlugEnemy", "kamikazeSootEnemy", True),
+                                ("starSlugEnemy", "starSlugEnemy", False)):
+            paths = self.paths("ValleyForlornApproach", "ValleyStompFloor", ForlornApproachBaneling=near, ValleyMapBaneling=far)
+            self.assertEqual(("Bash",) in paths, kept, (near, far))
+
+    def test_a_climb_read_off_the_level_needs_each_enemy_it_goes_off_and_no_other(self):
+        lasers = [variant(enemyroll.LASER)] * len(vanilla_rolls())
+        shaft, cliffs = tuple("MistyBashUpWorm" + x for x in "ABC"), ("ValleyCliffsCSpiderA", "ValleyCliffsCSpiderB")
+        chimney = ("MistyGetClimbFronkey", "MistyGetClimbSlimeB", "MistyGetClimbSlimeC")
+        # the hub from the bottom: the doors of L3 and R3, of L2 and R2, the map, and L1's and R1's at the top
+        third = ("HoruHubMidElementalE",)
+        half = third + ("HoruHubMidElementalB", "HoruHubMidElementalC")
+        whole = half + ("HoruHubMidElementalD", "HoruHubTopElemental", "HoruHubClimbTurret")
+        glides, jumps = [[kit + (wall,) for kit in kits for wall in ("WallJump", "Climb")] for kits in (
+            (("Bash", "DoubleJump", "Glide"), ("Bash", "Glide", "ChargeJump")), (("Bash", "DoubleJump", "ChargeJump"),))]
+        walls = (("WallJump",), ("Climb",))
+        drained = [("Open", "ChargeJump", "Bash") + kit + wall for kit in ((), ("DoubleJump",), ("Glide",)) for wall in walls]
+        drained += [("Open", "Bash", "DoubleJump", "Glide")]
+        # the escape, by how far up the exp is
+        up = [("Bash", "DoubleJump", "WallJump"), ("Bash", "DoubleJump", "Climb"), ("Bash", "Dash", "Climb", "Ability=3"), ("Bash", "WallJump"),
+              ("Bash", "Climb", "Health=3")]
+        low = ("GinsoWaterRisingBtmFronkeyA", "GinsoWaterRisingBtmFronkeyB", "GinsoWaterRisingBtmSpider")
+        middle = low + ("GinsoWaterRisingMidWormA", "GinsoWaterRisingMidWormB")
+        high = middle + ("GinsoWaterRisingEndFronkey",)
+        table = enemyroll.table()
+        for home, target, paths, names in (
+                ("MistyEntrance", "MistyPostFeatherTutorial",
+                 [("WallJump", "Bash", "Glide"), ("Bash", "Glide", "Climb"), ("DoubleJump", "Bash", "Glide"), ("Bash", "Glide")], shaft),
+                # one shot double bashed is enough, and the left worm's is the one in reach from the foot
+                ("MistyEntrance", "MistyPostFeatherTutorial", [("Bash",)], shaft[:1]),
+                ("MistyPostKeystone1", "MistyPreMortarCorridor", [("Bash", "Glide"), ("Bash",)], ("MistyNarrowPassageBird",)),
+                ("OuterSwampSwarmLedge", "OuterSwampMortarPlantAccess", [("Bash",)], tuple("SwampMortarWorm" + x for x in "ABCDE")),
+                ("OuterSwampSwarmLedge", "OuterSwampMortarAbilityCellLedge", [("Bash", "DoubleJump"), ("Bash",)], tuple("SwampMortarWorm" + x for x in "ABCDE")),
+                ("MistyPostMortarCorridor", "MistyPrePlantLedge", [("Bash",)], chimney),
+                ("MistyMortarSpikeCave", "MistyKeystone4Ledge",
+                 [("WallJump", "Bash", "Glide"), ("Climb", "Bash", "Glide"), ("Bash", "Glide", "DoubleJump"), ("Bash", "Glide"), ("Bash", "Dash", "Ability=6"), ("Bash",)],
+                 ("MistyMortarBashWormB",)),
+                ("HoruFields", "HoruFieldsPushBlock", [("Bash", "DoubleJump"), ("Bash", "Glide")], tuple("GroveBElemental" + x for x in "ABC")),
+                ("HoruFields", "HorufieldsHoruDoor", [("Bash", kit) + wall for kit in ("DoubleJump", "Glide") for wall in walls], ("GroveBElementalC",)),
+                ("HoruInnerEntrance", "HoruMapLedge", glides + jumps, whole[:5]),
+                ("HoruInnerEntrance", "R1OuterEntrance", glides + jumps, whole),
+                ("HoruInnerEntrance", "L1OuterEntrance", glides, whole),
+                ("HoruInnerEntrance", "L1OuterEntrance", jumps, whole + ("HoruHubLavaElemental",)),
+                # the rest is behind lava until the rooms at the top are done
+                ("HoruInnerEntrance", "R2OuterEntrance", glides + jumps, whole),
+                *(("HoruInnerEntrance", target, [("Stomp",) + path for path in glides + jumps], whole) for target in (
+                    "L2OuterEntrance", "L3OuterEntrance", "L4OuterEntrance", "R3OuterEntrance", "R4OuterEntrance", "HoruBasement", "HoruTeleporter")),
+                ("HoruInnerEntrance", "L2OuterEntrance", drained, half), ("HoruInnerEntrance", "R2OuterEntrance", drained, half),
+                ("HoruInnerEntrance", "L3OuterEntrance", drained, third), ("HoruInnerEntrance", "R3OuterEntrance", drained, third),
+                ("L1OuterEntrance", "HoruMapLedge", [("Bash", "Glide")], ("HoruHubLavaElemental",)),
+                ("L1OuterEntrance", "L3OuterEntrance", [("Open", "Bash", "Glide")], ("HoruHubLavaElemental",)),
+                ("L1OuterEntrance", "HoruInnerEntrance", [("Bash", "Glide")], ("HoruHubLavaElemental",)),
+                ("GinsoEscape", "GinsoEscapeSpiderExp", [("Bash", "DoubleJump"), ("Bash",)], low),
+                ("GinsoEscape", "GinsoEscapeJumpPadExp", [("Bash", "DoubleJump"), ("Bash",)], middle),
+                ("GinsoEscape", "GinsoEscapeProjectileExp", up + [("Bash", "DoubleJump", "ChargeJump"), ("Bash", "ChargeJump")], middle),
+                ("GinsoEscape", "GinsoEscapeHangingExp", up + [("Bash", "DoubleJump", "ChargeJump", "Climb")], high),
+                ("GinsoEscape", "GinsoEscapeComplete", up + [("Bash", "DoubleJump", "ChargeJump", "Climb"), ("Bash", "ChargeJump", "Climb")],
+                 high + ("GinsoWaterRisingEndSpider",)),
+                ("ChargeJumpArea", "AboveChargeJumpArea", [("ChargeJump", "Bash", "Climb"), ("ChargeJump", "Bash", "DoubleJump", "WallJump"),
+                                                           ("ChargeJump", "Bash", "WallJump", "Health=5")], ("ChargeJumpTreeSpiderA",)),
+                ("ValleyStomplessApproach", "ValleyRightExp", [("Bash",)], cliffs[1:]),
+                ("ValleyStomplessApproach", "ValleyStompless", [("Bash",)], cliffs),
+                ("ValleyStompless", "ValleyStomplessApproach", [("Bash",)], cliffs[1:]),
+                ("ForlornGravityRoom", "ForlornHiddenSpiderExp", [("ForlornKey", "Bash")], ("ForlornGetNightberrySpider",)),
+                ("ForlornGravityRoom", "ForlornInnerDoor", [("Bash",)], ("ForlornGetNightberrySpider",)),
+                ("ForlornOrbPossession", "ForlornHiddenSpiderExp", [("ForlornKey", "Bash")], ("ForlornGetNightberrySpider",)),
+                ("ForlornOrbPossession", "ForlornInnerDoor", [("Bash",)], ("ForlornGetNightberrySpider",))):
+            placed = {name: table["placements"][slot(self.meta["enemy"]["names"][name])]["prefab"] for name in names}
+            for path in paths:
+                self.assertIn(path, self.paths(home, target, lasers, **placed), (home, target))
+                for name in names:
+                    others = {k: v for k, v in placed.items() if k != name}
+                    self.assertNotIn(path, self.paths(home, target, lasers, **others), (home, target, name))
+
+    def test_a_climb_that_takes_every_enemy_takes_a_worm_for_a_worm_a_shooter_for_a_spider_and_any_other_that_can_be_bashed(self):
+        bodies = {"jumperEnemy", "spitterEnemy", "acidSlugEnemy"}
+        worms = {"mortarWormEnemy", "mortarWormFireEnemy"}
+        shooters = {"shootingSpiderEnemy", "spreadshotSpiderEnemy", "floatTurretEnemyFire", "floatTurretEnemyWood"}
+        for name, takes, others in (("GinsoWaterRisingBtmFronkeyA", bodies, worms), ("GinsoWaterRisingMidWormA", worms, bodies),
+                                    ("GinsoWaterRisingBtmSpider", shooters, {"dashOwlEnemy", enemyroll.LASER})):
+            for prefab in takes | others:
+                self.assertEqual(("Bash", "DoubleJump", "WallJump") in self.paths("GinsoEscape", "GinsoEscapeComplete", **{name: prefab}),
+                                 prefab in takes, (name, prefab))
+
+    def test_the_exp_over_mistys_mortar_corridor_goes_off_the_worm_on_its_ceiling(self):
+        lasers, edge = [variant(enemyroll.LASER)] * len(vanilla_rolls()), ("MistyPreMortarCorridor", "MistyMortarCorridorUpperExp")
+        for path in (("Bash", "Glide"), ("Bash", "Health=4"), ("Bash",)):
+            self.assertNotIn(path, self.paths(*edge, lasers), path)
+            self.assertIn(path, self.paths(*edge, lasers, MistyGlideMazeAWormB="mortarWormEnemy"), path)
+
+    def test_no_tag_names_wilhelms_spitter(self):
+        wilhelm = slot(enemyroll.WILHELM)
+        edges, _ = enemytags.compiled(self.meta)
+        for edge, (tags, free) in edges.items():
+            for tag in [t for t in tags or () if t] + ([free] if free else []):
+                self.assertNotIn(wilhelm, {s for branch in tag for s, _ in branch}, edge)
+
+    def test_no_tag_branch_asks_one_slot_for_sets_that_share_nothing(self):
+        edges, _ = enemytags.compiled(self.meta)
+        for edge, (tags, free) in edges.items():
+            for tag in [t for t in tags or () if t] + ([free] if free else []):
+                for branch in tag:
+                    sets = {}
+                    for s, prefabs in branch:
+                        sets[s] = sets.get(s, frozenset(prefabs)) & frozenset(prefabs)
+                    self.assertTrue(all(sets.values()), edge)
+
+    def test_the_r1_door_needs_the_door_baneling(self):
+        conn = self.meta["homes"]["R1OuterEntrance"]["conns"]["R1OuterDoor"]
+        door = slot(self.meta["enemy"]["names"]["R1DoorBaneling"])
+        rolls = vanilla_rolls()
+        self.assertEqual(enemytags.EnemyLogic(rolls, self.meta).paths("R1OuterEntrance", "R1OuterDoor", conn), [])
+        rolls[door] = variant("mortarWormEnemy")
+        self.assertIsNone(enemytags.EnemyLogic(rolls, self.meta).paths("R1OuterEntrance", "R1OuterDoor", conn))
+        tags = enemytags.path_tags(lp.value for lp in presets["Casual"])
+        for seed in ("one", "two", "three", "four", "five"):
+            rolls = enemytags.roll_world(seed, 1, None, tags, enemytags.off_tokens(()), self.meta)
+            self.assertIn(rolls[door], (None,) + tuple(i for i, v in enumerate(enemyroll.table()["variants"])
+                                                       if v["prefab"] == "kamikazeSootEnemy"), seed)
+
+    def test_the_hub_climbs_into_r1_dont_need_the_door_baneling(self):
+        climb = ("Bash", "DoubleJump", "Glide", "WallJump")
+        for home, path in (("HoruInnerEntrance", climb), ("HoruInnerEntrance", ("Bash", "Grenade", "WallJump")),
+                           ("HoruInnerEntrance", ("Bash",)), ("L1OuterEntrance", ("Bash",))):
+            self.assertIn(path, self.paths(home, "R1OuterEntrance", R1DoorBaneling="mortarWormEnemy"), (home, path))
+
+    def lever(self, *rolled, floors=False):
+        """Whether the casual Bash from the Forlorn approach up to the lever stays with these (guid, roll)s."""
+        rolls = vanilla_rolls()
+        for guid, r in rolled:
+            rolls[slot(guid)] = r
+        return ("Bash",) in self.paths("ValleyForlornApproach", "OutsideForlornCliff", rolls, floors)
+
+    def test_the_bash_to_the_forlorn_lever_needs_a_fronkey_or_a_bird(self):
+        t = enemyroll.table()
+        bird = {v["chase"]: i for i, v in enumerate(t["variants"]) if v["kind"] == "Birds"}
+        slime, worm = variant("acidSlugEnemy"), variant("mortarWormEnemy")
+        fronkeys = [i for i, v in enumerate(t["variants"]) if v["kind"] == "Fronkeys"]
+        tree, shaft = FORLORN_TREE_FRONKEY, FORLORN_SHAFT_FRONKEY
+        self.assertTrue(self.lever())
+        for fronkey in fronkeys[:3]:
+            self.assertTrue(self.lever((tree, fronkey), (shaft, slime)), fronkey)
+        self.assertTrue(self.lever((tree, slime)))
+        self.assertFalse(self.lever((tree, slime), (shaft, slime)))
+        # the minimum raises every rolled bird to the chase the lever needs; without it a bird's own chase counts
+        for chase in (15, 30, 45, 150):
+            self.assertTrue(self.lever((tree, bird[chase]), (shaft, slime), floors=True), chase)
+            self.assertTrue(self.lever((tree, slime), (shaft, bird[chase]), floors=True), chase)
+            self.assertEqual(self.lever((tree, bird[chase]), (shaft, slime)), chase >= 45, chase)
+        self.assertFalse(self.lever((FORLORN_BANELING, worm)))
+
+    def test_only_the_bash_paths_to_the_forlorn_tree_exp_name_the_tree_fronkey(self):
+        rolls = vanilla_rolls()
+        rolls[slot(FORLORN_TREE_FRONKEY)] = variant("mortarWormEnemy")
+        paths = self.paths("OutsideForlorn", "OutsideForlornTreeExp", rolls)
+        for path in (("WallJump",), ("Climb",), ("ChargeJump",)):
+            self.assertIn(path, paths)
+
+    def test_the_forlorn_cliff_paths_need_the_cliff_baneling_and_the_long_double_bash_the_lower_one_too(self):
+        edge = ("OutsideForlornCliff", "ValleyForlornApproach")
+        every = self.paths(*edge)
+        self.assertEqual(len(every), len(self.meta["homes"][edge[0]]["conns"][edge[1]]["paths"]))
+        self.assertEqual(self.paths(*edge, ForlornCliffBaneling="starSlugEnemy"), [])
+        self.assertEqual(self.paths(*edge, ValleyMapBaneling="starSlugEnemy"), [p for p in every if p != ("Bash",)])
+
+
 class Generator(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -817,6 +1597,24 @@ class Generator(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         shutil.rmtree(os.path.dirname(cls.untagged), ignore_errors=True)
+
+    def altar(self, extra, prefab=None):
+        from test.cli_helpers import cli_params
+        from test.enemy_rando_test import areas_after_form
+        rolls = vanilla_rolls()
+        if prefab:
+            rolls[slot(SORROW_FROG)] = variant(prefab)
+        with mock.patch.object(enemyroll, "roll", return_value=rolls):
+            areas = areas_after_form(cli_params(extra))
+        conns = [c for c in areas["SorrowMapstoneArea|1"].connections if c.target == "SorrowMap|1"]
+        return [sorted(r) for c in conns for r in c.get_requirements()]
+
+    def test_a_met_tag_keeps_the_path_and_an_unmet_one_drops_it(self):
+        met = self.altar(["--enemy-rando"], "fastSpitterEnemy")
+        unmet = self.altar(["--enemy-rando"], "acidSlugEnemy")
+        self.assertTrue(any("Bash|1" in r for r in met), met)
+        self.assertFalse(any("Bash|1" in r for r in unmet), unmet)
+        self.assertTrue(any("Stomp|1" in r for r in unmet), unmet)
 
     def test_without_enemy_rando_the_tags_change_nothing(self):
         from test.cli_helpers import cli_params
@@ -899,6 +1697,19 @@ class Generator(unittest.TestCase):
                             (never | dungeons | cells | {"TPForlorn"}) - {"TPGlades", "Health=4", "Health=5"}),
                            (["--keymode", "Shards"], never), (["--keymode", "Free"], never), (["--keymode", "Clues"], never)):
             self.assertEqual(self.offs(flags)[1], [off], flags)
+
+    def test_the_free_ways_out_of_a_start_stay_open(self):
+        from test.cli_helpers import cli_params
+        from test.enemy_rando_test import areas_after_form
+        home, free = "SpiritTreeRefined", ("ChargeFlameSkillTreeChamber", "ChargeFlameAreaStump")
+        logic, shut = enemytags.EnemyLogic(vanilla_rolls()), 0
+        for seed in map(str, range(8)):
+            out = {c.target: c.get_requirements() for c in areas_after_form(cli_params(["--enemy-rando", "--start", "Grove"], seed=seed))[home + "|1"].connections}
+            for target in free:
+                self.assertEqual(out.get(target + "|1"), [[]], (seed, target))
+            logic.rolled = enemytags.rolled(enemyroll.roll(seed, 1, None))
+            shut += logic.paths(home, free[0], logic.meta["homes"][home]["conns"][free[0]]) is None
+        self.assertGreater(shut, 0)
 
     def test_a_row_dropped_from_an_overfull_pool_is_not_counted_the_next_time(self):
         world = json.dumps([{"itemPool": {"HC|1": [190], "AC|1": [33], "EC|1": [15]}}])
@@ -1075,6 +1886,52 @@ class Readers(unittest.TestCase):
         params.enemy_rolls = {"1": vanilla_rolls()}
         self.assertEqual(SeedGenParams.enemy_rolls_for(params, 1), vanilla_rolls())
 
+    def plando(self, *items, players=1, flags=("Casual", "EnemyRando")):
+        """The params of a plando holding these (code, id, owner)s in player 1's world."""
+        import google.auth.credentials
+        from google.cloud import ndb
+        from models import Seed
+        from seedbuilder.seedparams import Placement, SeedGenParams, Stuff
+        placements = [Placement(location=str(4 * n + 400), zone="Glades", stuff=[Stuff(code=code, id=id, player="1", owner=str(owner))])
+                      for n, (code, id, owner) in enumerate(items)]
+        with ndb.Client(project="unit-test", credentials=google.auth.credentials.AnonymousCredentials()).context(), \
+                mock.patch.object(SeedGenParams, "put", lambda self: None):
+            return SeedGenParams.from_plando(Seed(id="uid:En", name="En", players=players, flags=list(flags), placements=placements))
+
+    # all a world may hold but the Ginso and Horu teleporters
+    HAND = ([("SK", str(n), 1) for n in (0, 2, 3, 4, 5, 8, 12, 14, 50, 51)] + [("EV", str(n), 1) for n in range(5)]
+            + [("TP", zone, 1) for zone in ("Grove", "Swamp", "Grotto", "Valley", "Sorrow", "Forlorn", "Glades", "Blackroot")]
+            + [("HC", "1", 1)] * 12 + [("EC", "1", 1)] * 15 + [("AC", "1", 1)] * 33 + [("KS", "1", 1)] * 40 + [("MS", "1", 1)])
+
+    def test_a_plandos_name_roll_counts_only_what_it_places(self):
+        meta = get_areas()
+        self.assertEqual(self.plando(*self.HAND).unplaced_tokens(1, meta), {"TPGinso", "TPHoru"})
+        self.assertEqual(self.plando(*self.HAND, ("MU", "TP/Ginso/RB/6", 1), ("RP", "TP/Horu", 1)).unplaced_tokens(1, meta), frozenset())
+        # an item in another world counts for its owner
+        two = self.plando(("SK", "0", 2), ("SK", "4", 1), ("MU", "SK/2@2/SK/3", 1), players=2, flags=("Casual", "EnemyRando", "mode=Multiworld"))
+        skills = {"Bash", "Stomp", "ChargeFlame", "WallJump"}
+        self.assertEqual([skills - two.unplaced_tokens(w, meta) for w in (1, 2)], [{"Stomp", "WallJump"}, {"Bash", "ChargeFlame"}])
+        # with no teleporter to the top of Ginso, what stands by the door has to open it
+        params, met, free = self.plando(*self.HAND), 0, 0
+        edge = lambda rolls: enemytags.EnemyLogic(rolls, meta).met(enemytags.compiled(meta)[0][("UpperGinsoDoorOpened", "GinsoTeleporter")][0][0])
+        for name in map(str, range(8)):
+            params.seed, params.enemy_rolls = name, None
+            met += edge(params.enemy_rolls_for(1))
+            free += edge(enemyroll.roll(name, 1, None))
+        self.assertEqual(met, 8)
+        self.assertLess(free, 8)
+
+    def test_a_plando_that_names_no_logic_preset_keeps_casuals_ways_open(self):
+        params, meta, free = self.plando(*self.HAND, flags=["EnemyRando"]), get_areas(), 0
+        casual = enemytags.path_tags(lp.value for lp in presets["Casual"])
+        off = OFF | {"TPGinso", "TPHoru"}
+        whole = reach(meta, casual, off=off)
+        for name in map(str, range(6)):
+            params.seed, params.enemy_rolls = name, None
+            self.assertEqual(reach(meta, casual, params.enemy_rolls_for(1), off), whole, name)
+            free += reach(meta, casual, enemyroll.roll(name, 1, None), off) == whole
+        self.assertLess(free, 6)
+
     def test_a_world_plays_the_minimums_its_line_says(self):
         from seedbuilder.seedparams import SeedGenParams
         from types import SimpleNamespace
@@ -1090,6 +1947,26 @@ class Readers(unittest.TestCase):
         params.enemy_opts, params.enemy_floors = {"walkers": "off"}, True
         self.assertTrue(SeedGenParams.enemy_floors_for(params, 1))
         self.assertEqual(enemyopts.meta_line(params.enemy_opts, params.enemy_floors), "//Enemies=walkers=off;floors=on")
+
+
+    def test_a_roll_older_than_the_tags_keeps_every_tagged_path_and_owes_the_arena_kills(self):
+        from archipelago.convert import ap_variations
+        from archipelago.yaml_emit import make_config
+        from reachable import Map
+        meta, t = get_areas(), enemyroll.table()
+        rolls = [None if p["arena"] else variant(enemyroll.LASER) for p in t["placements"]]
+        rolls[next(i for i, p in enumerate(t["placements"]) if p["scene"] == "ginsoTreePuzzles" and p["arena"])] = variant("floatTurretEnemyFire")
+        old, new = enemytags.EnemyLogic(rolls, meta, None), enemytags.EnemyLogic(rolls, meta)
+        for home, target in new.edges:
+            conn = meta["homes"][home]["conns"][target]
+            self.assertEqual(old.paths(home, target, conn, kills=False), conn["paths"], (home, target))
+        self.assertEqual(old.kills, new.kills)
+        self.assertEqual(set(Map.enemy(rolls, floors=None)), set(old.kills))
+        config = lambda floors: make_config({}, [], {}, ["casual-core"], variations=ap_variations([Variation.ENEMY_RANDO]),
+                                            enemy_rolls=rolls, enemy_floors=floors)
+        self.assertNotIn("graph_overrides", config(None))
+        self.assertIn("graph_overrides", config(False))
+        self.assertEqual(config(None)["arena_killers"], config(False)["arena_killers"])
 
     def test_an_older_seeds_yaml_leaves_the_tags_unread(self):
         from archipelago import convert

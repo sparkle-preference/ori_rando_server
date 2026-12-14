@@ -256,8 +256,6 @@ def role_prefabs(placement):
         return None
     if role == "keep":
         return frozenset(p for k in t["kinds"] if enemyroll.same_family(k["name"], placement["kind"]) for p in k["prefabs"])
-    if role == "bashable":
-        return vocabulary()["bash"]
     if role.startswith("kinds:"):
         return frozenset(p for k in t["kinds"] if k["name"] in role[6:].split("+") for p in k["prefabs"])
     return frozenset([role[7:]])

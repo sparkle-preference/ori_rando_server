@@ -55,12 +55,10 @@ class EnemyRollProps(unittest.TestCase):
                 self.assertTrue(same_family(kind, p["kind"]), where)
                 if p["prefab"] != LASER:
                     self.assertNotEqual(v["prefab"], LASER, where)
-            elif role == "bashable":
-                self.assertIn("bash", kinds[kind]["flags"], where)
-            elif role.startswith("prefab:"):
-                self.assertEqual(v["prefab"], role[len("prefab:"):], where)
             elif role.startswith("kinds:"):
                 self.assertIn(kind, role[len("kinds:"):].split("+"), where)
+            elif role.startswith("prefab:"):
+                self.assertEqual(v["prefab"], role[len("prefab:"):], where)
         if o["shootercap"] == "on":
             vanilla = Counter(p["scene"] for p in t["placements"] if p["kind"] in RANGED)
             for scene, n in ranged.items():

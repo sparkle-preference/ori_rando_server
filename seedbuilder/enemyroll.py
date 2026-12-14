@@ -84,7 +84,6 @@ def roll(seed, world, opts, allowed=None, redo=None):
     wilhelm = o["wilhelm"] == "on"
     arena_kind, shooter_cap = o["arena"] == "kind", o["shootercap"] == "on"
     kinds = {k["name"]: k for k in t["kinds"]}
-    kind_of_prefab = {p: k["name"] for k in t["kinds"] for p in k["prefabs"]}
     ranged_vanilla = Counter(p["scene"] for p in t["placements"] if p["kind"] in RANGED)
     ranged_rolled = defaultdict(int)
     out = []
@@ -96,7 +95,7 @@ def roll(seed, world, opts, allowed=None, redo=None):
         if wilhelm and p["guid"] == WILHELM:
             out.append(None)
             continue
-        chosen = pick(p, pool, keep, pools_on, flying_fish, walkers, arena_kind, shooter_cap, kinds, kind_of_prefab,
+        chosen = pick(p, pool, keep, pools_on, flying_fish, walkers, arena_kind, shooter_cap, kinds,
                       ranged_rolled[p["scene"]] >= ranged_vanilla[p["scene"]] + RANGED_EXTRA,
                       random.Random(int(sha256(("%s|%s|%s" % (seed, world, p["guid"])).encode("utf-8")).hexdigest(), 16)),
                       (allowed or {}).get(i))
@@ -107,26 +106,20 @@ def roll(seed, world, opts, allowed=None, redo=None):
     return out
 
 
-def pick(p, pool, keep, pools_on, flying_fish, walkers, arena_kind, shooter_cap, kinds, kind_of_prefab, ranged_full, rng, only=None):
+def pick(p, pool, keep, pools_on, flying_fish, walkers, arena_kind, shooter_cap, kinds, ranged_full, rng, only=None):
     own = p["kind"]
     if own is None or p["pinned"] or own in keep or (arena_kind and p["arena"]):
         return None
-    # a trailing ! binds the same as the bare role
+    # a role is keep!, kinds:<kind>+<kind>! or prefab:<prefab>!
     role = (p["role"] or "").rstrip("!") or None
-    bash_only, keep_kind = role == "bashable", role == "keep"
+    keep_kind = role == "keep"
     only_kinds = role[6:].split("+") if role and role.startswith("kinds:") else None
     only_prefab = role[7:] if role and role.startswith("prefab:") else None
-    if only_prefab:
-        only_kinds = [kind_of_prefab[only_prefab]] if only_prefab in kind_of_prefab else []
     spot, ranged = p["spot"], own in RANGED
     candidates = []
     for kind in kinds.values():
         name, flags = kind["name"], kind["flags"]
-        hangs = hanging(p, kind)
-        if spot not in kind["spots"] and not (spot == "rhino" and "floor" in kind["spots"]) and not hangs:
-            continue
-        # a drop slime hangs well above its spot, out of reach of the bash or lure a role asks for there
-        if hangs and role:
+        if spot not in kind["spots"] and not (spot == "rhino" and "floor" in kind["spots"]) and not hanging(p, kind):
             continue
         if keep_kind and not same_family(name, own):
             continue
@@ -140,7 +133,7 @@ def pick(p, pool, keep, pools_on, flying_fish, walkers, arena_kind, shooter_cap,
                 # a walker on a wall or ceiling needs a floor within reach below
                 or ("clings" not in flags and spot in ("roof", "wall") and name != own and (not walkers or not p["floor"]))):
             continue
-        if only_kinds is not None and name not in only_kinds:
+        if (only_prefab and only_prefab not in kind["prefabs"]) or (only_kinds and name not in only_kinds):
             continue
         if only is not None and only.isdisjoint(kind["variants"]):
             continue
@@ -160,7 +153,7 @@ def pick(p, pool, keep, pools_on, flying_fish, walkers, arena_kind, shooter_cap,
             continue
         if spot == "water" and ((name == "Slimes" and not p["surface"]) or (name == "Frogs" and not p["floor"])):
             continue
-        if (not bash_only or "bash" in flags) and not (p["wet"] and "drowns" in flags):
+        if not (p["wet"] and "drowns" in flags):
             candidates.append(kind)
     if not candidates:
         return None

@@ -1,4 +1,4 @@
-"""Enemy rando, the server's roll: one variant per placement, pinned where logic needs it."""
+"""Enemy rando, the server's roll: one variant per placement; pins and roles hold only what no tag can."""
 import unittest
 from collections import Counter
 from unittest import mock
@@ -10,6 +10,13 @@ from test.cli_helpers import cli_lines
 
 SWAMP_WORM = "179076552 1311765353 1965435571 -714190241"       # thornfeltSwampB mortar puzzle
 BLACKROOT_FROG = "-1085265029 1116939093 62547864 -69710347"     # mangroveFallsGrenadeEscalation inner frog
+BLACKROOT_FROG_OUTER = "-1263862459 1297709053 -1731791942 -813992965"
+SWAMP_WORMS = (SWAMP_WORM, "1547142916 1242070578 1076469665 -960929759", "-1331566967 1296073427 -1792331335 -68741971",
+               "-249436854 1198587105 -576919144 -1477845717", "489288517 1339388509 -2027390305 -1769390776")
+ESCAPE_WORM = "-381890202 1294165566 475947455 -1598362597"     # forlornRuinsWindShaftMockupB: the escape's wall
+# the Grotto miniboss shark, the R1 door baneling, and the rhinos before Sein and at the Stomp tree
+PINNED = ("932369445 1242227292 -268430943 -774273299", "-1908002903 1237663352 -1974845260 1530979237",
+          "-143743541 1074805019 2060500608 -640946092", "-223003111 1319359586 1741405839 -20331210")
 HORU_L2_SWARM = "-341316188 1075694208 -858880871 -508970103"  # mountHoruBigPushBlock, by the log over the lava
 GINSO_SPIDER = "-1263549180 1170154257 -1067946366 -187927078"  # ginsoTreeTurrets top-left
 GINSO_WORM = "-1125269552 1188639931 305142159 -383820321"      # the miniboss worm: a kill arena, free to roll
@@ -59,11 +66,22 @@ class TheRoll(unittest.TestCase):
             self.assertEqual(at(BLACKROOT_FROG)["prefab"], "spitterEnemy", opts)
 
     def test_a_kept_shooter_stays_in_its_family_and_never_becomes_a_laser(self):
-        for seed in ("a", "b", "c", "d", "e"):
-            _, _, at = rolled(seed)
-            v = at(GINSO_SPIDER)
-            self.assertIn(v["kind"], ("Spiders", "Elementals"), seed)
-            self.assertNotEqual(v["prefab"], "floatingRockLaserEnemy", seed)
+        t = enemyroll.table()
+        spider = next(p for p in t["placements"] if p["guid"] == GINSO_SPIDER)
+        with mock.patch.dict(spider, {"role": "keep"}):
+            for seed in ("a", "b", "c", "d", "e"):
+                v = rolled(seed)[2](GINSO_SPIDER)
+                self.assertIn(v["kind"], ("Spiders", "Elementals"), seed)
+                self.assertNotEqual(v["prefab"], "floatingRockLaserEnemy", seed)
+
+    def test_roles_are_left_only_where_no_logic_edge_carries_the_duty(self):
+        t = enemyroll.table()
+        # the logic's enemies live in areas.ori tags; a role is a puzzle or completion pin, which ! marks
+        self.assertEqual({p["guid"]: p["role"] for p in t["placements"] if p["role"]}, {
+            ESCAPE_WORM: "keep!", BLACKROOT_FROG: "prefab:spitterEnemy!", BLACKROOT_FROG_OUTER: "prefab:spitterEnemy!",
+            HORU_L2_SWARM: "kinds:Slimes+Rhinos+Swarms!",
+            **{guid: "keep!" for guid in SWAMP_WORMS}})
+        self.assertEqual(sorted(p["guid"] for p in t["placements"] if p["pinned"]), sorted(PINNED))
 
     def test_nothing_that_breaks_the_log_over_the_lava_rolls_by_it(self):
         t = enemyroll.table()
@@ -136,6 +154,21 @@ class TheRoll(unittest.TestCase):
         # a pool of nothing else leaves the swarm
         for i, kinds in swarm_spot_kinds(dict(loose, pool=list(FLIERS)), 30).items():
             self.assertEqual(kinds, {"Swarms"}, i)
+
+    def test_a_swarms_own_spot_takes_every_ground_kind_that_fits(self):
+        t = enemyroll.table()
+        fits = {"Rhinos": lambda p: p["charge"] >= enemyroll.RHINO_RUN, "Sharks": lambda p: p["up"] >= enemyroll.SHARK_ROOM,
+                "DropSlugs": lambda p: bool(p["ceiling"])}
+        took = Counter()
+        for name in [k["name"] for k in t["kinds"] if k["name"] not in FLIERS + ("Swarms",)]:
+            for i, kinds in swarm_spot_kinds({"pool": [name]}, 30).items():
+                p = t["placements"][i]
+                if p["role"]:
+                    continue
+                self.assertEqual(kinds, {"Swarms", name} if fits.get(name, lambda p: True)(p) else {"Swarms"}, (name, p["scene"]))
+                took[name] += name in kinds
+        # each finer rule lets some of the spots through and not others
+        self.assertTrue(all(0 < took[name] < took["Frogs"] for name in fits), took)
 
     def test_drop_slimes_leave_the_roof_only_for_a_ceiling_without_a_role(self):
         t = enemyroll.table()
