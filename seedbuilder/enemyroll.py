@@ -33,7 +33,7 @@ EXPLODERS = ("Banelings", "DropSlugs")
 
 # a miniboss room holding one of these kinds needs one of the listed skills past its door: spirit flame can't kill them
 KILLERS = {
-    "Elementals": ("Grenade", "Bash", "ChargeFlame", "ChargeJump", "Stomp"),
+    "Elementals": ("Grenade", "Bash", "ChargeFlame", "ChargeJump", "Stomp"),  # Bash returns a laser's shot too
     "Rhinos": ("Stomp", "ChargeFlame", "Grenade"),
 }
 # arena scene -> the logic edges its door gates; rooms absent here gate nothing
@@ -122,6 +122,9 @@ def pick(p, pool, keep, pools_on, flying_fish, walkers, arena_kind, shooter_cap,
             continue
         if name != own and (name not in pool or (p["arena"] and name in EXPLODERS)):
             continue
+        # no logic edge asks for a killer past an ungated purple door, so its room never borrows a kind that needs one
+        if name != own and p["arena"] and name in KILLERS and p["scene"] not in ARENA_EDGES:
+            continue
         if ((not pools_on and spot == "water" and name != "Fish")
                 or (not flying_fish and name == "Fish" and spot != "water")
                 # a walker on a wall or ceiling needs a floor within reach below
@@ -162,7 +165,8 @@ def pick(p, pool, keep, pools_on, flying_fish, walkers, arena_kind, shooter_cap,
     if only_prefab:
         variants = [v for v in variants if v["prefab"] == only_prefab]
     elif keep_kind and p["prefab"] != LASER:
-        variants = [v for v in variants if v["prefab"] != LASER]  # a laser's beam can't be bashed
+        # a laser shoots once a cycle, between beams that track Ori and take no bash
+        variants = [v for v in variants if v["prefab"] != LASER]
     if not variants:
         return None
     # elementals by vanilla frequency, every other kind's variants evenly
@@ -176,7 +180,7 @@ def pick(p, pool, keep, pools_on, flying_fish, walkers, arena_kind, shooter_cap,
 
 
 def arena_threats(rolls):
-    """scene -> the kinds in KILLERS a miniboss room holds after this roll."""
+    """scene -> the KILLERS keys a miniboss room holds after this roll."""
     t = table()
     out = defaultdict(set)
     for p, r in zip(t["placements"], rolls):

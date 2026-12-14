@@ -192,8 +192,8 @@ class TheRoll(unittest.TestCase):
         self.assertEqual(enemyroll.gated_edges({"ginsoTreePuzzles": ["Elementals"], "nowhere": ["Rhinos"]}), {("LowerGinsoTree", "GinsoMiniBossDoor"): ["Elementals"]})
         self.assertEqual(enemyroll.kill_paths((("casual",), "WallJump"), ["Elementals"]), [(("casual",), "WallJump", k) for k in enemyroll.KILLERS["Elementals"]])
         self.assertEqual(enemyroll.kill_paths((("casual",), "Bash", "Grenade"), ["Elementals"]), [(("casual",), "Bash", "Grenade")])
-        # a rhino and an elemental together: Bash alone isn't enough, Stomp alone is
-        self.assertEqual(enemyroll.kill_paths((("casual",), "Bash"), ["Elementals", "Rhinos"]), [(("casual",), "Bash", k) for k in ("Stomp", "ChargeFlame", "Grenade")])
+        # a rhino and an elemental together: Charge Jump alone isn't enough, Stomp alone is
+        self.assertEqual(enemyroll.kill_paths((("casual",), "ChargeJump"), ["Elementals", "Rhinos"]), [(("casual",), "ChargeJump", k) for k in ("Stomp", "ChargeFlame", "Grenade")])
         self.assertEqual(enemyroll.kill_paths((("casual",), "Stomp"), ["Elementals", "Rhinos"]), [(("casual",), "Stomp")])
         from test.enemy_rando_test import areas_after_form
         from test.cli_helpers import cli_params
@@ -216,6 +216,35 @@ class TheRoll(unittest.TestCase):
                         self.assertFalse(kind in enemyroll.EXPLODERS and kind != p["kind"], (seed, opts, p["guid"], kind))
         # the rule only bites if exploders could otherwise take these spots
         self.assertGreater(seen["Slimes"], 0)
+
+    def test_ungated_purple_door_rooms_never_borrow_a_kind_that_needs_a_killer(self):
+        t = enemyroll.table()
+        seen = Counter()
+        for opts in (None, PRESETS["Chaos"]):
+            for seed in range(60):
+                for p, r in zip(t["placements"], enemyroll.roll(str(seed), 1, opts)):
+                    if p["arena"] and r is not None:
+                        kind, gated = t["variants"][r]["kind"], p["scene"] in enemyroll.ARENA_EDGES
+                        seen[kind, gated] += 1
+                        self.assertFalse(kind in enemyroll.KILLERS and kind != p["kind"] and not gated, (seed, opts, p["guid"], kind))
+        # ungated rooms still roll, and kinds that need a killer still take gated ones
+        self.assertGreater(seen["Fronkeys", False], 0)
+        self.assertGreater(seen["Rhinos", True], 0)
+
+    def test_bash_alone_clears_a_turret_room(self):
+        kinds = enemyroll.gated_edges(enemyroll.arena_threats([None] * len(enemyroll.table()["placements"])))
+        path = (("casual",), "GinsoKey", "Bash", "DoubleJump", "WallJump")
+        self.assertEqual(enemyroll.kill_paths(path, kinds[("GinsoTeleporter", "TopGinsoTree")]), [path])
+
+    def test_bash_alone_clears_a_laser_room(self):
+        t = enemyroll.table()
+        rolls = [None] * len(t["placements"])
+        spot = next(i for i, p in enumerate(t["placements"]) if p["arena"] and p["scene"] == "mountHoruProjectileCorridor")
+        rolls[spot] = next(i for i, v in enumerate(t["variants"]) if v["prefab"] == enemyroll.LASER)
+        # one laser among the turrets
+        self.assertEqual(enemyroll.arena_threats(rolls)["mountHoruProjectileCorridor"], ["Elementals"])
+        kinds = enemyroll.gated_edges(enemyroll.arena_threats(rolls))[("R2", "HoruR2")]
+        self.assertEqual(enemyroll.kill_paths((("casual",), "Bash"), kinds), [(("casual",), "Bash")])
 
     def test_the_line_round_trips(self):
         t, rolls, _ = rolled()
