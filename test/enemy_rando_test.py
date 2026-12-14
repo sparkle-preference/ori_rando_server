@@ -243,7 +243,20 @@ class EnemyOptionsDownload(unittest.TestCase):
         with mock.patch.object(SeedGenParams, "put", lambda self: None):
             fill = SeedGenParams.from_json(blob, store=False)
             self.assertTrue(fill.generate(store=False, floors=False))
+        self.assertFalse(fill.enemy_floors_for(1))
         self.assertFalse(any(l.startswith("//Enemies=") for l in fill.get_seed(1, include_sync=False).splitlines()))
+
+    def test_a_plando_fill_rolls_and_reads_without_the_minimums(self):
+        from seedbuilder import enemytags
+        from seedbuilder.seedparams import SeedGenParams
+        from test.box_preplacement_test import POOL
+        blob = {"seed": "floors", "paths": ["casual-core"], "variations": ["EnemyRando"], "itemPool": POOL, "selectedPool": "Custom"}
+        with mock.patch.object(SeedGenParams, "put", lambda self: None), \
+                mock.patch.object(enemytags, "roll_world", wraps=enemytags.roll_world) as rolls, \
+                mock.patch.object(enemytags, "EnemyLogic", wraps=enemytags.EnemyLogic) as logic:
+            self.assertTrue(SeedGenParams.from_json(blob, store=False).generate(store=False, floors=False))
+        self.assertTrue(rolls.call_args_list and all(c[0][6] is False for c in rolls.call_args_list))
+        self.assertTrue(logic.call_args_list and all(c[0][2] is False for c in logic.call_args_list))
 
     def test_a_world_preset_at_standard_options_does_not_take_world_ones(self):
         from types import SimpleNamespace
@@ -273,7 +286,7 @@ class EnemyOptionsDownload(unittest.TestCase):
 
     def test_a_plando_rolls_from_its_name(self):
         from models import Seed
-        from seedbuilder import enemyroll
+        from seedbuilder import enemyroll, enemytags
         from seedbuilder.seedparams import SeedGenParams
         put, SeedGenParams.put = SeedGenParams.put, lambda self: None
         try:
@@ -281,7 +294,10 @@ class EnemyOptionsDownload(unittest.TestCase):
         finally:
             SeedGenParams.put = put
         params.tracking = False
-        self.assertIn(enemyroll.meta_line(enemyroll.roll("En", 1, None)), params.get_seed(1).splitlines())
+        off = enemytags.off_tokens(params.variations)
+        rolls = enemytags.roll_world("En", 1, None, enemytags.path_tags(["casual-core", "casual-dboost"]), off,
+                                     earlier=[off | params.unplaced_tokens(1, enemytags.get_areas())])
+        self.assertIn(enemyroll.meta_line(rolls), params.get_seed(1).splitlines())
         # a plando plays without floors
         self.assertFalse(any(l.startswith("//Enemies=") for l in params.get_seed(1).splitlines()))
 

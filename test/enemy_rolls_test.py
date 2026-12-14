@@ -131,6 +131,23 @@ class TheRoll(unittest.TestCase):
         self.assertEqual(fish(capped), 0)
         self.assertGreater(fish(enemyroll.roll("test", 1, {"flyingfish": "on"})), 0)
 
+    def test_a_redo_of_the_narrowed_scenes_is_the_full_roll(self):
+        t = enemyroll.table()
+        kind = lambda r, p: p["kind"] if r is None else t["variants"][r]["kind"]
+        rippled = 0
+        for seed in map(str, range(12)):
+            base = enemyroll.roll(seed, 1, None)
+            # sending every borrowed shooter home frees seats later placements in its scene may take
+            slots = [i for i, (p, r) in enumerate(zip(t["placements"], base))
+                     if kind(r, p) in enemyroll.RANGED and p["kind"] not in enemyroll.RANGED]
+            own = lambda i: frozenset(j for j, v in enumerate(t["variants"]) if v["prefab"] == t["placements"][i]["prefab"])
+            allowed = {i: own(i) for i in slots}
+            scenes = {t["placements"][i]["scene"] for i in slots}
+            full = enemyroll.roll(seed, 1, None, allowed)
+            self.assertEqual(enemyroll.roll(seed, 1, None, allowed, (base, scenes)), full, seed)
+            rippled += any(full[i] != base[i] for i, p in enumerate(t["placements"]) if i not in allowed and p["scene"] in scenes)
+        self.assertGreater(rippled, 0)
+
     def test_grounded_kinds_take_level_or_gentle_ground_and_the_grotto_shark_is_scripted(self):
         t = enemyroll.table()
         for seed in ("a", "b", "c", "d", "e", "f"):
@@ -298,9 +315,13 @@ class TheDownloadRebuildsIt(unittest.TestCase):
         rolls = enemyroll.roll("enemies", 1, None)
         p.enemy_rolls = {"1": rolls}
         self.assertIn(enemyroll.meta_line(rolls), p.get_seed(1).splitlines())
+        from seedbuilder import enemytags
         # nothing stored (a plando): rolled from the name on the way out
         p.enemy_rolls = None
-        self.assertIn(enemyroll.meta_line(rolls), p.get_seed(1).splitlines())
+        off = enemytags.off_tokens(p.variations)
+        named = enemytags.roll_world("enemies", 1, None, enemytags.path_tags(["casual-core"]), off,
+                                     earlier=[off | p.unplaced_tokens(1, enemytags.get_areas())])
+        self.assertIn(enemyroll.meta_line(named), p.get_seed(1).splitlines())
 
 
 if __name__ == "__main__":

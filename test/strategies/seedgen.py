@@ -14,7 +14,7 @@ from cli_gen import CLISeedParams
 from enums import Variation, presets
 from pickups import Pickup
 from reachable import Map, PlayerState
-from seedbuilder import enemyopts, enemyroll
+from seedbuilder import enemyopts, enemyroll, enemytags
 from seedbuilder.generator import FINALE_LOC, SPAWN_SPOTS, SeedGenerator, keysanity_map
 from seedbuilder.oriparse import get_areas
 from seedbuilder.relics import relics
@@ -231,7 +231,12 @@ def header_problems(run, world, players):
         opts = getattr(view, "enemy_opts", None)
         metas = [l for l in lines if l.startswith("//Enem")]
         floors = enemyopts.floors_on(opts, run.params.enemy_floors)
-        want = [m for m in (enemyopts.meta_line(opts, floors), enemyroll.meta_line(enemyroll.roll(seed, world, opts))) if m]
+        tags = enemytags.path_tags(lp.value for lp in view.logic_paths)
+        # the start and off tokens are the shipped attempt's own
+        off, start, earlier = next((k[4], k[6], k[7]) for k, r in run.gen.enemy_roll_memo.items()
+                                   if k[1] == world and r == run.gen.enemy_rolls[world])
+        rolls = enemytags.roll_world(seed, world, opts, tags, off, floors=floors, start=start, earlier=earlier)
+        want = [m for m in (enemyopts.meta_line(opts, floors), enemyroll.meta_line(rolls)) if m]
         if sorted(metas) != sorted(want):
             out.append("enemy meta lines %s, a fresh roll gives %s" % ([m[:40] for m in metas], [m[:40] for m in want]))
     return out

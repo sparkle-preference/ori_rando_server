@@ -9,8 +9,8 @@ from util import compose_multi_value, spawn_defaults, decompose_multi_value
 from hashlib import sha256
 from seedbuilder.oriparse import get_areas, get_path_tags_from_pathsets
 from seedbuilder.relics import relics
-from seedbuilder import enemyopts, enemyroll
-from seedbuilder.entrances import DOORS, keys_only_for_doors
+from seedbuilder import enemyopts, enemyroll, enemytags
+from seedbuilder.entrances import DOORS, door_key, keys_only_for_doors
 
 def stable_string_hash(s):
     """Process-independent hash (str hash() is salted per process)."""
@@ -429,6 +429,13 @@ class SeedGenerator:
     def multi_ps(self):
         return range(1, self.seed_count + 1)
 
+    def logic_path_tags(self, p):
+        tags = get_path_tags_from_pathsets([lp.value for lp in self.params_for(p).logic_paths])
+        if self.var(Variation.ENEMY_RANDO, p):
+            # a lure path names the enemy it lures, which may no longer be there
+            tags = [t for t in tags if not t.endswith("Lure")]
+        return tags
+
     def random_player(self):
         if self.seed_count == 1:
             return 1  # don't burn pRNG state in single-world games
@@ -501,7 +508,7 @@ class SeedGenerator:
         self.ap_ks_pin = False
         self.ap_doors_counted = set()
         self.enemy_rolls = {}      # world -> a variant per placement, EnemyRando worlds only
-        self.enemy_arenas = {}     # world -> miniboss rooms holding something spirit flame can't kill
+        self.enemy_logic = {}      # world -> its roll read against the enemy tags and arena kills
         # per-world first-sighting order of keystone doors; exported keystones tier doors by it
         self.ks_door_order = defaultdict(list)
         self.mapstonesSeen = {p: 1 for p in self.multi_ps()}
@@ -515,6 +522,7 @@ class SeedGenerator:
         self.early = []            # (depth, target, tagged item) held until a round reaches the target
         self.early_pins = []       # Early items placed this round; they stay off the balance list
         self.enhancedSpawn = defaultdict(list)  # rolled ES|* Enhanced skills, per world
+        self.relicAreas = set()    # where World Tour put its relics
         self.seedDifficulty = 0
         self.seeds_text = defaultdict(str)
         self.event_lists = defaultdict(list)
@@ -982,6 +990,7 @@ class SeedGenerator:
         self.codeToName = OrderedDict([(v, k) for k, v in list(self.skillsOutput.items()) + list(self.eventsOutput.items()) +
             list(self.keysanityOutput.items()) + [("RB17", "WaterVeinShard"), ("RB19", "GumonSealShard"), ("RB21", "SunstoneShard")]])
         self.codeToName["WT*"] = "Relic"  # random relic preplacement (WT|*): resolved per-zone by adjust_item
+        self.overflow = Counter()  # pool item -> how many the last attempt had to drop
 
     # resolve an RG ("one of these") group; no RG may survive into a seed
     def pick_group_members(self, group, count=1):
@@ -1488,6 +1497,18 @@ class SeedGenerator:
     def relic_assign(self, location):
         self.force_assign("Relic", location)
         self.areas[location.area].remove_location(location)
+        self.relicAreas.add(location.area)
+
+    def relics_in_reach(self):
+        """Whether everything placed so far leads to every relic; the fill stops short of opening all it can."""
+        reached = set(self.areasReached)
+        todo = [] if self.relicAreas <= reached else list(reached)
+        while todo:
+            for connection in self.areas[todo.pop()].get_connections():
+                if connection.target not in reached and connection.cost()[0] <= 0:
+                    reached.add(connection.target)
+                    todo.append(connection.target)
+        return self.relicAreas <= reached
 
     def assign_to_location(self, item, location):
         zone = location.zone
@@ -1683,16 +1704,12 @@ class SeedGenerator:
             self.params.locationAnalysis["FinalEscape EVWarmth (-240 512)"]["Zone"] = "Horu"
 
         # sorry for this - only intended to last as long as 3.0 beta lasts
-        meta = get_areas(self.params.areas_ori_path)     # one parse shared by every world; never mutated
+        meta = self.meta
         self.world_locs = len(meta["locs"])
         for p in self.multi_ps():
-            logic_paths = [lp.value for lp in self.params_for(p).logic_paths]
-            logic_path_tags = get_path_tags_from_pathsets(logic_paths)
-            if self.var(Variation.ENEMY_RANDO, p):
-                # a lure path names the enemy it lures, which may no longer be there
-                logic_path_tags = [t for t in logic_path_tags if not t.endswith("Lure")]
+            logic_path_tags = self.logic_path_tags(p)
             keysOnlyForDoors = self.var(Variation.ENTRANCE_SHUFFLE, p)
-            kill_edges = enemyroll.gated_edges(self.enemy_arenas.get(p, {}))
+            enemy = self.enemy_logic.get(p)
             for loc_name, loc_info in meta["locs"].items():
                 area = Area(loc_name, p)
                 self.areasRemaining.append(area.name)
@@ -1727,12 +1744,10 @@ class SeedGenerator:
                 for conn_target_name, conn_info in home_info["conns"].items():
                     connection = Connection(home_name, conn_target_name, self, p)
 
-                    if not conn_info["paths"]:
+                    paths = enemy.paths(home_name, conn_target_name, conn_info) if enemy else conn_info["paths"]
+                    if paths == []:
                         connection.add_requirements(["Free"], 1)
-                    paths = conn_info["paths"]
-                    if (home_name, conn_target_name) in kill_edges:
-                        paths = [kp for path in paths for kp in enemyroll.kill_paths(path, kill_edges[(home_name, conn_target_name)])]
-                    for path in paths:
+                    for path in paths or []:
                         valid = True
                         path_tags = path[0]
                         for path_tag in path_tags:
@@ -1820,6 +1835,10 @@ class SeedGenerator:
     def setSeedAndPlaceItems(self, params, preplaced={}, retries=10, verbose_paths=False):
         self.verbose_paths = verbose_paths
         self.params = params
+        # one parse for every attempt and world; never mutated
+        self.meta = get_areas(self.params.areas_ori_path)
+        # roll_world's args -> its roll; most attempts of a run pass the same args
+        self.enemy_roll_memo = {}
         # a view per world, built only when some world has overrides
         self.world_params = {}
         if getattr(params, "world_settings", None):
@@ -1966,6 +1985,7 @@ class SeedGenerator:
                     continue
                 row[1] -= 1
                 self.itemPool[row[0]] -= 1
+                self.overflow[row[0]] += 1
                 if self.localPool.get(row[0], 0) > self.itemPool[row[0]]:
                     self.localPool[row[0]] = self.itemPool[row[0]]
                 dropped += 1
@@ -2051,6 +2071,52 @@ class SeedGenerator:
                 for loc, pickup in zip(self.random.sample(true_rep_locs, len(reps)), reps):
                     self.forcedAssignments[(p, loc)] = pickup
 
+    def off_tokens(self, p, found, tokens, pool=True):
+        """Which of these areas.ori requirements world p never meets with its start, its whole pool (or none of it) and what
+        lies on the forced spots found; a Buried row is found once its items are back in the pool."""
+        placed, waiting = Counter(), Counter()
+        for key, value in self.forcedAssignments.items():
+            if key[1] < (EARLY_LOC_BASE if pool else BURIED_LOC_BASE):
+                base, _, owner = value.partition("|")
+                for item in self.get_multi_items(base) if base[0:2] in ["MU", "RP"] else [base]:
+                    item = self.pool_key(tag(item, owner or key[0]))
+                    placed[item] += key[1] < BURIED_LOC_BASE  # a Buried row only holds back what the pool has
+                    waiting[item] += key not in found
+        off = set()
+        for token in tokens:
+            ask = Connection("", "", self, p)
+            ask.add_requirements([token], 0)
+            need = ask.requirements[0]  # one item, as often as the token asks
+            if need and self.costs.get(need[0], 0) > 0:
+                item = self.pool_key(need[0])
+                drawn = self.itemPool.get(item, 0) - self.overflow[item] if pool else 0
+                if self.inventory.get(need[0], 0) + max(drawn, placed[item]) - waiting[item] < len(need):
+                    off.add(token)
+        return frozenset(off)
+
+    def enemy_offs(self):
+        """{world: its off_tokens at each step of a walk past the vanilla enemies that picks up the forced items it comes to}"""
+        tokens = enemytags.tokens(self.meta)
+        forced = {key for key in self.forcedAssignments if key[1] < EARLY_LOC_BASE}
+        found = {key for key in forced if key[1] == 2}
+        # the start's own kit comes first: it is all a fill has to begin with
+        offs = {p: [self.off_tokens(p, found, tokens, pool=False), self.off_tokens(p, found, tokens)] for p in self.multi_ps()}
+        while found < forced:
+            here, reached = set(), 0
+            for p, steps in offs.items():
+                places = enemytags.past_vanilla(self.meta, self.logic_path_tags(p), steps[-1], self.spawn_logic_areas[self.starts[p]])
+                locs = [info for name, info in self.meta["locs"].items() if name in places]
+                reached += len(locs)
+                here |= {(p, door_key(int(info["x"]), int(info["y"]))) for info in locs}
+                here |= {(p, 24 + 4 * n) for n in range(sum(info["item"] == "MapStone" for info in locs))}
+            here |= {key for key in forced if BURIED_LOC_BASE <= key[1] <= BURIED_LOC_BASE + reached}
+            new = (here & forced) - found
+            # shuffled doors may lead to a spot this walk never comes to, so the last step has them all
+            found |= new or forced
+            for p, steps in offs.items():
+                steps.append(self.off_tokens(p, found, tokens))
+        return offs
+
     def placeItems(self, depth=0, worried=False):
         self.reset(worried)
         keystoneCount = defaultdict(lambda: 0)
@@ -2062,10 +2128,19 @@ class SeedGenerator:
                      and not exports_generic_keystones(self.params))
         self.ap_ks_pin = ap_ks_pin
 
+        offs = self.enemy_offs() if any(self.var(Variation.ENEMY_RANDO, p) for p in self.multi_ps()) else None
+        self.overflow = Counter()
         for p in self.multi_ps():
             if self.var(Variation.ENEMY_RANDO, p):
-                self.enemy_rolls[p] = enemyroll.roll(self.params.seed, p, getattr(self.params_for(p), "enemy_opts", None))
-                self.enemy_arenas[p] = enemyroll.arena_threats(self.enemy_rolls[p])
+                view = self.params_for(p)
+                opts, tags, start = getattr(view, "enemy_opts", None), self.logic_path_tags(p), self.spawn_logic_areas[self.starts[p]]
+                floors = enemyopts.floors_on(opts, self.params.enemy_floors)
+                *earlier, off = offs[p]
+                key = (self.params.seed, p, repr(opts), tuple(tags), off, floors, start, tuple(earlier))
+                if key not in self.enemy_roll_memo:
+                    self.enemy_roll_memo[key] = enemytags.roll_world(self.params.seed, p, opts, tags, off, self.meta, floors, start, earlier)
+                self.enemy_rolls[p] = list(self.enemy_roll_memo[key])
+                self.enemy_logic[p] = enemytags.EnemyLogic(self.enemy_rolls[p], self.meta, floors)
 
         self.form_areas()
         self.create_warp_paths()
@@ -2449,6 +2524,10 @@ class SeedGenerator:
             item = self.forcedAssignments[(p, loc)].partition("|")[0]
             spot = all_locations[loc].to_string() if loc in all_locations else loc
             self.gen_warnings["%s%s was left out: its spot (%s) never opened" % (world, item, spot)] = "warning"
+
+        # a relic's spot is no location of the fill's, so the fill can end without a way to it
+        if not self.relics_in_reach():
+            return
 
         if self.params.balanced:
             for (_, loc, assignment, _) in self.balanceList:

@@ -101,6 +101,25 @@ class ClosedDungeonSpawnTests(unittest.TestCase):
             self.fail("generation raised %r" % e)
 
 
+class WorldTourReachTests(unittest.TestCase):
+    def test_an_attempt_with_a_relic_out_of_reach_counts_as_failed(self):
+        real, relics = SeedGenerator.relic_assign, []
+
+        def assign(gen, location):
+            real(gen, location)
+            relics.append(location.get_key())
+            # no way to the first attempt's first relic
+            if len(relics) == 1:
+                for area in gen.areas.values():
+                    area.connections = [c for c in area.connections if c.target != location.area]
+        for seed in ("a", "b", "c"):
+            relics.clear()
+            with mock.patch.object(SeedGenerator, "relic_assign", assign):
+                lines = body(cli_seed(["--world-tour", "1"], seed)["randomizer0.bfr"])
+            self.assertEqual([int(l.split("|")[0]) for l in lines if l.split("|")[1] == "WT"], relics[-1:], seed)
+            self.assertGreater(len(relics), 1, seed)
+
+
 class WorldTourRepeatableTests(unittest.TestCase):
     def test_every_repeatable_is_placed(self):
         for seed in ["wt%d" % i for i in range(12)]:

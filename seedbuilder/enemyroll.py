@@ -66,8 +66,15 @@ def same_family(a, b):
     return a == b or (a in RANGED and b in RANGED)
 
 
-def roll(seed, world, opts):
-    """One variant index (or None, vanilla) per placement, for a world's seed and options."""
+def hanging(p, kind):
+    """Whether this kind at this placement is a drop slime hanging from a ceiling well above the spot."""
+    return kind["name"] == "DropSlugs" and p["spot"] not in kind["spots"] and bool(p.get("ceiling"))
+
+
+def roll(seed, world, opts, allowed=None, redo=None):
+    """One variant index (or None, vanilla) per placement, for a world's seed and options.
+    allowed: {placement index: variant indices}, the only variants that placement may roll (seedbuilder.enemytags).
+    redo: (rolls, scenes), a roll of these args under an allowed differing only in those scenes; the rest is copied."""
     t = table()
     o = dict(DEFAULTS)
     o.update(normalize(opts) or {})
@@ -81,13 +88,18 @@ def roll(seed, world, opts):
     ranged_vanilla = Counter(p["scene"] for p in t["placements"] if p["kind"] in RANGED)
     ranged_rolled = defaultdict(int)
     out = []
-    for p in t["placements"]:
+    for i, p in enumerate(t["placements"]):
+        # a pick reads only its own allowed set, its own rng and the ranged rolls before it in its scene
+        if redo and p["scene"] not in redo[1]:
+            out.append(redo[0][i])
+            continue
         if wilhelm and p["guid"] == WILHELM:
             out.append(None)
             continue
         chosen = pick(p, pool, keep, pools_on, flying_fish, walkers, arena_kind, shooter_cap, kinds, kind_of_prefab,
                       ranged_rolled[p["scene"]] >= ranged_vanilla[p["scene"]] + RANGED_EXTRA,
-                      random.Random(int(sha256(("%s|%s|%s" % (seed, world, p["guid"])).encode("utf-8")).hexdigest(), 16)))
+                      random.Random(int(sha256(("%s|%s|%s" % (seed, world, p["guid"])).encode("utf-8")).hexdigest(), 16)),
+                      (allowed or {}).get(i))
         out.append(chosen)
         kind = t["variants"][chosen]["kind"] if chosen is not None else p["kind"]
         if kind in RANGED:
@@ -95,7 +107,7 @@ def roll(seed, world, opts):
     return out
 
 
-def pick(p, pool, keep, pools_on, flying_fish, walkers, arena_kind, shooter_cap, kinds, kind_of_prefab, ranged_full, rng):
+def pick(p, pool, keep, pools_on, flying_fish, walkers, arena_kind, shooter_cap, kinds, kind_of_prefab, ranged_full, rng, only=None):
     own = p["kind"]
     if own is None or p["pinned"] or own in keep or (arena_kind and p["arena"]):
         return None
@@ -110,7 +122,7 @@ def pick(p, pool, keep, pools_on, flying_fish, walkers, arena_kind, shooter_cap,
     candidates = []
     for kind in kinds.values():
         name, flags = kind["name"], kind["flags"]
-        hangs = name == "DropSlugs" and spot not in kind["spots"] and p.get("ceiling")
+        hangs = hanging(p, kind)
         # swarms don't fly: they take a floor, never another flier's spot
         walks = name == "Swarms" and spot in ("floor", "rhino")
         if spot not in kind["spots"] and not (spot == "rhino" and "floor" in kind["spots"]) and not hangs and not walks:
@@ -132,6 +144,8 @@ def pick(p, pool, keep, pools_on, flying_fish, walkers, arena_kind, shooter_cap,
                 or (name == "Swarms" and own != "Swarms" and not walks)):
             continue
         if only_kinds is not None and name not in only_kinds:
+            continue
+        if only is not None and only.isdisjoint(kind["variants"]):
             continue
         # a ranged flier at a spot that never held one needs room and a seat
         if shooter_cap and name in RANGED and not ranged and ((spot == "air" and not p["clear"]) or ranged_full):
@@ -167,6 +181,8 @@ def pick(p, pool, keep, pools_on, flying_fish, walkers, arena_kind, shooter_cap,
     elif keep_kind and p["prefab"] != LASER:
         # a laser shoots once a cycle, between beams that track Ori and take no bash
         variants = [v for v in variants if v["prefab"] != LASER]
+    if only is not None:
+        variants = [v for v in variants if v["index"] in only]
     if not variants:
         return None
     # elementals by vanilla frequency, every other kind's variants evenly

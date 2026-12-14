@@ -454,6 +454,44 @@ class SeedGenParams(ndb.Model):
     def spawn_for(self, world):
         return spawn_view(self, world)
 
+    def enemy_rolls_for(self, player):
+        """The enemy roll a player's world plays: the stored one, else (a plando) one rolled from the name as the generator would."""
+        # clones and races all play world 1's rolls
+        world = int(player) if self.sync.mode == MultiplayerGameType.MULTIWORLD else 1
+        stored = (self.enemy_rolls or {}).get(str(world))
+        if stored:
+            return stored
+        from seedbuilder import enemytags
+        view, meta = self.world_params(world), enemytags.get_areas()
+        # a plando that names no logic preset keeps Casual's ways open
+        tags, off = enemytags.path_tags(lp.value for lp in view.logic_paths or presets["Casual"]), enemytags.off_tokens(view.variations)
+        return enemytags.roll_world(self.seed, world, getattr(view, "enemy_opts", None), tags, off, meta,
+                                    floors=bool(SeedGenParams.enemy_floors_for(self, player)), earlier=[off | self.unplaced_tokens(world, meta)])
+
+    def unplaced_tokens(self, world, meta):
+        """The areas.ori requirements nothing placed for a world meets, as the generator counts them; what other worlds
+        share with it is left out."""
+        from seedbuilder import enemytags
+        from util import is_mw_manifest_loc
+        sg = SeedGenerator()
+        sg.params, sg.itemPool, sg.forcedAssignments = self, {}, {}
+        for n, (loc, code, id, _) in enumerate(self.get_seed_data(world)):
+            if is_mw_manifest_loc(loc):  # its item in another world
+                code, id = id.split(",", 3)[2:]
+            if code != "EN":
+                sg.forcedAssignments[(1, n)] = "MU" + (id if code in ("MU", "RP") else compose_multi_value([(code, id)]))
+        # these are the variations' and the key mode's to give
+        given = {"OpenWorld", "Keysanity", "GinsoKey", "ForlornKey", "HoruKey"}
+        return sg.off_tokens(1, sg.forcedAssignments, enemytags.tokens(meta) - given)
+
+    def enemy_floors_for(self, player):
+        """Whether a player's world plays the enemy minimums: what its //Enemies= line says. None for a seed or plando game
+        made before there were any, which is older than the enemy tags (EnemyLogic)."""
+        from seedbuilder.enemyopts import floors_on
+        world = int(player) if self.sync.mode == MultiplayerGameType.MULTIWORLD else 1
+        made_with_tags = self.is_plando and self.enemy_floors is not None
+        return floors_on(getattr(self.world_params(world), "enemy_opts", None), self.enemy_floors) or (False if made_with_tags else None)
+
     @staticmethod
     def from_plando(plando, tracking=True):
         params = SeedGenParams(
@@ -845,12 +883,9 @@ class SeedGenParams(ndb.Model):
             enemies = enemies_line(getattr(view, "enemy_opts", None), floors=self.enemy_floors)
             if enemies:
                 outlines.append(enemies)
+            outlines.append(rolls_line(self.enemy_rolls_for(player)))
             # clones and races all play world 1's rolls
             world = int(player) if self.sync.mode == MultiplayerGameType.MULTIWORLD else 1
-            # a plando carries the flag but no rolls: roll from its name
-            from seedbuilder.enemyroll import roll
-            rolls = (self.enemy_rolls or {}).get(str(world)) or roll(self.seed, world, getattr(view, "enemy_opts", None))
-            outlines.append(rolls_line(rolls))
             mults = (self.enemy_mults or {}).get(str(world))
             if mults:
                 from seedbuilder.enemymults import meta_line as mults_line
