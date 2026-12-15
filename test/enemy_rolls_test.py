@@ -14,9 +14,10 @@ BLACKROOT_FROG_OUTER = "-1263862459 1297709053 -1731791942 -813992965"
 SWAMP_WORMS = (SWAMP_WORM, "1547142916 1242070578 1076469665 -960929759", "-1331566967 1296073427 -1792331335 -68741971",
                "-249436854 1198587105 -576919144 -1477845717", "489288517 1339388509 -2027390305 -1769390776")
 ESCAPE_WORM = "-381890202 1294165566 475947455 -1598362597"     # forlornRuinsWindShaftMockupB: the escape's wall
-# the Grotto miniboss shark, the R1 door baneling, and the rhinos before Sein and at the Stomp tree
-PINNED = ("932369445 1242227292 -268430943 -774273299", "-1908002903 1237663352 -1974845260 1530979237",
-          "-143743541 1074805019 2060500608 -640946092", "-223003111 1319359586 1741405839 -20331210")
+# the Grotto miniboss shark and the rhino before Sein
+PINNED = ("932369445 1242227292 -268430943 -774273299", "-143743541 1074805019 2060500608 -640946092")
+STOMP_RHINO = "-223003111 1319359586 1741405839 -20331210"  # thornfeltSwampStompAbility
+R1_DOOR_BANELING = "-1908002903 1237663352 -1974845260 1530979237"  # mountHoruHubTop
 HORU_L2_SWARM = "-341316188 1075694208 -858880871 -508970103"  # mountHoruBigPushBlock, by the log over the lava
 GINSO_SPIDER = "-1263549180 1170154257 -1067946366 -187927078"  # ginsoTreeTurrets top-left
 GINSO_WORM = "-1125269552 1188639931 305142159 -383820321"      # the miniboss worm: a kill arena, free to roll
@@ -94,6 +95,11 @@ class TheRoll(unittest.TestCase):
     def test_the_ginso_miniboss_worm_is_free(self):
         kinds = {rolled(seed)[2](GINSO_WORM)["kind"] for seed in ("a", "b", "c", "d", "e", "f")}
         self.assertGreater(len(kinds), 1)
+
+    def test_the_stomp_tree_rhino_and_the_r1_door_baneling_are_free(self):
+        for guid in (STOMP_RHINO, R1_DOOR_BANELING):
+            kinds = {(rolled(seed)[2](guid) or {}).get("kind") for seed in ("a", "b", "c", "d", "e", "f")}
+            self.assertGreater(len(kinds), 1, guid)
 
     def test_pool_keep_and_arena_options_bite(self):
         t, rolls, _ = rolled(opts={"pool": ["Frogs"]})

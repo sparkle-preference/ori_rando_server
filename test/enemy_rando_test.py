@@ -69,15 +69,12 @@ class BingoDefeatGoals(unittest.TestCase):
     def test_deaths_to_a_rolled_enemy_leave_the_pool(self):
         import random
         from bingo import BingoGenerator
-        rolled = {"Valley Map Baneling", "Valley Floor Frogs", "Ginso Escape Fronkey"}
+        rolled = {"Valley Map Baneling", "Valley Floor Frogs", "Ginso Escape Fronkey", "Stomp Rhino", "R1 Door Baneling"}
         names = lambda pool: {g.name for group in pool if group.name == "DieTo" for g in group.goals}
         with_ = names(BingoGenerator.goal_pool(random.Random(1), True, "normal", True))
         without = names(BingoGenerator.goal_pool(random.Random(1), True, "normal", True, enemy_rando=True))
         self.assertEqual(with_ & rolled, rolled)
         self.assertEqual(without & rolled, set())
-        # pinned ones stay
-        self.assertIn("Stomp Rhino", without)
-        self.assertIn("R1 Door Baneling", without)
 
     def test_drowning_an_amphibian_is_not_early(self):
         import random
