@@ -210,6 +210,19 @@ class UploadTestCase(_PlandoRoutes):
         self.assertEqual(self._post(enemyRolls={"1": "junk"}).status_code, 200)
         self.assertIsNone(self.named(user, "alpha").enemy_rolls)
 
+    def test_enemy_multipliers_survive_upload_and_reach_the_download(self):
+        from seedbuilder import enemymults, enemyroll
+        user = self.author()
+        mults = [None] * len(enemyroll.table()["placements"])
+        mults[4] = [2.5, None]
+        line = enemymults.meta_line(mults)
+        self.assertEqual(self._post(flags=["EnemyRando"], enemyMults={"1": line}).status_code, 200)
+        self.assertIn(line, SeedGenParams.from_plando(self.named(user, "alpha"), False).get_seed(1).split("\n"))
+        self.assertEqual(self._post(desc="again").status_code, 200)
+        self.assertEqual(self.named(user, "alpha").enemy_mults, {"1": mults})
+        self.assertEqual(self._post(enemyMults={"1": "junk"}).status_code, 200)
+        self.assertIsNone(self.named(user, "alpha").enemy_mults)
+
 
 class DownloadTestCase(_PlandoRoutes):
     def test_a_hidden_seed_is_not_served_to_a_stranger(self):

@@ -1908,6 +1908,8 @@ class Seed(ndb.Model):
     name = ndb.StringProperty()
     # {world: [variant index or None per placement]}: the editor's last fill (seedbuilder.enemyroll)
     enemy_rolls = ndb.JsonProperty()
+    # {world: [None or [hp, dmg] per placement]}: per-placement multipliers (seedbuilder.enemymults)
+    enemy_mults = ndb.JsonProperty()
 
     @staticmethod
     def get(author_name, seed_name):
@@ -1949,6 +1951,7 @@ class Seed(ndb.Model):
                 players = max(players, box_players),
                 hidden = data.get('hidden', False),
                 enemy_rolls = Seed.get_enemy_rolls(data.get('enemyRolls')),
+                enemy_mults = Seed.get_enemy_mults(data.get('enemyMults')),
             )
         return s.put()
 
@@ -1962,6 +1965,16 @@ class Seed(ndb.Model):
             if parsed is not None and str(world).isdigit():
                 rolls[str(world)] = parsed
         return rolls or None
+
+    @staticmethod
+    def get_enemy_mults(raw_data):
+        from seedbuilder.enemymults import mults_of
+        mults = {}
+        for world, line in (raw_data or {}).items():
+            parsed = mults_of(line)
+            if parsed is not None and str(world).isdigit():
+                mults[str(world)] = parsed
+        return mults or None
 
     # a box line is kept as written; the client is what reads it
     @staticmethod
@@ -2018,6 +2031,7 @@ class Seed(ndb.Model):
                 players = max(players, box_players),
                 hidden = data.get('hidden', self.hidden),
                 enemy_rolls = Seed.get_enemy_rolls(data['enemyRolls']) if 'enemyRolls' in data else self.enemy_rolls,
+                enemy_mults = Seed.get_enemy_mults(data['enemyMults']) if 'enemyMults' in data else self.enemy_mults,
             )
             
             return self.put()
@@ -2037,8 +2051,10 @@ class Seed(ndb.Model):
             placements.append({'loc': p.location, 'stuff': stuffs})
         boxes = [{'player': b.player, 'line': b.line, 'locked': b.locked} for b in self.boxes]
         from seedbuilder.enemyroll import meta_line
+        from seedbuilder.enemymults import meta_line as mults_line
         rolls = {world: meta_line(r) for world, r in (self.enemy_rolls or {}).items()}
-        return jsonify({'placements': placements, 'boxes': boxes, 'flagline': self.flag_line(), 'enemyRolls': rolls})
+        mults = {world: mults_line(m) for world, m in (self.enemy_mults or {}).items()}
+        return jsonify({'placements': placements, 'boxes': boxes, 'flagline': self.flag_line(), 'enemyRolls': rolls, 'enemyMults': mults})
 
 
 # A saved setting describes one world, so the lobby half is denied and tracking is

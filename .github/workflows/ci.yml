@@ -166,7 +166,7 @@ jobs:
       - run: npx parcel build
         working-directory: map
 
-      # plain node tests of the map's pure modules; nothing to install
+      # node tests of the map's modules; jsx_loader.mjs compiles with the swc installed above
       - run: node --test test/*_test.mjs
 
   # the same job runs deep every night from nightly.yml

@@ -43,7 +43,37 @@ const next_variant = (r, step) => {
     let vs = by_kind[variants[r].kind]
     return vs[(vs.findIndex(v => v.i === r) + step + vs.length) % vs.length].i
 };
-const changed_count = (rolls) => rolls ? rolls.filter(r => r !== null).length : 0;
+const changed_count = (rolls, mults) => placements.filter(p => (rolls && rolls[p.i] !== null) || (mults && mults[p.i])).length;
+
+// the seed's //EnemyMults= line (seedbuilder/enemymults.py): an hp/dmg pair per placement, a blank side for the zone's
+const MULTS_PREFIX = "//EnemyMults=";
+const parse_mult = (s) => s === "" ? null : Number(s);
+const parse_mults = (line) => {
+    if(typeof line !== "string" || !line.startsWith(MULTS_PREFIX))
+        return null
+    let [version, body] = line.slice(MULTS_PREFIX.length).split(":")
+    let entries = (body || "").split(",")
+    if(version !== TABLE.version || entries.length !== placements.length)
+        return null
+    let mults = entries.map(e => {
+        if(e === "")
+            return null
+        let [hp, dmg] = e.split("/")
+        let pair = [parse_mult(hp), parse_mult(dmg === undefined ? "x" : dmg)]
+        return pair[0] === null && pair[1] === null ? null : pair
+    })
+    return mults.every(m => m === null || m.every(v => v === null || (isFinite(v) && v > 0))) ? mults : null
+};
+// null when no placement has one, so the line drops
+const mults_line = (mults) => !mults || !mults.some(m => m) ? null
+    : MULTS_PREFIX + TABLE.version + ":" + mults.map(m => m ? m.map(v => v === null ? "" : String(v)).join("/") : "").join(",");
+// what the game scales a spot by with no multiplier set: the client's Factors(); unknown for a bonus read
+const zone_factors = (p, r) => {
+    if(r === null)
+        return [1, 1]
+    let strength = TABLE.zones && TABLE.zones[p.zone], home = !is_bonus(r) && variants[r].home
+    return strength && home ? [0, 1].map(k => Math.min(4, Math.max(0.25, strength[k] / home[k]))) : null
+};
 
 const marker_icon = (kind, selected) => Leaflet.divIcon({
     className: "enemy-marker" + (selected ? " enemy-marker-selected" : ""), iconSize: [14, 14],
@@ -81,8 +111,28 @@ class EnemyRow extends React.PureComponent {
         let n = parseInt(ev.target.value, 10)
         this.props.onChange(this.props.p.i, isNaN(n) || n < 0 ? "b0" : `b${n}`)
     }
+    // typed freely, read on blur or Enter; a blank or a bad number goes back to the zone's
+    setMult = (side, ev) => {
+        let v = Number(ev.target.value)
+        let pair = [...(this.props.m || [null, null])]
+        pair[side] = ev.target.value.trim() === "" || !isFinite(v) || v <= 0 ? null : v
+        this.props.onMult(this.props.p.i, pair[0] === null && pair[1] === null ? null : pair)
+        ev.target.value = pair[side] === null ? "" : String(pair[side])
+    }
+    mult_input = (side, label, zone) => {
+        let set = this.props.m ? this.props.m[side] : null
+        return (
+            <label className="enemy-mult" title={`${label} multiplier for this spot. Blank uses the zone's${zone ? ` (×${zone[side].toFixed(2)})` : ""}; a number replaces it.`}
+                   onClick={e => e.stopPropagation()}>
+                {label}×<Input key={set === null ? "zone" : set} type="text" inputMode="decimal" bsSize="sm" defaultValue={set === null ? "" : set}
+                               placeholder={zone ? zone[side].toFixed(2) : "zone"} className={set === null ? "" : "enemy-mult-set"}
+                               onBlur={e => this.setMult(side, e)} onKeyDown={e => { if(e.key === "Enter") e.target.blur() }}/>
+            </label>
+        )
+    }
     render() {
         let {p, r, selected, onSelect, onChange, styles} = this.props
+        let zone = zone_factors(p, r)
         let kind = roll_kind(p, r)
         let options = [{label: `Vanilla (${p.kind})`, value: "vanilla"}].concat(kinds_for(p).map(k => ({label: k, value: k})), {label: "Dynamic (RB id)", value: "bonus"})
         return (
@@ -103,6 +153,10 @@ class EnemyRow extends React.PureComponent {
                         <Button size="sm" color="secondary" outline onClick={e => { e.stopPropagation(); onChange(p.i, next_variant(r, 1)) }}>▶</Button>
                     </span>
                 ) : null}
+                <span className="enemy-mults">
+                    {this.mult_input(0, "hp", zone)}
+                    {this.mult_input(1, "dmg", zone)}
+                </span>
             </div>
         )
     }
@@ -115,9 +169,19 @@ class EnemyPanel extends React.Component {
         rolls[i] = r
         this.props.onChange(rolls)
     }
+    setMult = (i, m) => {
+        let mults = [...(this.props.mults || placements.map(() => null))]
+        mults[i] = m
+        this.props.onMults(mults)
+    }
+    resetAll = () => {
+        this.props.onChange(vanilla_rolls())
+        if(this.props.mults)
+            this.props.onMults(null)
+    }
     toggleScene = (scene) => this.setState(prev => ({open: {...prev.open, [scene]: !prev.open[scene]}}))
     render() {
-        let {rolls, selected, onSelect, onDone, styles, player_select} = this.props
+        let {rolls, mults, selected, onSelect, onDone, styles, player_select} = this.props
         let {filter} = this.state
         let match = filter.trim().toLowerCase()
         let shown = placements.filter(p => !match || row_label(p).toLowerCase().includes(match) || roll_kind(p, (rolls || [])[p.i] === undefined ? null : rolls[p.i]).toLowerCase().includes(match))
@@ -129,12 +193,12 @@ class EnemyPanel extends React.Component {
                 <hr style={{backgroundColor: 'gray', height: 2}}/>
                 <div className="box-panel-head">
                     <span className="box-panel-title">Enemies</span>
-                    <span className="box-panel-count">{changed_count(rolls)}</span>
+                    <span className="box-panel-count">{changed_count(rolls, mults)}</span>
                     {player_select}
                     <Button color="secondary" className="box-panel-done" onClick={onDone}>Done</Button>
                 </div>
                 <div className="box-buttons">
-                    <Button color="secondary" disabled={!changed_count(rolls)} onClick={() => this.props.onChange(vanilla_rolls())}
+                    <Button color="secondary" disabled={!changed_count(rolls, mults)} onClick={this.resetAll}
                             title="Reset all enemy location assignments to default.">Reset all</Button>
                     <Input className="enemy-filter" placeholder="Filter by scene, coordinates or kind" value={filter}
                            onChange={e => this.setState({filter: e.target.value})}/>
@@ -143,7 +207,7 @@ class EnemyPanel extends React.Component {
                 <div className="enemy-list">
                     {scenes.map(({scene, rows}) => {
                         let open = match || this.state.open[scene] || scene === selected_scene
-                        let changed = rows.filter(p => rolls && rolls[p.i] !== null).length
+                        let changed = rows.filter(p => (rolls && rolls[p.i] !== null) || (mults && mults[p.i])).length
                         return (
                             <div key={scene}>
                                 <div className="enemy-scene" onClick={() => this.toggleScene(scene)}>
@@ -151,8 +215,8 @@ class EnemyPanel extends React.Component {
                                     <span className="enemy-scene-count">{changed ? `${changed} changed of ` : ""}{rows.length}</span>
                                 </div>
                                 {open ? rows.map(p => (
-                                    <EnemyRow key={p.i} p={p} r={rolls ? rolls[p.i] : null} selected={p.i === selected}
-                                              onSelect={onSelect} onChange={this.setRoll} styles={styles}/>
+                                    <EnemyRow key={p.i} p={p} r={rolls ? rolls[p.i] : null} m={mults ? mults[p.i] : null} selected={p.i === selected}
+                                              onSelect={onSelect} onChange={this.setRoll} onMult={this.setMult} styles={styles}/>
                                 )) : null}
                             </div>
                         )
@@ -164,4 +228,4 @@ class EnemyPanel extends React.Component {
     }
 }
 
-export {EnemyPanel, enemy_markers, parse_rolls, rolls_line, vanilla_rolls, changed_count};
+export {EnemyPanel, enemy_markers, parse_rolls, rolls_line, vanilla_rolls, changed_count, parse_mults, mults_line, MULTS_PREFIX};

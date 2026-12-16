@@ -412,6 +412,8 @@ class SeedGenParams(ndb.Model):
     enemy_opts = ndb.JsonProperty()
     # {world: [variant index or None per placement]}: what each placeholder spawns (seedbuilder.enemyroll)
     enemy_rolls = ndb.JsonProperty()
+    # {world: [None or [hp, dmg] per placement]}: a plando's multipliers (seedbuilder.enemymults)
+    enemy_mults = ndb.JsonProperty()
     item_pool = ndb.JsonProperty()
     pool_preset = ndb.StringProperty()
     bingo_lines = ndb.IntegerProperty(default=3)
@@ -465,6 +467,7 @@ class SeedGenParams(ndb.Model):
             plando_spoiler_key = plando.key if plando.spoiler else None,
             # the rolls its fill made; a plando without them rolls from its name
             enemy_rolls = getattr(plando, "enemy_rolls", None) or None,
+            enemy_mults = getattr(plando, "enemy_mults", None) or None,
             )
         params.sync = MultiplayerOptions()
         params.sync.enabled = plando.players > 1
@@ -843,6 +846,10 @@ class SeedGenParams(ndb.Model):
             from seedbuilder.enemyroll import roll
             rolls = (self.enemy_rolls or {}).get(str(world)) or roll(self.seed, world, getattr(view, "enemy_opts", None))
             outlines.append(rolls_line(rolls))
+            mults = (self.enemy_mults or {}).get(str(world))
+            if mults:
+                from seedbuilder.enemymults import meta_line as mults_line
+                outlines.append(mults_line(mults))
         seed_data = self.ap_named(self.get_seed_data(player), player, game_id)
         # an EN line's zone is None (it rides in field 3); other fields may be empty
         outlines += ["|".join(p for p in line if p is not None) for line in seed_data]
