@@ -175,9 +175,23 @@ class EnemyOptions(unittest.TestCase):
 
     def test_the_cli_seed_carries_the_line(self):
         seed = cli_lines(["--enemy-rando", "--open-world", "--enemy-opts", "hp=0.5-2;pool=Frogs+Slimes;walkers=off;respawn=0.5-1"])["randomizer0.bfr"]
-        self.assertIn("//Enemies=pool=Frogs+Slimes;hp=0.5-2;respawn=0.5-1;walkers=off", seed)
+        self.assertIn("//Enemies=pool=Frogs+Slimes;hp=0.5-2;respawn=0.5-1;walkers=off;floors=on", seed)
         plain = cli_lines(["--enemy-rando", "--open-world"])["randomizer0.bfr"]
-        self.assertFalse(any(l.startswith("//Enemies=") for l in plain))
+        self.assertEqual([l for l in plain if l.startswith("//Enemies=")], ["//Enemies=floors=on"])
+        self.assertFalse(any(l.startswith("//Enemies=") for l in cli_lines(["--open-world"])["randomizer0.bfr"]))
+
+    def test_floors_are_on_only_where_the_line_says_so(self):
+        from seedbuilder import enemyopts
+        self.assertEqual(enemyopts.meta_line({}, floors=True), "//Enemies=floors=on")
+        self.assertEqual(enemyopts.meta_line(enemyopts.PRESETS["Mild"], floors=True),
+                         enemyopts.meta_line(enemyopts.PRESETS["Mild"]) + ";floors=on")
+        self.assertEqual(enemyopts.parse_meta("//Enemies=walkers=off;floors=on"), {"walkers": "off", "floors": "on"})
+        # a line from before the key, or without it, means off
+        self.assertEqual(enemyopts.parse_meta("//Enemies=walkers=off"), {"walkers": "off"})
+        self.assertIsNone(enemyopts.normalize({"floors": "off"}))
+        # never a page option
+        self.assertNotIn(enemyopts.FLOORS, enemyopts.SWITCHES)
+        self.assertFalse(any(enemyopts.FLOORS in p for p in enemyopts.PRESETS.values()))
 
 
 class EnemyOptionsDownload(unittest.TestCase):
@@ -210,6 +224,26 @@ class EnemyOptionsDownload(unittest.TestCase):
         self.assertIn("//Enemies=pool=Frogs;walkers=off", p.get_seed(1).splitlines())
         p.enemy_opts = None
         self.assertFalse(any(l.startswith("//Enemies=") for l in p.get_seed(1).splitlines()))
+        # a seed generated with floors keeps them on every download
+        p.enemy_floors = True
+        self.assertIn("//Enemies=floors=on", p.get_seed(1).splitlines())
+
+    def test_a_new_seed_has_floors_and_a_stored_one_keeps_its_line(self):
+        from seedbuilder.seedparams import SeedGenParams
+        from test.box_preplacement_test import POOL
+        blob = {"seed": "floors", "paths": ["casual-core"], "variations": ["EnemyRando"], "itemPool": POOL, "selectedPool": "Custom"}
+        with mock.patch.object(SeedGenParams, "put", lambda self: None):
+            new = SeedGenParams.from_json(blob, store=False)
+            self.assertTrue(new.generate(store=False))
+        self.assertIn("//Enemies=floors=on", new.get_seed(1, include_sync=False).splitlines())
+        stored = SeedGenParams.from_json(blob, store=False)
+        stored.spoilers, stored.placements = new.spoilers, new.placements
+        self.assertFalse(any(l.startswith("//Enemies=") for l in stored.get_seed(1, include_sync=False).splitlines()))
+        # a plando fill plays as a plando
+        with mock.patch.object(SeedGenParams, "put", lambda self: None):
+            fill = SeedGenParams.from_json(blob, store=False)
+            self.assertTrue(fill.generate(store=False, floors=False))
+        self.assertFalse(any(l.startswith("//Enemies=") for l in fill.get_seed(1, include_sync=False).splitlines()))
 
     def test_a_world_preset_at_standard_options_does_not_take_world_ones(self):
         from types import SimpleNamespace
@@ -248,6 +282,8 @@ class EnemyOptionsDownload(unittest.TestCase):
             SeedGenParams.put = put
         params.tracking = False
         self.assertIn(enemyroll.meta_line(enemyroll.roll("En", 1, None)), params.get_seed(1).splitlines())
+        # a plando plays without floors
+        self.assertFalse(any(l.startswith("//Enemies=") for l in params.get_seed(1).splitlines()))
 
     def test_a_plando_downloads_the_rolls_its_fill_made(self):
         from models import Seed

@@ -412,6 +412,8 @@ class SeedGenParams(ndb.Model):
     enemy_opts = ndb.JsonProperty()
     # {world: [variant index or None per placement]}: what each placeholder spawns (seedbuilder.enemyroll)
     enemy_rolls = ndb.JsonProperty()
+    # the //Enemies= line says floors=on; None on a game stored before there were any
+    enemy_floors = ndb.BooleanProperty(indexed=False)
     # {world: [None or [hp, dmg] per placement]}: a plando's multipliers (seedbuilder.enemymults)
     enemy_mults = ndb.JsonProperty()
     item_pool = ndb.JsonProperty()
@@ -459,6 +461,7 @@ class SeedGenParams(ndb.Model):
             players = plando.players,
             tracking = tracking,
             is_plando=True, 
+            enemy_floors=False,
             plando_flags = plando.flags,
             placements = plando.placements,
             boxes = plando.boxes,
@@ -737,7 +740,9 @@ class SeedGenParams(ndb.Model):
         return out
 
 
-    def generate(self, preplaced={}, store=True):
+    def generate(self, preplaced={}, store=True, floors=True):
+        # floors: the seed plays the enemy minimums; a plando fill's doesn't, since it plays as a plando
+        self.enemy_floors = floors
         if self.placements:
             preplaced = {}
             for placement in self.placements:
@@ -837,7 +842,7 @@ class SeedGenParams(ndb.Model):
         if Variation.ENEMY_RANDO in view.variations:
             from seedbuilder.enemyopts import meta_line as enemies_line
             from seedbuilder.enemyroll import meta_line as rolls_line
-            enemies = enemies_line(getattr(view, "enemy_opts", None))
+            enemies = enemies_line(getattr(view, "enemy_opts", None), floors=self.enemy_floors)
             if enemies:
                 outlines.append(enemies)
             # clones and races all play world 1's rolls

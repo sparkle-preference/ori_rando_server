@@ -230,7 +230,8 @@ def header_problems(run, world, players):
     if Variation.ENEMY_RANDO in view.variations:
         opts = getattr(view, "enemy_opts", None)
         metas = [l for l in lines if l.startswith("//Enem")]
-        want = [m for m in (enemyopts.meta_line(opts), enemyroll.meta_line(enemyroll.roll(seed, world, opts))) if m]
+        floors = enemyopts.floors_on(opts, run.params.enemy_floors)
+        want = [m for m in (enemyopts.meta_line(opts, floors), enemyroll.meta_line(enemyroll.roll(seed, world, opts))) if m]
         if sorted(metas) != sorted(want):
             out.append("enemy meta lines %s, a fresh roll gives %s" % ([m[:40] for m in metas], [m[:40] for m in want]))
     return out

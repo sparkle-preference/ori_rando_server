@@ -35,6 +35,8 @@ class CLISeedParams(object):
         pass
 
     world_settings = []
+    # a generated seed plays the enemy minimums
+    enemy_floors = True
 
     def put(self):
         pass # this is stupid as fuck but it does work.

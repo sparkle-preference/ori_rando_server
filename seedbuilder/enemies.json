@@ -1,4 +1,5 @@
 {"version": "8117e403",
+ "floors": {"dashOwlEnemy": {"MaxDistanceFromStartPosition": 45}, "fastSpitterEnemy": {"SeePlayerDistance": 25}, "spitterEnemy": {"SeePlayerDistance": 20}, "mortarWormEnemy": {"Range": 40}, "mortarWormFireEnemy": {"Range": 40}, "floatTurretEnemyFire": {"TriggerDistance": 23}, "jumperEnemy": {"ChargeRange": 18, "JumpDistance": 10, "GroundStompDamage": 10}, "dropSlugEnemy": {"DropDistance": 20}},
  "kinds": [
   {"name": "Fronkeys", "spots": ["floor", "roof", "wall"], "flags": ["bash", "drowns"], "weight": 2, "prefabs": ["jumperEnemy"]},
   {"name": "Frogs", "spots": ["floor", "roof", "wall", "water"], "flags": ["bash"], "weight": 2, "prefabs": ["spitterEnemy", "fastSpitterEnemy"]},

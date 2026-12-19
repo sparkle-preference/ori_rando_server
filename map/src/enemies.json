@@ -1,5 +1,6 @@
 {"version": "8117e403",
  "zones": {"forlornRuins": [1.534, 1.188], "ginsoTree": [0.875, 0.811], "hollowGrove": [0.751, 1.139], "mangrove": [0.567, 1.294], "mistyWoods": [1.284, 1.046], "moonGrotto": [0.71, 1.194], "mountHoru": [1.038, 1.473], "sorrowPass": [1.246, 1.015], "sunkenGlades": [0.482, 0.653], "thornfeltSwamp": [0.646, 1.019], "valleyOfTheWind": [0.924, 0.931]},
+ "floors": {"dashOwlEnemy": {"MaxDistanceFromStartPosition": 45}, "fastSpitterEnemy": {"SeePlayerDistance": 25}, "spitterEnemy": {"SeePlayerDistance": 20}, "mortarWormEnemy": {"Range": 40}, "mortarWormFireEnemy": {"Range": 40}, "floatTurretEnemyFire": {"TriggerDistance": 23}, "jumperEnemy": {"ChargeRange": 18, "JumpDistance": 10, "GroundStompDamage": 10}, "dropSlugEnemy": {"DropDistance": 20}},
  "kinds": [
   {"name": "Fronkeys", "spots": ["floor", "roof", "wall"]},
   {"name": "Frogs", "spots": ["floor", "roof", "wall", "water"]},

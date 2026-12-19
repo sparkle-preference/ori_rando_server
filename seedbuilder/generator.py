@@ -1912,7 +1912,7 @@ class SeedGenerator:
         for p in self.multi_ps():
             metas = [keytiers_meta(self.params, p)]  # None outside AP mode
             if self.var(Variation.ENEMY_RANDO, p):
-                metas.append(enemyopts.meta_line(getattr(self.params_for(p), "enemy_opts", None)))
+                metas.append(enemyopts.meta_line(getattr(self.params_for(p), "enemy_opts", None), floors=self.params.enemy_floors))
             if p in self.enemy_rolls:
                 metas.append(enemyroll.meta_line(self.enemy_rolls[p]))
             for meta in filter(None, metas):

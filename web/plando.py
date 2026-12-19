@@ -221,7 +221,8 @@ def plando_fillgen():
     cap = player_cap_problem(params)
     if cap:
         return text_resp(cap, 409)
-    if not params.generate(preplaced=preplaced):
+    # the editor keeps the fill's rolls but not its //Enemies= line, so its logic counts no enemy minimums
+    if not params.generate(preplaced=preplaced, floors=False):
         return code_resp(422)
     worlds = range(1, params.players + 1) if params.sync.mode == MultiplayerGameType.MULTIWORLD else [1]
     return json_resp({str(p): params.get_seed(p) for p in worlds})

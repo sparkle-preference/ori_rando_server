@@ -6,11 +6,13 @@ KINDS = ["Fronkeys", "Frogs", "Slimes", "Banelings", "DropSlugs", "Worms", "Rhin
 MODES = ("zone", "vanilla")
 ARENAS = ("hp", "kind")
 SWITCHES = ("pools", "flyingfish", "walkers", "shootercap", "wilhelm")  # wilhelm: no page row; on keeps his cliff vanilla
+# no page row either: on for every generated seed but a plando fill's, so stored seeds and plandos play as they did
+FLOORS = "floors"
 
 # key -> default; an absent key on the line means this
 DEFAULTS = {
     "pool": KINDS, "keep": [], "hp": "zone", "dmg": "zone", "respawn": "vanilla", "arena": "hp",
-    "pools": "on", "flyingfish": "off", "walkers": "on", "shootercap": "on", "wilhelm": "off",
+    "pools": "on", "flyingfish": "off", "walkers": "on", "shootercap": "on", "wilhelm": "off", FLOORS: "off",
 }
 # key -> (named modes, highest factor a range may reach, its name in a refusal); respawn only ever speeds up
 RANGED = {"hp": (MODES, 4, "health"), "dmg": (MODES, 4, "damage"), "respawn": (("vanilla",), 1, "respawn")}
@@ -50,7 +52,7 @@ def normalize(opts):
             out[key] = value
         elif key == "arena" and value in ARENAS and value != DEFAULTS[key]:
             out[key] = value
-        elif key in SWITCHES and value in ("on", "off") and value != DEFAULTS[key]:
+        elif key in SWITCHES + (FLOORS,) and value in ("on", "off") and value != DEFAULTS[key]:
             out[key] = value
     return out or None
 
@@ -67,13 +69,19 @@ def problem(opts):
     return None
 
 
-def meta_line(opts):
-    """The //Enemies= line for a world, or None when every option is the default."""
-    opts = normalize(opts)
+def floors_on(opts, floors=False):
+    """Whether a world plays the enemy minimums: its line says floors=on, from the seed (floors) or its own options."""
+    return bool(floors) or (normalize(opts) or {}).get(FLOORS) == "on"
+
+
+def meta_line(opts, floors=False):
+    """The //Enemies= line for a world, or None when every option is the default; floors=on raises a rolled enemy's
+    settings to enemies.json's floors."""
+    opts = dict(normalize(opts) or {}, **({FLOORS: "on"} if floors_on(opts, floors) else {}))
     if not opts:
         return None
     parts = []
-    for key in ("pool", "keep", "hp", "dmg", "respawn", "arena") + SWITCHES:
+    for key in ("pool", "keep", "hp", "dmg", "respawn", "arena") + SWITCHES + (FLOORS,):
         if key in opts:
             value = opts[key]
             parts.append("%s=%s" % (key, "+".join(value) if isinstance(value, list) else value))

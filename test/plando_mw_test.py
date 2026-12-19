@@ -260,7 +260,8 @@ class FillGenRouteTests(unittest.TestCase):
         p = SeedGenParams(players=players)
         p.sync = MultiplayerOptions()
         p.sync.mode = mode
-        p.generate = lambda preplaced=None: True
+        self.generated = []
+        p.generate = lambda preplaced=None, **kw: self.generated.append(kw) or True
         p.get_seed = lambda player=1, **kw: "seed for world %s" % player
         return p
 
@@ -269,6 +270,11 @@ class FillGenRouteTests(unittest.TestCase):
         res = self.client.get("/plando/fillgen?fass=919772:SK0")
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.get_json(), {"1": "seed for world 1"})
+
+    def test_a_fill_plays_as_a_plando_without_the_enemy_minimums(self):
+        self.params = self._params()
+        self.assertEqual(self.client.get("/plando/fillgen?fass=919772:SK0").status_code, 200)
+        self.assertEqual(self.generated, [{"floors": False}])
 
     def test_a_multiworld_fill_answers_every_world(self):
         self.params = self._params(players=3, mode=MultiplayerGameType.MULTIWORLD)
