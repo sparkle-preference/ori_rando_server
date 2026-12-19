@@ -5,6 +5,7 @@ import {parse_box_line, box_line, is_box_gone, box_hidden, box_color, box_flag_o
     box_flags_from_chips, box_has_flag, describe_flag, flag_completions, flag_menu, new_box, BOX_COLORS, compact_boxes,
     parse_box_paste, paste_boxes, box_search, parse_shape, box_shape_kind, box_winds, box_rings, box_holds, move_box,
     box_points, set_point, nearest_side, insert_point, remove_point, tidy_shape, reshape_box, add_loop} from "../map/src/boxes.js"
+import {multipickup_problem, seed_multipickup_problems} from "../map/src/multipickup.js"
 
 const model = (b) => ({flags: b.flags, box: b.box, color: b.color, give: b.give})
 const parsed = (line) => model(parse_box_line(line))
@@ -424,6 +425,21 @@ test("multipickup pieces are renumbered and repacked with their escapes", () => 
     let out = compact_boxes(HOLEY(), [here("MU|SK/0/BM/4=1/EX/15"), here("RP|BM/2/SH/a//b"), here("RG|EX/1/BM/0")])
     assert.deepEqual(out.problems, [])
     assert.deepEqual(out.pickups, ["MU|SK/0/BM/2=1/EX/15", "RP|BM/1/SH/a//b", "RG|EX/1/BM/0"])
+})
+
+test("a multipickup is broken where a piece's code isn't a code, or when the last piece has no value", () => {
+    assert.equal(multipickup_problem("SK/0/BM/4=1/SH/a//b"), null)
+    assert.equal(multipickup_problem(""), null)
+    assert.equal(multipickup_problem("BM/622=0//RI/101=5/BM/14=0"), 13)
+    assert.equal(multipickup_problem("RI/109=0BM/621=0/BM/622=0"), 11)
+    assert.equal(multipickup_problem("SK/0/SK"), 5)
+})
+
+test("an imported seed's broken multipickups are found by line, in boxes, placements and MW lines", () => {
+    let seed = ["MU|header", "//EnemyRolls=MU|a", "-280256|MU|SK/0/EX/15|Glades", "BX|ritem|0,0,1,1|none|MU|SH/hi/BM/0=0//SK/3",
+                "919772|RP|SK//0|Glades", "-280256|MW|2,1,MU,SK/0/EV|Glades", "BX|item|0,0,1,1|none|SK|0"].join("\r\n")
+    assert.deepEqual(seed_multipickup_problems(seed).map(b => [b.line, b.near]),
+                     [[4, "H/hi/BM/0=0//SK/3"], [5, "SK//0"], [6, "SK/0/EV"]])
 })
 
 test("only the box number moves: {slot} and comparisons after = are slots", () => {

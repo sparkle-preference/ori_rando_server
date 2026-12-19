@@ -13,6 +13,7 @@ import {BOX_TOMBSTONE, is_box_gone, box_hidden, new_box, parse_box_line, box_lin
         box_search, parse_box_paste, paste_boxes, box_winds, box_rings, box_holds, move_box, box_points, set_point,
         nearest_side, insert_point, remove_point, tidy_shape} from './boxes.js';
 import {BoxRow, SHAPE_TIP} from './boxrow.js';
+import {seed_multipickup_problems} from './multipickup.js';
 import {EnemyPanel, enemy_markers, parse_rolls, rolls_line} from './enemies.js';
 import {draft_key, read_draft, write_draft, remove_draft, draft_hash, draft_offer, draft_saved, time_ago} from './plando_draft.js';
 import {download, picks_by_type, picks_by_loc, picks_by_zone, picks_by_area, zones, PickupMarkersList, get_icon, 
@@ -1271,6 +1272,16 @@ class PlandoBuiler extends React.Component {
         display_import: which === "import" && !prev.display_import,
         display_fill: which === "fill" && !prev.display_fill,
     }));
+    warnMultipickups = (text) => {
+        let bad = seed_multipickup_problems(text), shown = bad.slice(0, 5)
+        if(!bad.length)
+            return
+        NotificationManager.warning(<div>
+            {shown.map(b => <div key={b.line}>Line {b.line}: <span style={{fontFamily: "monospace", wordBreak: "break-all"}}>…{b.near}…</span></div>)}
+            {bad.length > shown.length && <div>and {bad.length - shown.length} more</div>}
+            <div>A // stands for one /, so look for a slash too many or too few.</div>
+        </div>, "Broken multipickups", 30000)
+    };
     toggleImport = () => {
         if(dev)
             console.log(this.state)
@@ -1824,7 +1835,7 @@ class PlandoBuiler extends React.Component {
                                        import_overwrite,
                                        event => this.setState({import_overwrite: event.target.checked}))}
                         </div>
-                        <textarea id="import-seed-area" className="form-control" placeholder="Paste Seed Here" value={this.state.seed_in} onChange={event => {this.parseUploadedSeed(event.target.value, null, import_overwrite) ; this.toggleImport() }} />
+                        <textarea id="import-seed-area" className="form-control" placeholder="Paste Seed Here" value={this.state.seed_in} onChange={event => {this.warnMultipickups(event.target.value); this.parseUploadedSeed(event.target.value, null, import_overwrite) ; this.toggleImport() }} />
                     </Collapse>
                     <Collapse isOpen={this.state.display_fill}>
                         <div id="fill-params">
