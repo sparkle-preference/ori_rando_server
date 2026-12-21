@@ -499,6 +499,27 @@ test("a read of a deleted box or past the end is a problem, and that tombstone s
     assert.equal(lines_of(out)[1][1], "BX|tombstone|0,0,0,0")
 })
 
+test("a range closes up around the boxes it still has", () => {
+    let out = compact_boxes(HOLEY(), [here("BM|0..4=0"), here("BM|1..3"), here("BR|2..6+=1,{B4.y}"), here("BR|0 .. 1-=1,1"),
+                                      here("MU|BM/3..4=0/SK/0"), here("BM|0..0")])
+    assert.deepEqual(out.problems, [])
+    assert.deepEqual(out.pickups, ["BM|0..2=0", "BM|1", "BR|1..2+=1,{B2.y}", "BR|0-=1,1", "MU|BM/2=0/SK/0", "BM|0..0"])
+})
+
+test("a range that runs past the end, backwards or over deleted boxes only is a problem", () => {
+    for(let value of ["BM|2..7=0", "BM|0..99999999999", "BM|4..2", "BM|5..6=1", "BR|1..1+=1,1", "BM|0..1+=1", "BM|0-2=1", "BM|0..{8000}"])
+        assert.equal(compact_boxes(HOLEY(), [here(value)]).problems.length, 1, value)
+    assert.equal(lines_of(compact_boxes(HOLEY(), [here("BM|5..6=1")]))[1].length, 5)
+})
+
+test("a box number worked out in game is a problem wherever it is read", () => {
+    for(let value of ["BM|{8000}=1", "BM|{8000}", "BR|{8000}+12+=0,-0.5", "BM|0={B{8000}}", "SH|at {b{8000}+1.x}", "RI|8001=({B{8000}.y}<-50)",
+                      "MU|SK/0/BM/{8000}=1", "RI|8001={B2+{8000}*2.r}"])
+        assert.equal(compact_boxes(HOLEY(), [here(value)]).problems.length, 1, value)
+    for(let free of ["BM|2={8000}", "SH|{Bob has {8000}}", "RI|8000={B2}+{8001}", "SH|a {8000} {B2.x}"])
+        assert.deepEqual(compact_boxes(HOLEY(), [here(free)]).problems, [], free)
+})
+
 test("a BR without a box number, or an offset without =, is a problem", () => {
     for(let value of ["BR|x=1,2", "BR|4+", "BM|4+=1"])
         assert.equal(compact_boxes(HOLEY(), [here(value)]).problems.length, 1, value)

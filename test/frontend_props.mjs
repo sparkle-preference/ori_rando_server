@@ -261,6 +261,22 @@ test("compact_boxes keeps every BR and {Bn} read naming the box it named", () =>
 })
 
 // open bug: these pin today's output, so a fix fails them; delete them with the pipe_free filter above
+test("compact_boxes keeps a range on exactly the live boxes it held", () => {
+    check([compact_case, fc.nat(), fc.nat()], (c, a, b) => {
+        let {worlds, tags} = compact_world(c)
+        let live = worlds["1"].map((x, j) => j).filter(j => !is_box_gone(worlds["1"][j]))
+        let [lo, hi] = [a % worlds["1"].length, b % worlds["1"].length].sort((x, y) => x - y)
+        let held = live.filter(j => j >= lo && j <= hi)
+        fc.pre(held.length > 0)
+        let out = compact_boxes(worlds, [{value: `BR|${lo}..${hi}-=1,0`, world: "1", where: "A"}])
+        assert.deepEqual(out.problems, [])
+        let m = /^BR\|(\d+)(?:\.\.(\d+))?-=1,0$/.exec(out.pickups[0])
+        assert.ok(m, out.pickups[0])
+        let [from, to] = [m[1], m[2] || m[1]].map(Number)
+        assert.deepEqual(out.worlds["1"].slice(from, to + 1).map(x => tags[x._id]), held.map(j => "1:" + j))
+    }, 1000)
+})
+
 test("open bug: compact_boxes turns a pipe in a sibling's id into a slash", () => {
     let worlds = {1: ["BX|kill|0,0,1,1", "BX|tombstone|0,0,0,0", "BX|item|2,0,3,1"].map(parse_box_line)}
     assert.equal(compact_boxes(worlds, [{value: "MU|BM/2/SH/a|b", world: "1", where: "A"}]).pickups[0], "MU|BM/1/SH/a/b")

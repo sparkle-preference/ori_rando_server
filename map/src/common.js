@@ -56,6 +56,9 @@ function pickup_label(code, id) {
     return pickup_name(code, id)
 }
 
+const BOX_RANGE = /^\s*\d+\s*\.\.\s*\d+\s*$/
+const boxes_named = (s) => (BOX_RANGE.test(s) ? "Boxes " : "Box ") + s
+
 function pickup_name(code, id) {
     let upgrade_names = {};
     stuff_by_type["Upgrades"].forEach(s => {
@@ -144,26 +147,26 @@ function pickup_name(code, id) {
         case "BM": {
             let s = String(id), eq = s.indexOf("=")
             if(eq < 0)
-                return "Box " + s + ": flip"
-            let n = s.slice(0, eq), v = s.slice(eq + 1).trim()
+                return boxes_named(s) + ": flip"
+            let n = boxes_named(s.slice(0, eq)), v = s.slice(eq + 1).trim()
             let slot = /^\{\s*(\d+)\s*\}$/.exec(v)
             if(slot)
-                return "Box " + n + ": on if slot " + slot[1] + " is set"
+                return n + ": on if slot " + slot[1] + " is set"
             if(/^[+-]?\d+$/.test(v))
-                return "Box " + n + (parseInt(v, 10) > 0 ? ": on" : ": off")
-            return "Box " + n + ": on if " + v
+                return n + (parseInt(v, 10) > 0 ? ": on" : ": off")
+            return n + ": on if " + v
         }
         case "BR": {
             let s = String(id), eq = s.indexOf("=")
             if(eq < 0)
-                return "Box " + s.trim() + ": back to its spot"
+                return boxes_named(s.trim()) + (BOX_RANGE.test(s) ? ": back to their spots" : ": back to its spot")
             let lhs = s.slice(0, eq).trim(), op = /[+-]$/.test(lhs) ? lhs.slice(-1) : ""
             let [x, y, r] = [0, 1, 2].map(i => (s.slice(eq + 1).split(",")[i] || "").trim() || "0")
-            let n = op ? lhs.slice(0, -1).trim() : lhs
+            let n = boxes_named(op ? lhs.slice(0, -1).trim() : lhs)
             if(op && x === "0" && y === "0" && r !== "0")
-                return "Box " + n + ": turn by " + (op === "-" ? "-(" + r + ")" : r) + "°"
+                return n + ": turn by " + (op === "-" ? "-(" + r + ")" : r) + "°"
             let turn = r === "0" ? "" : op === "" ? ", turned " + r + "°" : op === "+" ? ", turning " + r + "°" : ", turning -(" + r + ")°"
-            return "Box " + n + (op === "" ? ": move to " : ": move by ") + (op === "-" ? "-(" + x + ", " + y + ")" : x + ", " + y) + turn
+            return n + (op === "" ? ": move to " : ": move by ") + (op === "-" ? "-(" + x + ", " + y + ")" : x + ", " + y) + turn
         }
         case "AP":
             return id;   // a foreign game's item, named by the room that sent it

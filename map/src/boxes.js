@@ -486,6 +486,8 @@ const MULTI_CODES = ["MU", "RP", "RG"]
 const BOX_STATE_SLOTS = [[1700, 1999]]
 // {Bn}, {Bn.x}, {Bn.y}, {Bn.xi}, {Bn.yi} and {Bn.r} read box n wherever a slot read goes
 const BOX_READ = /(\{\s*[Bb])([0-9]+)((?:\.(?:[XxYy][Ii]?|[Rr]))?\s*\})/g
+// {B{8000}.x}: a box number worked out in game, which nothing here can renumber
+const COMPUTED_READ = /\{\s*b(?:[\d\s.()+\-*/%]|sin|cos)*\{/i
 const BOX_CODES = ["BM", "BR"]
 
 function renumber_reads(text, map) {
@@ -495,7 +497,7 @@ function renumber_reads(text, map) {
     })
 }
 
-// a pickup as pieces, each with the world it runs in; a BM or BR names its box first, and any piece may read boxes
+// a pickup as pieces, each with the world it runs in; a BM or BR names box through last first, and any piece may read boxes
 function read_pickup(value, world, owner, where, spawn, box_item, problems) {
     let bar = (value || "").indexOf("|")
     if(bar < 0)
@@ -512,6 +514,10 @@ function read_pickup(value, world, owner, where, spawn, box_item, problems) {
             slots.push(parseInt(i, 10))
         slots.filter(n => BOX_STATE_SLOTS.some(([lo, hi]) => n >= lo && n <= hi)).forEach(n =>
             problems.push(`${where}: ${c}|${i} uses slot ${n}, which holds box state by box number`))
+        if(COMPUTED_READ.test(i) || (BOX_CODES.includes(c) && i.split("=")[0].includes("{"))) {
+            problems.push(`${where}: ${c}|${i} works out its box number in game, so renumbering would break it`)
+            return piece
+        }
         if(!BOX_CODES.includes(c))
             return piece
         let at = i.indexOf("@")
@@ -522,12 +528,17 @@ function read_pickup(value, world, owner, where, spawn, box_item, problems) {
             piece.world = tag.slice(1)
         let body = at < 0 ? i : i.slice(0, at)
         let eq = body.indexOf("=")
-        let head = /^\s*(\d+)\s*([+-]?)\s*$/.exec(eq < 0 ? body : body.slice(0, eq))
-        if(!head || (head[2] && (c !== "BR" || eq < 0))) {
+        let head = /^\s*(\d+)(?:\s*\.\.\s*(\d+))?\s*([+-]?)\s*$/.exec(eq < 0 ? body : body.slice(0, eq))
+        if(!head || (head[3] && (c !== "BR" || eq < 0))) {
             problems.push(`${where}: ${c}|${i} names no box number`)
             return piece
         }
-        return {...piece, box: parseInt(head[1], 10), rest: head[2] + (eq < 0 ? "" : body.slice(eq)) + tag}
+        let box = parseInt(head[1], 10), last = parseInt(head[2] === undefined ? head[1] : head[2], 10)
+        if(last < box) {
+            problems.push(`${where}: ${c}|${i}: a range goes from low to high`)
+            return piece
+        }
+        return {...piece, box: box, last: last, rest: head[3] + (eq < 0 ? "" : body.slice(eq)) + tag}
     })
     if(pieces.some(p => p.box !== undefined) && home !== String(world)) {
         if(by_piece)
@@ -542,8 +553,15 @@ function write_pickup(value, read, renumber) {
     let changed = false
     let parts = read ? read.pieces.map(p => {
         let map = renumber[p.world] || {}
-        let n = p.box === undefined ? undefined : map[p.box]
-        let id = renumber_reads(n === undefined || n === p.box ? p.id : n + p.rest, map)
+        let n = p.box === undefined ? undefined : map[p.box], last = n
+        if(p.last > p.box) {
+            // a range closes up around the boxes it still has
+            let kept = Object.keys(map).map(Number).filter(k => k >= p.box && k <= p.last)
+            n = map[kept[0]]
+            last = map[kept[kept.length - 1]]
+        }
+        let same = n === undefined || (n === p.box && last === p.last)
+        let id = renumber_reads(same ? p.id : (last > n ? n + ".." + last : n) + p.rest, map)
         if(id === p.id)
             return [p.code, p.id]
         changed = true
@@ -567,7 +585,17 @@ function compact_boxes(worlds, pickups) {
     let named = {}
     ;[...reads, ...Object.values(gives).flat()].forEach(r => r && r.pieces.forEach(p => {
         let boxes = worlds[p.world] || []
-        ;(p.box === undefined ? p.reads : [p.box, ...p.reads]).forEach(n => {
+        let own = p.box === undefined ? [] : [p.last]
+        if(p.last > p.box && p.last < boxes.length) {
+            // the game skips a range's deleted boxes, so only a range of nothing else is a problem
+            own = []
+            if(boxes.slice(p.box, p.last + 1).every(is_box_gone)) {
+                problems.push(`${r.where}: ${p.code}|${p.id} names boxes ${p.box}..${p.last}, which are all deleted`)
+                for(let n = p.box; n <= p.last; n++)
+                    named[p.world + ":" + n] = true
+            }
+        }
+        ;[...own, ...p.reads].forEach(n => {
             if(n >= boxes.length)
                 problems.push(`${r.where}: ${p.code}|${p.id}: world ${p.world} has no box ${n}`)
             else if(is_box_gone(boxes[n])) {
