@@ -47,6 +47,9 @@ class EnemyRollProps(unittest.TestCase):
             self.assertFalse(p["wet"] and "drowns" in kinds[kind]["flags"], where)
             self.assertFalse(o["flyingfish"] == "off" and kind == "Fish" and p["spot"] != "water", where)
             self.assertFalse(o["pools"] == "off" and p["spot"] == "water" and kind != "Fish", where)
+            # swarms walk: they take no flier's spot, and no flier takes theirs
+            self.assertFalse(kind == "Swarms" and p["spot"] not in ("floor", "rhino"), where)
+            self.assertFalse(p["kind"] == "Swarms" and kind in RANGED + ("Birds", "Fish"), where)
             role = (p["role"] or "").rstrip("!")
             if role == "keep":
                 self.assertTrue(same_family(kind, p["kind"]), where)

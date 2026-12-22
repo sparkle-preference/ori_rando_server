@@ -10,8 +10,10 @@ from test.cli_helpers import cli_lines
 
 SWAMP_WORM = "179076552 1311765353 1965435571 -714190241"       # thornfeltSwampB mortar puzzle
 BLACKROOT_FROG = "-1085265029 1116939093 62547864 -69710347"     # mangroveFallsGrenadeEscalation inner frog
+HORU_L2_SWARM = "-341316188 1075694208 -858880871 -508970103"  # mountHoruBigPushBlock, by the log over the lava
 GINSO_SPIDER = "-1263549180 1170154257 -1067946366 -187927078"  # ginsoTreeTurrets top-left
 GINSO_WORM = "-1125269552 1188639931 305142159 -383820321"      # the miniboss worm: a kill arena, free to roll
+FLIERS = ("Birds", "Elementals", "Spiders", "Fish")
 
 
 def rolled(seed="test", world=1, opts=None):
@@ -19,6 +21,16 @@ def rolled(seed="test", world=1, opts=None):
     rolls = enemyroll.roll(seed, world, opts)
     index = {p["guid"]: i for i, p in enumerate(t["placements"])}
     return t, rolls, lambda guid: None if rolls[index[guid]] is None else t["variants"][rolls[index[guid]]]
+
+
+def swarm_spot_kinds(opts, seeds):
+    """{placement index: the kinds that stood there} over these seeds, for each spot that held a swarm."""
+    t = enemyroll.table()
+    spots = {i: p["scene"] for i, p in enumerate(t["placements"]) if p["kind"] == "Swarms"}
+    # only the swarms' own scenes roll; the rest copies the blank
+    redo = ([None] * len(t["placements"]), set(spots.values()))
+    rolls = [enemyroll.roll(str(seed), 1, opts, None, redo) for seed in range(seeds)]
+    return {i: {"Swarms" if r[i] is None else t["variants"][r[i]]["kind"] for r in rolls} for i in spots}
 
 
 def parse_meta(line):
@@ -52,6 +64,14 @@ class TheRoll(unittest.TestCase):
             v = at(GINSO_SPIDER)
             self.assertIn(v["kind"], ("Spiders", "Elementals"), seed)
             self.assertNotEqual(v["prefab"], "floatingRockLaserEnemy", seed)
+
+    def test_nothing_that_breaks_the_log_over_the_lava_rolls_by_it(self):
+        t = enemyroll.table()
+        log = next(i for i, p in enumerate(t["placements"]) if p["guid"] == HORU_L2_SWARM)
+        for opts in (None, PRESETS["Chaos"]):
+            self.assertEqual(swarm_spot_kinds(opts, 40)[log], {"Slimes", "Rhinos", "Swarms"}, opts)
+        breakers = [k["name"] for k in t["kinds"] if k["name"] not in ("Slimes", "Rhinos", "Swarms")]
+        self.assertEqual(swarm_spot_kinds({"pool": breakers}, 40)[log], {"Swarms"})
 
     def test_the_ginso_miniboss_worm_is_free(self):
         kinds = {rolled(seed)[2](GINSO_WORM)["kind"] for seed in ("a", "b", "c", "d", "e", "f")}
@@ -97,17 +117,25 @@ class TheRoll(unittest.TestCase):
                 if r is not None and p["spot"] in ("roof", "wall", "air") and not p["floor"]:
                     self.assertNotIn(t["variants"][r]["kind"], ("Fronkeys", "Frogs", "Swarms"), (seed, p["scene"]))
 
-    def test_swarms_take_floors_and_never_another_fliers_spot(self):
+    def test_swarms_take_floor_and_rhino_spots_and_no_other(self):
         t = enemyroll.table()
-        spots = Counter()
-        for seed in range(40):
-            for opts in (None, PRESETS["Chaos"]):
-                for p, r in zip(t["placements"], enemyroll.roll(str(seed), 1, opts)):
-                    if r is not None and t["variants"][r]["kind"] == "Swarms":
-                        self.assertTrue(p["kind"] == "Swarms" or p["spot"] in ("floor", "rhino"), (seed, p["scene"]))
-                        spots[p["spot"]] += 1
-        self.assertGreater(spots["floor"], 0)
-        self.assertGreater(spots["air"], 0)
+        spots = set()
+        for opts in (None, PRESETS["Chaos"], dict(PRESETS["Chaos"], pool=["Swarms"])):
+            for seed in range(30):
+                spots |= {p["spot"] for p, r in zip(t["placements"], enemyroll.roll(str(seed), 1, opts))
+                          if r is not None and t["variants"][r]["kind"] == "Swarms"}
+        self.assertEqual(spots, {"floor", "rhino"})
+
+    def test_a_swarms_own_spot_rolls_swarms_and_never_a_flier(self):
+        loose = {"flyingfish": "on", "shootercap": "off"}
+        for opts in (None, PRESETS["Mild"], PRESETS["Chaos"], {"flyingfish": "on"}, {"shootercap": "off"}, dict(loose, walkers="off", pools="off")):
+            spots = swarm_spot_kinds(opts, 30)
+            for i, kinds in spots.items():
+                self.assertFalse(kinds & set(FLIERS), (opts, i))
+            self.assertIn("Swarms", set().union(*spots.values()), opts)
+        # a pool of nothing else leaves the swarm
+        for i, kinds in swarm_spot_kinds(dict(loose, pool=list(FLIERS)), 30).items():
+            self.assertEqual(kinds, {"Swarms"}, i)
 
     def test_drop_slimes_leave_the_roof_only_for_a_ceiling_without_a_role(self):
         t = enemyroll.table()
@@ -270,6 +298,16 @@ class TheRoll(unittest.TestCase):
         self.assertEqual(parse_meta(line), rolls)
         self.assertIsNone(parse_meta("//EnemyRolls=00000000:1,2"))
         self.assertIsNone(parse_meta("//Enemies=hp=zone"))
+
+    def test_a_stored_line_reads_whatever_a_spot_takes_now(self):
+        t = enemyroll.table()
+        first = lambda kind: next(i for i, v in enumerate(t["variants"]) if v["kind"] == kind)
+        swap = {"Swarms": first("Birds"), "Birds": first("Swarms")}
+        rolls = [swap.get(p["kind"]) for p in t["placements"]]
+        # the version stored seeds and shipped dlls carry: what a kind or a spot takes is no part of it
+        line = "//EnemyRolls=8117e403:" + ",".join("" if r is None else str(r) for r in rolls)
+        self.assertEqual(enemyroll.rolls_of(line), rolls)
+        self.assertEqual(enemyroll.meta_line(rolls), line)
 
 
 class TheSeedCarriesIt(unittest.TestCase):

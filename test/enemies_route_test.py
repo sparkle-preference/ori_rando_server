@@ -3,6 +3,7 @@ import json
 import unittest
 
 import main
+from seedbuilder import enemyroll
 from web import plando
 
 
@@ -16,3 +17,9 @@ class EnemiesJsonTestCase(unittest.TestCase):
         table = json.loads(res.get_data())
         self.assertTrue(table["version"] and table["variants"] and table["kinds"])
         self.assertTrue(all("x" in p and "y" in p and "scene" in p for p in table["placements"]))
+        # an editor offers kinds by the table the server rolls from
+        rolled = enemyroll.table()
+        self.assertEqual(table["version"], rolled["version"])
+        for key, fields in (("kinds", ("name", "spots")), ("variants", ("prefab", "kind")),
+                            ("placements", ("scene", "kind", "spot", "floor", "flat", "arena", "ceiling"))):
+            self.assertEqual([[row[f] for f in fields] for row in table[key]], [[row[f] for f in fields] for row in rolled[key]], key)
