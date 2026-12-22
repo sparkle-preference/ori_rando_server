@@ -1834,6 +1834,15 @@
      },
      {
       "reqs": [
+       "Glide",
+       "Stomp"
+      ],
+      "tags": [
+       "casualCore"
+      ]
+     },
+     {
+      "reqs": [
        "ChargeJump",
        "DoubleJump",
        "Dash",

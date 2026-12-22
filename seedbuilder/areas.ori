@@ -5485,6 +5485,7 @@ home: ChargeJumpDoorOpen -609 416
 -- anchored at the start of the spike cave, after the door has been opened
 	conn: ChargeJumpArea
 		casual Glide --@ ChargeJumpTreeFrog:fastSpitterEnemy
+		casual Glide Stomp
 		master ChargeJump TripleJump ChargeDash Health=4 UltraDefense
 		master Bash Grenade WallJump TripleJump ChargeDash Health=4 UltraDefense --@ ChargeJumpTreeFrog:fastSpitterEnemy
 		master Bash Grenade ChargeJump TripleJump Health=7 UltraDefense

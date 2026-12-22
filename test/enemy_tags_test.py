@@ -1393,16 +1393,16 @@ class RealTags(unittest.TestCase):
         self.assertTrue(bash("dashOwlEnemy", enemyroll.LASER))
         self.assertFalse(bash("fishEnemy", enemyroll.LASER))
 
-    def test_the_floor_by_the_charge_jump_door_needs_its_fast_spitter_or_a_charge_jump_with_a_dash_or_a_bashed_grenade(self):
+    def test_the_floor_by_the_charge_jump_door_needs_its_fast_spitter_a_stomp_or_a_charge_jump_with_a_dash_or_a_bashed_grenade(self):
         conn = self.meta["homes"]["ChargeJumpDoorOpen"]["conns"]["ChargeJumpArea"]
         # a Charge Jump hurts only what is ahead of Ori, so standing on a floor he has to be turned along it
-        self.assertEqual(self.paths("ChargeJumpDoorOpen", "ChargeJumpArea", ChargeJumpTreeFrog="acidSlugEnemy"),
-                         [tuple(p[1:]) for p in conn["paths"] if "ChargeJump" in p and ("Dash" in p or "Grenade" in p)])
-        frog, tags = slot(self.meta["enemy"]["names"]["ChargeJumpTreeFrog"]), enemytags.path_tags(lp.value for lp in presets["Casual"])
-        for seed in ("one", "two", "three", "four", "five"):
-            rolls = enemytags.roll_world(seed, 1, None, tags, enemytags.off_tokens(()), self.meta)
-            self.assertIn(rolls[frog], (None,) + tuple(i for i, v in enumerate(enemyroll.table()["variants"])
-                                                       if v["prefab"] == "fastSpitterEnemy"), seed)
+        opens = [("Glide", "Stomp")] + [tuple(p[1:]) for p in conn["paths"] if "ChargeJump" in p and ("Dash" in p or "Grenade" in p)]
+        self.assertEqual(self.paths("ChargeJumpDoorOpen", "ChargeJumpArea", ChargeJumpTreeFrog="acidSlugEnemy"), opens)
+
+    def test_any_enemy_may_stand_by_the_charge_jump_door_in_casual_and_standard(self):
+        frog = slot(self.meta["enemy"]["names"]["ChargeJumpTreeFrog"])
+        for preset in ("Casual", "Standard"):
+            self.assertNotIn(frog, enemytags.uses(self.meta, enemytags.path_tags(lp.value for lp in presets[preset])), preset)
 
     def test_the_ways_to_the_charge_flame_tree_and_left_sorrows_middle_door_ask_for_no_enemy(self):
         lasers = [variant(enemyroll.LASER)] * len(vanilla_rolls())
