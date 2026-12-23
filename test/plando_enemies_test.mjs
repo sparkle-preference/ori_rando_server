@@ -33,7 +33,7 @@ globalThis.__xhr["/pickupandlocinfo"] = JSON.stringify({str_ids: ["TP", "SH"], p
     ...Object.fromEntries(["Ma", "HC", "SK", "Pl", "MS", "EC", "AC", "EV", "CS", "MP"].map(t => [t, []])),
     EX: [{loc: 919772, name: "EX15", zone: "Glades", area: "FirstPickup", x: 92, y: -227}],
     KS: [{loc: KEYSTONE, name: "KS", zone: "Glades", area: "GladesKeystone1", x: -28, y: -256}]}})
-const {default: PlandoBuilder} = await import("../map/src/PlandoBuilder.js")
+const {default: PlandoBuilder, __private__: {COOP_MODES}} = await import("../map/src/PlandoBuilder.js")
 const {EnemyPanel, rolls_line, parse_rolls, vanilla_rolls, mults_line, parse_mults,
        __private__: {EnemyRow, placements}} = await import("../map/src/enemies.js")
 
@@ -82,15 +82,19 @@ function type(page, spot, side, value) {
     let row = new EnemyRow({p: placements[spot], r: at(p.props.rolls), m: at(p.props.mults), onChange: p.setRoll, onMult: p.setMult})
     event(() => row.setMult(side, {target: {value}}))
 }
+const spawn = (page, spot, variant) => event(() => panel(page).setRoll(spot, variant))
 // a seed pasted into the Import panel
 const seed = (flagline, ...lines) => [flagline, ...lines, `${KEYSTONE}|SK|0|Glades`, ""].join("\n")
 function paste(page, overwrite, text) {
     page.state = {...page.state, import_overwrite: overwrite}
     event(() => find(page.render(), n => n.props && n.props.id === "import-seed-area").props.onChange({target: {value: text}}))
 }
+const click = (page, label) => event(() => find(page.render(), n => n.props && n.props.onClick && n.kids.includes(label)).props.onClick({}))
+const show = (page, player) => event(() => page.switchPlayer({value: player}))
 const flags = (page) => page.state.seedFlags.map(f => f.value)
 const saved = (page) => JSON.stringify(page.snapshot())
 const enemies = (page, world) => [rolled(page.state.enemy_rolls[world]), scaled(page.state.enemy_mults[world])]
+const worlds = (page) => Object.keys(page.state.placements).map(w => enemies(page, w))
 
 test("a multiplier that brings the flag along leaves every spawn vanilla", () => {
     let page = open("Standard")
@@ -101,7 +105,7 @@ test("a multiplier that brings the flag along leaves every spawn vanilla", () =>
 })
 
 test("an edit in one world that brings the flag along leaves the others as their panels show them", () => {
-    for(let edit of [page => type(page, 7, 0, "3")]) {
+    for(let edit of [page => type(page, 7, 0, "3"), page => spawn(page, 7, 5)]) {
         let page = open("Standard,mode=Multiworld", {worlds: 3, enemyRolls: {3: rolls({2: 6})}})
         edit(page)
         assert.ok(flags(page).includes("EnemyRando"))
@@ -121,6 +125,13 @@ test("a plando flagged without rolls still rolls from its name when a multiplier
     type(page, 7, 0, "3")
     assert.deepEqual(scaled(page.state.enemy_mults[1]), [7])
     assert.equal(page.getUploadData().enemyRolls[1], undefined)
+})
+
+test("a spawn set where the flag is already on leaves the other worlds rolling from the name", () => {
+    let page = open("EnemyRando,mode=Multiworld", {worlds: 2})
+    spawn(page, 7, 5)
+    assert.deepEqual(rolled(page.state.enemy_rolls[1]), [7])
+    assert.equal(page.getUploadData().enemyRolls[2], undefined)
 })
 
 test("a multiplier box left as it was changes nothing", () => {
@@ -157,6 +168,70 @@ test("the reach starts over when a multiplier brings the flag, and stays when it
     assert.equal(asked.length, 0)
 })
 
+const reach = (page) => Object.keys(page.state.reachable)
+
+test("a reach answer from before a spawn or door change adds nothing", () => {
+    const connect = (page) => {
+        page.state = {...page.state, entrance_from: {value: "GinsoOuterDoor"}, entrance_to: {value: "ForlornInnerDoor"}}
+        event(page.addEntrance)
+    }
+    for(let change of [page => spawn(page, 7, 5), page => type(page, 7, 0, "3"), connect]) {
+        let page = open("Standard,Entrance"), old = asked.pop()
+        asked.length = 0
+        change(page)
+        old.answer("SunkenGladesRunaway", "ClosedNow")
+        assert.deepEqual(reach(page), ["SunkenGladesRunaway"])
+        asked.pop().answer("SunkenGladesRunaway", "StillOpen")
+        assert.deepEqual(reach(page), ["SunkenGladesRunaway", "StillOpen"])
+    }
+})
+
+test("the answer for the empty page adds nothing to the plando loaded after it", () => {
+    let page = open("Standard,EnemyRando", {enemyRolls: {1: rolls({3: 5})}})
+    assert.deepEqual(asked.map(r => rolled(r.form.get("enemyRolls"))), [null, [3]])
+    asked[0].answer("SunkenGladesRunaway", "OpenInVanilla")
+    assert.deepEqual(reach(page), ["SunkenGladesRunaway"])
+})
+
+test("a change made with Hide Unreachable off drops the older reach answers too", () => {
+    let page = open("Standard,EnemyRando"), old = asked.pop()
+    page.state = {...page.state, flags: []}
+    spawn(page, 7, 5)
+    old.answer("SunkenGladesRunaway", "ClosedNow")
+    assert.deepEqual(reach(page), ["SunkenGladesRunaway"])
+})
+
+test("turning Hide Unreachable on asks for the reach of the player on show", () => {
+    let page = open("Standard,mode=Multiworld", {worlds: 2})
+    event(() => page.flagsChanged([]))
+    show(page, "2")
+    asked.length = 0
+    event(() => page.flagsChanged(["hide_unreachable"]))
+    assert.equal(asked.length, 1)
+    asked[0].answer("SunkenGladesRunaway", "FarAway")
+    assert.deepEqual(reach(page), ["SunkenGladesRunaway", "FarAway"])
+})
+
+test("the reach is asked for with the dungeons closed or the world open as the flags say", () => {
+    for(let [flag, mode] of [["ClosedDungeons", "CLOSED_DUNGEON"], ["OpenWorld", "OPEN_WORLD"]]) {
+        open("Standard," + flag)
+        assert.ok(JSON.parse(asked.pop().form.get("modes")).includes(mode))
+    }
+})
+
+test("other logic paths, and a flag that can close places, start the reach over", () => {
+    const flag = (v) => (page) => page.onFlags([{value: "Standard"}, {value: v}])
+    for(let change of [page => page.onPathModeChange({value: "casual"}), page => page.onMode("master-core")(),
+                       flag("ClosedDungeons"), flag("OpenWorld"), flag("Shards")]) {
+        let page = open("Standard")
+        asked.pop().answer("SunkenGladesRunaway", "ClosedNow")
+        asked.length = 0
+        event(() => change(page))
+        assert.deepEqual(reach(page), ["SunkenGladesRunaway"])
+        assert.equal(asked.length, 1)
+    }
+})
+
 test("a fill rolls enemies unless the plando only scales vanilla ones", () => {
     const fill = (page) => { asked.length = 0; event(page.doFillGen); return asked.pop().form }
     let scaling = open("Standard"), mode = {label: "Standard", value: "standard"}
@@ -170,6 +245,18 @@ test("a fill rolls enemies unless the plando only scales vanilla ones", () => {
         assert.deepEqual(fill(open("Standard,EnemyRando", set)).getAll("var"), ["EnemyRando"])
 })
 
+test("a reach walk asks again with what each answer opens, until one opens nothing", () => {
+    let page = open("Standard")
+    asked.length = 0
+    event(page.updateReachable)
+    asked[0].answer("SunkenGladesRunaway", "GladesKeystone1")
+    assert.deepEqual(asked.map(r => JSON.parse(r.form.get("inventory"))), [{}, {"SK|3": 1}])
+    asked[1].answer("SunkenGladesRunaway", "GladesKeystone1", "FarAway")
+    asked[2].answer("SunkenGladesRunaway", "GladesKeystone1", "FarAway")
+    assert.deepEqual(reach(page), ["SunkenGladesRunaway", "GladesKeystone1", "FarAway"])
+    assert.equal(asked.length, 3)
+})
+
 const SET = {enemyRolls: {1: rolls({3: 5})}, enemyMults: {1: mults({4: [2, null]})}}
 
 test("Reset all clears the spawns and the multipliers", () => {
@@ -179,11 +266,17 @@ test("Reset all clears the spawns and the multipliers", () => {
 })
 
 test("an overwriting import takes the seed's spawns and multipliers, or none", () => {
-    for(let [lines, after] of [[[rolls({8: 2}), mults({9: [null, 3]})], [[8], [9]]], [[rolls({8: 2})], [[8], null]]]) {
+    for(let [lines, after] of [[[rolls({8: 2}), mults({9: [null, 3]})], [[8], [9]]], [[rolls({8: 2})], [[8], null]], [[], [[], null]]]) {
         let page = open("Standard,EnemyRando", SET)
         paste(page, true, seed("Standard|other", ...lines))
         assert.deepEqual(enemies(page, 1), after)
     }
+})
+
+test("an overwriting import of a seed without rolls leaves a plando that rolls from its name doing so", () => {
+    let page = open("Standard,EnemyRando")
+    paste(page, true, seed("Standard|other"))
+    assert.equal(page.getUploadData().enemyRolls[1], undefined)
 })
 
 test("a merging import and a fill keep what the seed has no line for", () => {
@@ -194,6 +287,108 @@ test("a merging import and a fill keep what the seed has no line for", () => {
             assert.deepEqual(enemies(page, 1), after)
         }
     }
+})
+
+// world n has spawn n and multiplier 10 + n set
+const THREE = {worlds: 3, enemyRolls: {1: rolls({1: 5}), 2: rolls({2: 5}), 3: rolls({3: 5})},
+               enemyMults: {1: mults({11: [2, null]}), 2: mults({12: [2, null]}), 3: mults({13: [2, null]})}}
+
+test("the worlds left when a player is removed have their own spawns and multipliers", () => {
+    for(let gone of [1, 2, 3]) {
+        let page = open("EnemyRando,mode=Multiworld", THREE)
+        show(page, String(gone))
+        click(page, "Remove Player")
+        let left = [1, 2, 3].filter(w => w !== gone)
+        assert.deepEqual(worlds(page), left.map(w => [[w], [10 + w]]))
+        assert.deepEqual(rolled(asked.pop().form.get("enemyRolls")), [left[0]])
+        assert.deepEqual(Object.keys(page.getUploadData().enemyRolls), ["1", "2"])
+    }
+})
+
+test("removing any of eleven players leaves the other ten their own items, in order", () => {
+    let all = Array.from({length: 11}, (_, k) => k + 1)
+    for(let gone of all) {
+        let page = open("Standard,mode=Multiworld", {placements: [{loc: String(KEYSTONE), stuff: all.map(w => ({player: String(w), code: "EX", id: String(w)}))}]})
+        show(page, String(gone))
+        click(page, "Remove Player")
+        assert.deepEqual(Object.values(page.state.placements).map(p => p[KEYSTONE].value), all.filter(w => w !== gone).map(w => `EX|${w}`))
+    }
+})
+
+test("an item for another player follows them when players are removed, and is the holder's own once they are gone", () => {
+    // world 1 holds an item for player 3, world 2 its own, world 3 one for player 2
+    let owners = {1: "3", 3: "2"}
+    for(let [gone, left] of [["1", [null, "1"]], ["2", ["2", null]], ["3", [null, null]]]) {
+        let page = open("Standard,mode=Multiworld", {placements: [{loc: String(KEYSTONE), stuff: ["1", "2", "3"].map(w => ({player: w, code: "EX", id: w, owner: owners[w]}))}]})
+        show(page, gone)
+        click(page, "Remove Player")
+        assert.deepEqual(Object.values(page.state.placements).map(p => p[KEYSTONE].owner || null), left)
+    }
+})
+
+test("a co-op plando has player 1's spawns and multipliers whoever is removed", () => {
+    for(let gone of ["1", "2"]) {
+        let page = open("EnemyRando,mode=Shared", {...THREE, worlds: 2})
+        show(page, gone)
+        click(page, "Remove Player")
+        assert.deepEqual(worlds(page), [[[1], [11]]])
+    }
+})
+
+test("a duplicated player has the spawns and multipliers of its source", () => {
+    let page = open("EnemyRando,mode=Multiworld", THREE)
+    show(page, "2")
+    click(page, "Duplicate")
+    assert.deepEqual(worlds(page), [[[1], [11]], [[2], [12]], [[3], [13]], [[2], [12]]])
+})
+
+test("an added world is vanilla beside worlds with set spawns, and rolls beside worlds that roll", () => {
+    let page = open("EnemyRando,mode=Multiworld", THREE)
+    click(page, "Add Player")
+    assert.deepEqual(worlds(page).pop(), [[], null])
+    page = open("EnemyRando,mode=Multiworld")
+    click(page, "Add Player")
+    assert.deepEqual(page.getUploadData().enemyRolls, {})
+})
+
+test("an added world has none of the enemies saved for a world without items", () => {
+    let page = open("EnemyRando,mode=Multiworld", {...THREE, worlds: 1})
+    click(page, "Add Player")
+    assert.deepEqual(worlds(page), [[[1], [11]], [[], null]])
+})
+
+test("every player of a co-op plando has the one set of enemies, player 1's", () => {
+    let page = open("EnemyRando,mode=Shared", THREE)
+    show(page, "2")
+    assert.deepEqual(rolled(asked.pop().form.get("enemyRolls")), [1])
+    let {rolls: r, mults: m, player_select} = panel(page).props
+    assert.deepEqual([spots(r), spots(m), player_select], [[1], [11], null])
+    spawn(page, 7, 5)
+    type(page, 7, 0, "3")
+    assert.deepEqual(enemies(page, 1), [[1, 7], [7, 11]])
+    assert.deepEqual(page.getLines().slice(1, 3).map(line => rolled(line) || scaled(line)), enemies(page, 1))
+})
+
+test("an import into a co-op plando brings the one set of enemies, whoever is on show", () => {
+    for(let overwrite of [true, false]) {
+        let page = open("EnemyRando,mode=Shared", THREE)
+        show(page, "2")
+        paste(page, overwrite, seed("Standard|other", rolls({8: 2}), mults({9: [null, 3]})))
+        assert.deepEqual(enemies(page, 1), [[8], [9]])
+    }
+})
+
+test("a multiworld player's enemies are its own, from the moment the mode says so", () => {
+    let page = open("EnemyRando,mode=Shared", THREE)
+    show(page, "2")
+    asked.pop().answer("SunkenGladesRunaway", "FarAway")
+    asked.length = 0
+    event(() => find(page.render(), n => n.props && n.props.options === COOP_MODES).props.onChange({label: "Multiworld", value: "Multiworld"}))
+    assert.deepEqual(reach(page), ["SunkenGladesRunaway"])
+    assert.deepEqual(asked.map(a => rolled(a.form.get("enemyRolls"))), [[2]])
+    let {rolls: r, mults: m, player_select} = panel(page).props
+    assert.deepEqual([spots(r), spots(m)], [[2], [12]])
+    assert.ok(player_select)
 })
 
 // what a draft of open("Standard") was written against by a page that knew no multipliers

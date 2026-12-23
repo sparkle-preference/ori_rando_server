@@ -93,6 +93,8 @@ $green text$
 
 const DEFAULT_REACHABLE = {'SunkenGladesRunaway': [["Free"]]};
 const VANILLA_ROLLS = rolls_line(vanilla_rolls());
+// turning one of these on or off can take places out of reach
+const CLOSING_FLAGS = ["entrance", "enemyrando", "closeddungeons", "openworld", "shards"];
 // {world: line} without the worlds that have none, so a cleared line reads as one never set
 const set_lines = (lines) => Object.fromEntries(Object.entries(lines).filter(([, line]) => line));
 const DEFAULT_VIEWPORT = {
@@ -594,7 +596,8 @@ class PlandoBuiler extends React.Component {
     };
 
     onSelectZone = (newZone, pan=true) => {this.selectPickup(this.state.lastSelected[newZone.value], pan)};
-    onPathModeChange = (n) => this.setState({modes: [...presets[n.value]], pathMode: n.value}, this.updateReachable)
+    // reachable only ever grows, so fewer paths start the walk over
+    onPathModeChange = (n) => this.setState({modes: [...presets[n.value]], pathMode: n.value, reachable: {...DEFAULT_REACHABLE}}, this.updateReachable)
     onMode = (m) => () => this.setState(prevState => {
         let modes = prevState.modes;
         if(modes.includes(m)) {
@@ -602,7 +605,7 @@ class PlandoBuiler extends React.Component {
         } else {
             modes = modes.concat(m)
         }
-    return {modes: modes, pathMode: get_preset(modes)}}, this.updateReachable)
+    return {modes: modes, pathMode: get_preset(modes), reachable: {...DEFAULT_REACHABLE}}}, this.updateReachable)
 
 
     logicModeChanged = (newVal) => { this.setState({logicMode: newVal}, this.updateReachable) }
@@ -620,7 +623,8 @@ class PlandoBuiler extends React.Component {
         fill_opts[param] = val;
         return {fill_opts: fill_opts}
     });
-      flagsChanged = (newVal) => this.setState({flags: newVal});
+      // nothing asks for the reach while Hide Unreachable is off, so turning it on has to
+      flagsChanged = (newVal) => this.setState({flags: newVal}, this.updateReachable);
 
 
 
@@ -803,10 +807,12 @@ class PlandoBuiler extends React.Component {
                 let known = mine.map(box_line)
                 newBoxes.forEach(b => { if(!known.includes(box_line(b))) mine.push(b) })
                 retVal.boxes = {...prevState.boxes, [player]: mine}
-                if(rolls)
-                    retVal.enemy_rolls = {...prevState.enemy_rolls, [player]: rolls}
+                // and its enemies; a seed with no rolls line makes them vanilla, since the flag rolls a world that has none
+                let world = this.enemyWorld({...prevState, player: player})
+                if(rolls || (overwrite && prevState.enemy_rolls[world]))
+                    retVal.enemy_rolls = {...prevState.enemy_rolls, [world]: rolls || VANILLA_ROLLS}
                 if(mults || overwrite)
-                    retVal.enemy_mults = {...prevState.enemy_mults, [player]: mults}
+                    retVal.enemy_mults = {...prevState.enemy_mults, [world]: mults}
                 // reachable only ever grows, so an imported seed's walk starts over
                 retVal.reachable = {...DEFAULT_REACHABLE}
                 return retVal
@@ -994,10 +1000,11 @@ class PlandoBuiler extends React.Component {
     getLines = () => {
         let playerPlacements = this.state.placements[this.state.player] || {}
         let outLines = [this.buildFlagLine()]
-        if(this.state.enemy_rolls[this.state.player] && this.state.seedFlags.some(f => f.value.toLowerCase() === "enemyrando"))
-            outLines.push(this.state.enemy_rolls[this.state.player])
-        if(this.state.enemy_mults[this.state.player] && this.state.seedFlags.some(f => f.value.toLowerCase() === "enemyrando"))
-            outLines.push(this.state.enemy_mults[this.state.player])
+        let world = this.enemyWorld(this.state)
+        if(this.state.enemy_rolls[world] && this.state.seedFlags.some(f => f.value.toLowerCase() === "enemyrando"))
+            outLines.push(this.state.enemy_rolls[world])
+        if(this.state.enemy_mults[world] && this.state.seedFlags.some(f => f.value.toLowerCase() === "enemyrando"))
+            outLines.push(this.state.enemy_mults[world])
         let locs = Object.keys(picks_by_loc).filter(loc => playerPlacements.hasOwnProperty(loc))
         let evLines = {};
         locs.forEach((loc) => {
@@ -1227,7 +1234,10 @@ class PlandoBuiler extends React.Component {
         download('randomizer.bfr', this.getLines().join("\n"));
     }
 
+      // the latest request's number; an answer to an earlier one is dropped, as a change since may have closed what it opens
+      reachRequest = 0;
       updateReachable = (lastPass=[]) => {
+          let request = ++this.reachRequest
           let recursive = true
           if(!this.state.flags.includes("hide_unreachable"))
               return
@@ -1276,7 +1286,7 @@ class PlandoBuiler extends React.Component {
           }
             let modes = [...this.state.modes];
             let flags = this.state.seedFlags.map(f => f.value);
-            if(flags.includes("ClosedDungeon"))
+            if(flags.includes("ClosedDungeons"))
                 modes.push("CLOSED_DUNGEON");
             if(flags.includes("OpenWorld"))
                 modes.push("OPEN_WORLD");
@@ -1284,10 +1294,10 @@ class PlandoBuiler extends React.Component {
                 modes.push("SHARDS");
             let entrances = flags.includes("Entrance") ? this.curEntrances() : null
             // an EnemyRando plando's logic follows its roll
-            let enemyRolls = flags.some(f => f.toLowerCase() === "enemyrando") ? this.state.enemy_rolls[this.state.player] : null
+            let enemyRolls = flags.some(f => f.toLowerCase() === "enemyrando") ? this.state.enemy_rolls[this.enemyWorld(this.state)] : null
 
 
-            getReachable((s, c) => this.setState(s, c), reachableStuff, modes, recursive ? () => this.updateReachable(reachableAreas) : () => null, entrances, enemyRolls);
+            getReachable((s, c) => { if(request === this.reachRequest) this.setState(s, c) }, reachableStuff, modes, recursive ? () => this.updateReachable(reachableAreas) : () => null, entrances, enemyRolls);
       };
       
     // the three top-row panels share that row's width: two open pushes the buttons
@@ -1317,7 +1327,9 @@ class PlandoBuiler extends React.Component {
     toggleEntrances = () => {this.setState({display_entrances: !this.state.display_entrances})};
     toggleBoxes = () => this.setDrawer(!(this.state.display_boxes && this.state.drawer_tab === "boxes"), {drawer_tab: "boxes"});
     toggleEnemies = () => this.setDrawer(!(this.state.display_boxes && this.state.drawer_tab === "enemies"), {drawer_tab: "enemies"});
-    enemyRolls = () => parse_rolls(this.state.enemy_rolls[this.state.player]);
+    // the world whose enemies the player on show plays: outside Multiworld, world 1's for everyone
+    enemyWorld = (state) => state.coop_mode.value === "Multiworld" ? state.player : 1;
+    enemyRolls = () => parse_rolls(this.state.enemy_rolls[this.enemyWorld(this.state)]);
     // the flag rolls every world that has no rolls line, so an edit that brings it along gives each the vanilla line its panel shows
     vanillaRest = (prev) => {
         let rolls = {...prev.enemy_rolls}
@@ -1328,18 +1340,18 @@ class PlandoBuiler extends React.Component {
     // a spawn set here is meant: the flag that writes the line comes along
     // a roll can close a path and reachable only ever grows, so the walk starts over
     setEnemyRolls = (rolls) => this.setState(prev => ({
-        enemy_rolls: {...prev.enemy_rolls, [prev.player]: rolls_line(rolls)},
+        enemy_rolls: {...this.vanillaRest(prev), [this.enemyWorld(prev)]: rolls_line(rolls)},
         seedFlags: prev.seedFlags.some(f => f.value.toLowerCase() === "enemyrando") ? prev.seedFlags : select_wrap(prev.seedFlags.map(f => f.value).concat("EnemyRando")),
         reachable: {...DEFAULT_REACHABLE},
     }), this.updateReachable);
     selectEnemy = (i) => this.setState({enemy_selected: i});
-    enemyMults = () => parse_mults(this.state.enemy_mults[this.state.player]);
+    enemyMults = () => parse_mults(this.state.enemy_mults[this.enemyWorld(this.state)]);
     setEnemyMults = (mults) => {
         let line = mults_line(mults)
         // a box reports each time it loses focus, changed or not
         if(line === mults_line(this.enemyMults()))
             return
-        this.setState(prev => ({enemy_mults: {...prev.enemy_mults, [prev.player]: line}}));
+        this.setState(prev => ({enemy_mults: {...prev.enemy_mults, [this.enemyWorld(prev)]: line}}));
         // multipliers only reach the game beside the rolls line, so the flag comes along
         if(line && !this.state.seedFlags.some(f => f.value.toLowerCase() === "enemyrando")) {
             this.setState(prev => ({enemy_rolls: this.vanillaRest(prev)}));
@@ -1387,6 +1399,8 @@ class PlandoBuiler extends React.Component {
     };
     setBoxWidth = (share) => { remember_box_panel_width(share); this.setState({box_width: share}) };
     switchPlayer = (n) => this.setState({player: n.value, reachable: {...DEFAULT_REACHABLE}}, () => this.updateReachable());
+    // the mode says whose enemies the player on show plays
+    setCoopMode = (n) => this.setState({coop_mode: n, reachable: {...DEFAULT_REACHABLE}}, () => this.updateReachable());
     // boxes are per-player like entrances: {player: [box]}; the panel edits the current player's
     curBoxes = () => this.state.boxes[this.state.player] || [];
     setBoxes = (boxes) => this.setState(prev => ({boxes: {...prev.boxes, [prev.player]: boxes}}));
@@ -1681,7 +1695,12 @@ class PlandoBuiler extends React.Component {
             newEnt[players+1] = {}
             let newBoxes = {...prevState.boxes}
             newBoxes[players+1] = []
-            return {placements: newPlc, player: players+1, reachable: {...DEFAULT_REACHABLE}, entrances: newEnt, boxes: newBoxes}
+            // the flag rolls a world that has no rolls line, so beside worlds with set spawns a new one says vanilla
+            let newRolls = {...prevState.enemy_rolls}
+            newRolls[players+1] = Object.values(newRolls).some(line => line) ? VANILLA_ROLLS : null
+            let newMults = {...prevState.enemy_mults}
+            newMults[players+1] = null
+            return {placements: newPlc, player: players+1, reachable: {...DEFAULT_REACHABLE}, entrances: newEnt, boxes: newBoxes, enemy_rolls: newRolls, enemy_mults: newMults}
         }, () => this.updateReachable())
     }
     dupePlayer = () => {
@@ -1693,7 +1712,11 @@ class PlandoBuiler extends React.Component {
             newEnt[players+1] = {...(prevState.entrances[prevState.player] || {})}
             let newBoxes = {...prevState.boxes}
             newBoxes[players+1] = (prevState.boxes[prevState.player] || []).map(b => ({...new_box(b.flags, [...b.box], b.shape), color: b.color, give: b.give, locked: b.locked}))
-            return {placements: newPlc, player: players+1, reachable: {...DEFAULT_REACHABLE}, entrances: newEnt, boxes: newBoxes}
+            let newRolls = {...prevState.enemy_rolls}
+            newRolls[players+1] = prevState.enemy_rolls[prevState.player]
+            let newMults = {...prevState.enemy_mults}
+            newMults[players+1] = prevState.enemy_mults[prevState.player]
+            return {placements: newPlc, player: players+1, reachable: {...DEFAULT_REACHABLE}, entrances: newEnt, boxes: newBoxes, enemy_rolls: newRolls, enemy_mults: newMults}
         }, () => this.updateReachable())
     }
     removePlayer = () => {
@@ -1702,20 +1725,35 @@ class PlandoBuiler extends React.Component {
                 let newPlc = {};
                 let newEnt = {};
                 let newBoxes = {};
-                let to_delete = prevState.player;
+                let newRolls = {};
+                let newMults = {};
+                // picked from the list it is text, and "10" sorts before "2"
+                let to_delete = Number(prevState.player);
+                // items for later players follow them down a number; the removed player's stay with the world holding them
+                let reowned = (plc) => Object.fromEntries(Object.entries(plc).map(([loc, {owner, ...s}]) =>
+                    [loc, !owner || Number(owner) === to_delete ? s : {...s, owner: owner > to_delete ? String(owner - 1) : owner}]));
                 Object.keys(prevState.placements).forEach((pid) => {
                     if(pid < to_delete) {
-                        newPlc[pid] = prevState.placements[pid]
+                        newPlc[pid] = reowned(prevState.placements[pid])
                         newEnt[pid] = prevState.entrances[pid] || {}
                         newBoxes[pid] = prevState.boxes[pid] || []
+                        newRolls[pid] = prevState.enemy_rolls[pid]
+                        newMults[pid] = prevState.enemy_mults[pid]
                     }
                     if(pid > to_delete) {
-                        newPlc[pid-1] = prevState.placements[pid]
+                        newPlc[pid-1] = reowned(prevState.placements[pid])
                         newEnt[pid-1] = prevState.entrances[pid] || {}
                         newBoxes[pid-1] = prevState.boxes[pid] || []
+                        newRolls[pid-1] = prevState.enemy_rolls[pid]
+                        newMults[pid-1] = prevState.enemy_mults[pid]
                     }
                 });
-                return {placements: newPlc, player: 1, reachable: {...DEFAULT_REACHABLE}, entrances: newEnt, boxes: newBoxes}
+                // outside Multiworld every player plays world 1's enemies, whoever leaves
+                if(prevState.coop_mode.value !== "Multiworld") {
+                    newRolls[1] = prevState.enemy_rolls[1]
+                    newMults[1] = prevState.enemy_mults[1]
+                }
+                return {placements: newPlc, player: 1, reachable: {...DEFAULT_REACHABLE}, entrances: newEnt, boxes: newBoxes, enemy_rolls: newRolls, enemy_mults: newMults}
             }, () => this.updateReachable())
     }
     
@@ -1723,12 +1761,9 @@ class PlandoBuiler extends React.Component {
     
     onFlags = (n) => this.setState(prev => {
         let seedFlags = select_wrap(n.map(flag => FLAG_CASEFIX[flag.value.toLowerCase()] || flag.value))
-        let entrance = (flags) => flags.some(f => f.value === "Entrance")
-        let enemies = (flags) => flags.some(f => f.value.toLowerCase() === "enemyrando")
-        // reachable only ever grows, and turning Entrance on takes the vanilla doors away
-        // (EnemyRando likewise: its roll can close paths)
-        let restart = entrance(seedFlags) !== entrance(prev.seedFlags) || enemies(seedFlags) !== enemies(prev.seedFlags)
-        return restart ? {seedFlags: seedFlags, reachable: {...DEFAULT_REACHABLE}} : {seedFlags: seedFlags}
+        // reachable only ever grows, so the walk starts over
+        let closing = (flags) => CLOSING_FLAGS.filter(v => flags.some(f => f.value.toLowerCase() === v)).join()
+        return closing(seedFlags) !== closing(prev.seedFlags) ? {seedFlags: seedFlags, reachable: {...DEFAULT_REACHABLE}} : {seedFlags: seedFlags}
     }, this.updateReachable)
     // reachable only ever grows, so an Entrance seed's door edit starts it over
     entrancesChanged = () => {
@@ -2044,7 +2079,7 @@ class PlandoBuiler extends React.Component {
                         <Collapse id="coop-wrapper" isOpen={this.state.display_coop}>
                              <div className="coop-select-wrapper">
                                 <span className="label">Mode: </span>
-                                <Select styles={select_styles}   options={COOP_MODES} onChange={(n) => this.setState({coop_mode: n})} clearable={false} value={this.state.coop_mode}></Select>
+                                <Select styles={select_styles}   options={COOP_MODES} onChange={this.setCoopMode} clearable={false} value={this.state.coop_mode}></Select>
                             </div>
                              <div className="coop-select-wrapper">
                                 <span className="label">Shared: </span>
@@ -2089,7 +2124,7 @@ class PlandoBuiler extends React.Component {
                         has never been opened has none. They stay once it has been. */}
                     {boxes_mounted ? (this.state.drawer_tab === "enemies" ? (
                     <EnemyPanel rolls={this.enemyRolls()} onChange={this.setEnemyRolls} mults={this.enemyMults()} onMults={this.setEnemyMults} selected={this.state.enemy_selected} onSelect={this.selectEnemy}
-                                onDone={this.toggleEnemies} styles={select_styles} player_select={player_select}/>
+                                onDone={this.toggleEnemies} styles={select_styles} player_select={this.state.coop_mode.value === "Multiworld" ? player_select : null}/>
                     ) : (
                     <div id="box-controls">
                         <hr style={{ backgroundColor: 'gray', height: 2 }}/>
