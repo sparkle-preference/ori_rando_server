@@ -35,7 +35,8 @@ class RuleCompiler:
             # a keystone requirement on an edge the tier table doesn't know:
             # charge the full pool -- over-asking is sound, under-asking locks
             tier = max(self.ks_tiers.values())
-            if edge not in self._warned:
+            # Open World leaves its one untiered door open, so the charge never matters
+            if edge not in self._warned and not self.variations.get("open_world"):
                 self._warned.add(edge)
                 self.warn("keystone requirement on unknown edge %r charged "
                           "the full tier (%s)" % (edge, tier))

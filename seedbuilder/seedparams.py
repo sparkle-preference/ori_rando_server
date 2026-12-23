@@ -1148,7 +1148,7 @@ class SeedGenParams(ndb.Model):
             self.get_seed_data(world), players=self.players, world=int(world),
             logic_paths=[lp.value for lp in view.logic_paths],
             key_mode=view.key_mode.value,
-            spawn_zone=self.spawn or self.start or "Glades",
+            spawn_zone=self.spawn_for(int(world)) or self.start or "Glades",
             variations=ap_variations(view.variations),
             params_id=self.key.id() if self.key else 0,
             death_link=self.ap_death_link,

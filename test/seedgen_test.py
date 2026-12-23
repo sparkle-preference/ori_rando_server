@@ -2297,6 +2297,11 @@ class ApKeystoneTierTests(unittest.TestCase):
         stray = tiered.compile_paths(path, edge=("Nowhere", "NowhereElse"))
         self.assertEqual(stray, [Counter({"Keystone": 40})])
         self.assertEqual(len(warned), 1)
+        # Open World's own untiered door is open, so it is no surprise
+        tiered = RuleCompiler({"pathsets": ["casualCore"], "variations": {"open_world": True}}, warned.append,
+                              ks_tiers=self._tiers({"open_world": True}))
+        tiered.compile_paths(path, edge=("GladesFirstKeyDoor", "GladesFirstKeyDoorOpened"))
+        self.assertEqual(len(warned), 1)
 
     def test_keytiers_meta(self):
         from archipelago.convert import keytiers_meta, exports_generic_keystones

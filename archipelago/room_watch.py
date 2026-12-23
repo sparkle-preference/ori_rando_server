@@ -125,7 +125,8 @@ def _reach(logic, held, door_edges):
     areas = Map.get_reachable_areas(state, logic["modes"], logic["spawn"], False,
                                     ks_tiers=tiers, door_edges=door_edges,
                                     enemy_rolls=logic["rolls"], enemy_floors=logic["floors"])
-    return logic["checks"].intersection(areas)
+    # the final escape is a check with no area of its own
+    return logic["checks"].intersection(areas + ["FinalEscape"] if "HoruEscapeInnerDoor" in areas else areas)
 
 
 def by_zone(names):

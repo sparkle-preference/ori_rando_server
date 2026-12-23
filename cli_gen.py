@@ -378,7 +378,7 @@ class CLISeedParams(object):
         self.ap_mode = bool(args.ap_export)
         self.ap_export = []
         self.ks_door_order = None  # set by the generator when keystones export
-        from seedbuilder.enemyopts import parse_kv, problem
+        from seedbuilder.enemyopts import floors_on, parse_kv, problem
         raw = dict(kv.partition("=")[::2] for kv in (args.enemy_opts or "").split(";") if "=" in kv)
         if problem(raw):
             parser.error(problem(raw))
@@ -482,13 +482,16 @@ class CLISeedParams(object):
                 if not self.do_analysis and not self.do_loc_analysis:
                     for p, text in enumerate(converted, start=1):
                         _, placements = parse_seed(text.splitlines())
+                        view = self.world_params(p)
                         config = build_ap_config(
                             placements, players=self.players, world=p,
-                            logic_paths=[lp.value for lp in self.logic_paths],
-                            key_mode=self.key_mode.value, spawn_zone=self.start,
-                            variations=ap_variations(self.variations),
+                            logic_paths=[lp.value for lp in view.logic_paths],
+                            key_mode=view.key_mode.value, spawn_zone=self.spawns[p - 1],
+                            variations=ap_variations(view.variations),
                             death_link=self.ap_death_link,
-                            key_tiers=keystone_tier_list(self, p))
+                            key_tiers=keystone_tier_list(self, p),
+                            enemy_rolls=(self.enemy_rolls or {}).get(str(p)),
+                            enemy_floors=floors_on(view.enemy_opts, self.enemy_floors))
                         from ap_models import ap_slot_names
                         slot = ap_slot_names(self.players, self.player_names)[p - 1]
                         with open(args.output_dir + "/ap_world_%s.yaml" % p, 'w', newline="\n") as f:

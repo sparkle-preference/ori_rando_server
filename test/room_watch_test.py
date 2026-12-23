@@ -59,6 +59,11 @@ class TestWorldLogic(unittest.TestCase):
     def test_one_start_for_everyone(self):
         self.assertEqual(self.logic(2, "Swamp")["spawn"], "Swamp")
 
+    def test_the_final_escape_is_in_logic_once_its_door_is_reached(self):
+        for areas, found in ((["HoruEscapeInnerDoor"], {"FinalEscape"}), (["HoruTeleporter"], set())):
+            with mock.patch.object(rw.Map, "get_reachable_areas", return_value=areas):
+                self.assertEqual(rw._reach(LOGIC, [], None), found)
+
     def test_an_unknown_start_has_no_walk(self):
         self.assertIsNone(self.logic(1, "Random"))
 

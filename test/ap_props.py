@@ -4,7 +4,7 @@ from test.strategies.base import examples, deep_only
 import unittest
 from collections import Counter
 
-from hypothesis import assume, given, note, settings, strategies as st
+from hypothesis import given, note, settings, strategies as st
 from hypothesis.stateful import (RuleBasedStateMachine, initialize, invariant, precondition, rule,
                                  run_state_machine_as_test)
 
@@ -24,18 +24,6 @@ from util import is_mw_manifest_loc
 
 
 # --- open-bug classes: each property masks one, a repro below carries its expectedFailure ---
-
-def rolled_arena(config):
-    return bool(config.get("arena_killers"))
-
-
-def holds_a_list_in_a_list(value):
-    if isinstance(value, dict):
-        return any(holds_a_list_in_a_list(v) for v in value.values())
-    if isinstance(value, list):
-        return any(isinstance(v, list) or holds_a_list_in_a_list(v) for v in value)
-    return False
-
 
 def outrun_by_a_hint_from_elsewhere(say):
     return say["outrun"]
@@ -58,23 +46,17 @@ class YamlRoundTrip(unittest.TestCase):
     def test_the_room_reads_back_what_make_config_wrote(self, config, names, data):
         slot = ap_slot_names(len(names), names)[data.draw(st.integers(1, len(names))) - 1]
         doc = room_yaml(emit_yaml(config, slot))
-        got, want = doc["Ori DE Rando"]["orirando"], normal(config)
-        if rolled_arena(config):
-            got.pop("arena_killers")
-            want.pop("arena_killers")
         self.assertEqual(doc["name"], slot)
         self.assertEqual(doc["Ori DE Rando"]["death_link"], int(config["death_link"]))
-        self.assertEqual(got, want)
+        self.assertEqual(doc["Ori DE Rando"]["orirando"], normal(config))
 
     @settings(max_examples=examples(200))
     @given(emitter_values())
     def test_every_value_shape_make_config_emits_reads_back(self, value):
-        assume(not holds_a_list_in_a_list(value))
         text = "\n".join(_emit({"v": value}, 0)) + "\n"
         note(text)
         self.assertEqual(room_yaml(text), {"v": value})
 
-    @unittest.expectedFailure
     def test_arena_killers_survive_the_yaml(self):
         config = make_config({}, [], {}, ["casual-core"], variations=ap_variations(["EnemyRando"]),
                              enemy_rolls=elemental_arena_rolls())

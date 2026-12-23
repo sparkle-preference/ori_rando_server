@@ -1,10 +1,12 @@
 """Enemy rando in an AP yaml: no lure pathsets, and a miniboss room's killers past its door."""
 import importlib.util
+import json
 import os
 import unittest
+from unittest import mock
 
-from archipelago.convert import ap_variations
-from archipelago.yaml_emit import BASE_DATA_VERSION, DATA_VERSION, arena_killers, make_config
+from archipelago.convert import ap_variations, build_ap_config
+from archipelago.yaml_emit import BASE_DATA_VERSION, DATA_VERSION, arena_killers, emit_yaml, make_config
 from enums import Variation
 from seedbuilder import enemyroll, enemytags
 
@@ -50,6 +52,16 @@ class YamlTests(unittest.TestCase):
         vanilla = {(k["home"], k["target"]) for k in arena_killers([None] * len(rolls))}
         self.assertTrue(vanilla and vanilla < edges, vanilla)
 
+    def test_a_rolled_worlds_config_reads_back_from_its_yaml(self):
+        if importlib.util.find_spec("yaml") is None:
+            self.skipTest("pyyaml not installed (dev-only check)")
+        import yaml
+        rolls = enemytags.roll_world("yaml", 1, None, enemytags.path_tags(["casual-core"]), floors=True)
+        config = make_config({}, [], {}, ["casual-core"], variations=ap_variations([Variation.ENEMY_RANDO]),
+                             enemy_rolls=rolls, enemy_floors=True)
+        self.assertTrue(config["arena_killers"] and config["graph_overrides"])
+        self.assertEqual(yaml.safe_load(emit_yaml(config, "Ori1"))["Ori DE Rando"]["orirando"], config)
+
     def test_only_graph_overrides_need_the_newest_apworld(self):
         rolls = enemytags.roll_world("yaml", 1, None, enemytags.path_tags(["casual-core"]), floors=True)
         stamped = lambda **kw: make_config({}, [], {}, ["casual-core"], **kw)["data_version"]
@@ -76,18 +88,20 @@ class ApworldTests(unittest.TestCase):
 
 class EachWorldsYaml(unittest.TestCase):
     def test_a_worlds_own_preset_reaches_its_yaml(self):
-        from unittest import mock
         from enums import KeyMode, LogicPath
-        from seedbuilder.seedparams import SeedGenParams, world_view
+        from seedbuilder.seedparams import SeedGenParams, spawn_view, world_view
 
         class Params(object):
             ap_mode, players, player_names, key, ap_death_link, enemy_rolls, enemy_floors = True, 2, [], None, False, None, True
             logic_paths, key_mode, variations = [LogicPath.CASUAL_CORE], KeyMode.CLUES, []
-            spawn, start = "Glades", None
+            spawn, spawns, start = "Glades", ["Glades", "Swamp"], None
             world_settings = [None, {"paths": ["casual-core", "standard-core"], "keyMode": "Shards", "variations": ["EnemyRando"]}]
 
             def world_params(self, w):
                 return world_view(self, w)
+
+            def spawn_for(self, w):
+                return spawn_view(self, w)
 
             def get_seed_data(self, w):
                 return {}
@@ -98,8 +112,24 @@ class EachWorldsYaml(unittest.TestCase):
             SeedGenParams.ap_config(Params(), 2)
         self.assertEqual(seen["logic_paths"], ["casual-core", "standard-core"])
         self.assertEqual(seen["key_mode"], "Shards")
+        self.assertEqual(seen["spawn_zone"], "Swamp")
         self.assertTrue(seen["variations"].get("enemy_rando"))
         self.assertIs(seen["enemy_floors"], True)
+
+    def test_cli_gen_writes_each_worlds_own_logic_and_enemies(self):
+        from test.cli_helpers import cli_lines
+        worlds = [{}, {"paths": ["casual-core"], "keyMode": "Shards", "variations": ["EnemyRando"], "spawn": "Swamp", "spawnSKs": 1}]
+        with mock.patch("archipelago.convert.build_ap_config", side_effect=build_ap_config) as build:
+            files = cli_lines(["--players", "2", "--share-mode", "multiworld", "--ap-export", "skills,teleporters,events",
+                               "--world-settings", json.dumps(worlds)])
+        plain, enemy = (call.kwargs for call in build.call_args_list)
+        self.assertIn("standard-core", plain["logic_paths"])
+        self.assertEqual((enemy["logic_paths"], enemy["key_mode"]), (["casual-core"], "Shards"))
+        self.assertEqual((plain["spawn_zone"], enemy["spawn_zone"]), ("Glades", "Swamp"))
+        rolls = next(l for l in files["randomizer_2.bfr"] if l.startswith("//EnemyRolls="))
+        self.assertEqual((plain["enemy_rolls"], enemy["enemy_rolls"]), (None, enemyroll.rolls_of(rolls)))
+        self.assertIs(enemy["enemy_floors"], True)
+        self.assertEqual(["    graph_overrides:" in files["ap_world_%s.yaml" % p] for p in (1, 2)], [False, True])
 
 
 if __name__ == "__main__":

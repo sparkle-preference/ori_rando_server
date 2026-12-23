@@ -70,6 +70,19 @@ class TierModelTests(unittest.TestCase):
             ap_mode = False
         self.assertIsNone(keystone_tier_map(NotAp(), 1), "our own walk placed it: spend model")
 
+    def test_each_world_tiers_the_doors_it_has(self):
+        class P(object):
+            ap_mode = True
+        for name, dearest, glades in ((None, 40, 2), ("OpenWorld", 38, None), ("Keysanity", None, None)):
+            for first in ([], ["OpenWorld"], ["Keysanity"]):
+                params = P()
+                params.variations = first
+                params.world_settings = [{}, {"variations": [name] if name else []}]
+                tiers = keystone_tier_map(params, 2)
+                self.assertEqual(tiers and max(tiers.values()), dearest, (first, name))
+                self.assertEqual((tiers or {}).get(GLADES), glades, (first, name))
+                self.assertEqual(keystone_tier_map(params, 1) is None, first == ["Keysanity"], first)
+
 
 if __name__ == "__main__":
     unittest.main()

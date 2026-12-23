@@ -196,6 +196,8 @@ def _emit(value, indent):
                 sub = _emit(v, indent + 1)
                 lines.append("%s- %s" % (pad, sub[0].strip()))
                 lines += sub[1:]
+            elif isinstance(v, list):
+                lines.append("%s- [%s]" % (pad, ", ".join(_scalar(x) for x in v)))
             else:
                 lines.append("%s- %s" % (pad, _scalar(v)))
     else:

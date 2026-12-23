@@ -179,9 +179,10 @@ def exports_generic_keystones(params):
 
 
 def keystone_tier_list(params, player=None):
-    """Per-door tiers positional over shared.KEYSTONE_DOORS (0 = door absent), ranked
-    by params.ks_door_order, else canonical order. None under keysanity."""
-    vals = {getattr(v, "value", v) for v in getattr(params, "variations", [])}
+    """One world's per-door tiers (world 1's without a player), positional over shared.KEYSTONE_DOORS
+    (0 = door absent), ranked by params.ks_door_order, else canonical order. None under keysanity."""
+    from seedbuilder.seedparams import world_view
+    vals = {getattr(v, "value", v) for v in getattr(world_view(params, int(player or 1)), "variations", [])}
     if "Keysanity" in vals:
         return None  # no generic keystones exist to tier
     shared = oride_module("shared")
