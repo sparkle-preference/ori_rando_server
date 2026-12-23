@@ -2,7 +2,7 @@
 import  {DropdownToggle, DropdownMenu, Dropdown, DropdownItem, Nav, NavLink, NavItem, Collapse,  Input, UncontrolledButtonDropdown, Button, 
         Row, FormFeedback, Col, Container, TabContent, TabPane, Modal, ModalHeader, ModalBody, ModalFooter, Media, ButtonGroup,
         InputGroup, InputGroupAddon} from 'reactstrap';
-import { FaBars, FaSave, FaCopy, FaLock, FaPencilAlt, FaUndo, FaRedo } from 'react-icons/fa';
+import { FaBars, FaSave, FaCopy, FaLock, FaPencilAlt, FaUndo, FaRedo, FaBell, FaRegBell } from 'react-icons/fa';
 import {NotificationContainer, NotificationManager} from 'react-notifications';
 
 import 'react-notifications/lib/notifications.css';
@@ -229,6 +229,8 @@ const AP_DEFAULT_HOST = "archipelago.gg";
 // ap/status idle stepdown: a forgotten tab can be visible, so hidden-gating
 // alone can't shed it. [idle seconds before this tier, seconds per poll]
 const AP_IDLE_TIERS = [[600, 30], [120, 15]];
+const AP_ROOM_LINK = /^(?:https?:\/\/)?(?:www\.)?archipelago\.gg\/room\/[A-Za-z0-9_-]{22}\/?(?:[?#].*)?$/;
+const AP_ALERTS_EVERY = 60000;  // archipelago.gg refreshes its tracker once a minute
 // mw share name for each ap export category that can clash with it (shared
 // singletons can't also go to the AP pool)
 const apShareNames = {"skills": "Skills", "teleporters": "Teleporters", "events": "World Events", "upgrades": "Upgrades"};
@@ -2185,8 +2187,8 @@ export default class MainPage extends React.Component {
             // host box counts as empty
             if(!this.apPrefilled && report.host && this.state.apPort === ""
                && (this.state.apHost === "" || this.state.apHost === AP_DEFAULT_HOST)) {
-                update.apHost = report.host
-                update.apPort = String(report.port)
+                update.apHost = report.room ? `https://archipelago.gg/room/${report.room}` : report.host
+                update.apPort = report.room ? "" : String(report.port)
             }
             this.apPrefilled = true
             this.setState(update, changed ? this.apSchedule : undefined)
@@ -2200,6 +2202,112 @@ export default class MainPage extends React.Component {
         } else {
             this.setState({apPollFailed: true})
         }
+    }
+
+    // --- alerts: a browser notification when items from other slots put checks in logic ---
+    // {world: items seen, or null before the first answer} per game, shared by its tabs
+
+    apAlertsKey = (gameId) => `apAlerts.${gameId}`
+
+    apAlertsLoad = (gameId) => {
+        try {
+            return JSON.parse(window.localStorage.getItem(this.apAlertsKey(gameId))) || {}
+        } catch(e) {
+            return {}
+        }
+    }
+
+    apAlertsSave = (gameId, watches) => {
+        try {
+            if(Object.keys(watches).length)
+                window.localStorage.setItem(this.apAlertsKey(gameId), JSON.stringify(watches))
+            else
+                window.localStorage.removeItem(this.apAlertsKey(gameId))
+        } catch(e) {}
+        if(gameId === this.state.gameId)
+            this.setState({apAlerts: watches})
+    }
+
+    toggleApAlerts = (world) => () => {
+        let {gameId} = this.state
+        let watches = this.apAlertsLoad(gameId)
+        if(world in watches) {
+            delete watches[world]
+            this.apAlertsSave(gameId, watches)
+            return
+        }
+        if(!("Notification" in window)) {
+            NotificationManager.error("This browser can't show notifications", "Archipelago", 5000)
+            return
+        }
+        new Promise(done => {
+            let asked = Notification.requestPermission(done)
+            if(asked) asked.then(done)
+        }).then(permission => {
+            if(permission !== "granted") {
+                NotificationManager.error("Notifications are blocked for this site. Allow them in the browser's site settings.", "Archipelago", 6000)
+                return
+            }
+            let now = this.apAlertsLoad(gameId)
+            now[world] = null
+            this.apAlertsSave(gameId, now)
+            this.apAlertsPoll()
+        })
+    }
+
+    apAlertsPoll = () => {
+        if(this.apAlertsTimer) clearTimeout(this.apAlertsTimer)
+        this.apAlertsTimer = null
+        let {gameId} = this.state
+        let watches = this.apAlertsLoad(gameId)
+        if(!(gameId > 0) || !ap_enabled() || !Object.keys(watches).length) return
+        Object.keys(watches).forEach(world => doNetRequest(
+            `/netcode/game/${gameId}/ap/watch/${world}?seen=${watches[world] === null ? "" : watches[world]}&time=${Date.now()}`,
+            (res) => this.apAlertsCallback(gameId, world, watches[world], res)))
+        this.apAlertsTimer = setTimeout(this.apAlertsPoll, AP_ALERTS_EVERY)
+    }
+
+    apAlertsCallback = (gameId, world, seen, {status, responseText}) => {
+        let watches = this.apAlertsLoad(gameId)
+        // turned off meanwhile, or another tab already answered for these items
+        if(!(world in watches) || watches[world] !== seen) return
+        // later failures are a room or archipelago.gg that's down: ask again next time
+        if(status !== 200 && (seen === null || status === 404 || status === 409)) {
+            if(seen === null)
+                NotificationManager.error(responseText || "No answer from the server", "Archipelago alerts", 6000)
+            delete watches[world]
+            this.apAlertsSave(gameId, watches)
+            return
+        }
+        if(status !== 200) return
+        let rep = JSON.parse(responseText)
+        let checks = (groups) => groups.reduce((n, [, names]) => n + names.length, 0)
+        let zones = (groups) => groups.map(([zone, names]) => `${zone} ${names.length}`).join(", ")
+        let now = rep.in_logic && checks(rep.in_logic) ? `In logic now: ${checks(rep.in_logic)} (${zones(rep.in_logic)})` : "Nothing in logic right now."
+        let from = (items) => items.length === 1 ? `${items[0][0]} from ${items[0][1]}` : `${items.length} items`
+        if(seen === null)
+            this.apNotify(world, `Alerts on for ${rep.name}`, rep.logic ? now : "You'll hear about skills, keystones, teleporters and events.")
+        else if(rep.alerts.length && rep.logic)
+            this.apNotify(world, `${rep.name}: new checks in logic`, rep.alerts.map(a => `${from(a.items)}: ${checks(a.opens)} (${zones(a.opens)})`).concat([now]).join("\n"))
+        else if(rep.alerts.length)
+            this.apNotify(world, `${rep.name} received`, rep.alerts.map(a => from(a.items)).join("\n"))
+        if(rep.goal)
+            delete watches[world]
+        else
+            watches[world] = rep.received
+        this.apAlertsSave(gameId, watches)
+    }
+
+    apNotify = (world, title, body) => {
+        try {
+            let note = new Notification(title, {body: body, icon: player_icons(world, false), tag: `ap-${this.state.gameId}-${world}`})
+            note.onclick = () => { window.focus(); note.close() }
+        } catch(e) {}  // mobile browsers only notify from a service worker
+    }
+
+    apAlertsStorage = (e) => {
+        if(e.key === this.apAlertsKey(this.state.gameId))
+            this.setState({apAlerts: this.apAlertsLoad(this.state.gameId)})
     }
 
     // --- hints for sale (AP_HINT_MARKET.md): unlocked hints nothing free answers ---
@@ -2401,12 +2509,13 @@ export default class MainPage extends React.Component {
     }
 
     getApPanel = () => {
-        let {gameId, inputApMode, apHidden, apHost, apPort, apPassword, apConnectPending, apStatus, apNoLink, apPollFailed} = this.state
+        let {gameId, inputApMode, apHidden, apHost, apPort, apPassword, apConnectPending, apStatus, apNoLink, apPollFailed, apAlerts} = this.state
         if(!(ap_enabled() && !apHidden && gameId > 0 && inputApMode))
             return null
         let portNum = parseInt(apPort, 10)
         let portValid = portNum > 0 && portNum < 65536
-        let canConnect = apHost.trim() !== "" && portValid && !apConnectPending
+        let roomLink = AP_ROOM_LINK.test(apHost.trim())
+        let canConnect = apHost.trim() !== "" && (roomLink || portValid) && !apConnectPending
         let canDisconnect = !apConnectPending && !!(apStatus && apStatus.enabled)
         let hintPrice = this.apHintPrice()
         let statusColor = {connected: "text-success", pending: "text-warning", reconnecting: "text-warning", refused: "text-danger", closed: "text-muted"}[apStatus ? apStatus.status : ""] || "text-muted"
@@ -2441,8 +2550,14 @@ export default class MainPage extends React.Component {
                 {worldStat("sent", this.apChecksSent(i))}
                 {worldStat("names", namesTotal(i) >= 0 ? `${namesDone(i)}/${namesTotal(i)}` : "pending",
                            namesTotal(i) >= 0 && namesDone(i) >= namesTotal(i) ? "text-success" : "text-muted")}
-                <Col xs="2" className="pl-1 pr-1">
-                    <span className="align-middle text-success">{apStatus.goal_worlds.includes(i + 1) ? "Goal complete!" : ""}</span>
+                <Col xs="2" className="pl-1 pr-1 text-center" onMouseLeave={this.helpLeave} onMouseEnter={this.helpEnter("seedTab", "apAlerts")}>
+                    {apStatus.goal_worlds.includes(i + 1) ? (
+                        <span className="align-middle text-success">Goal complete!</span>
+                    ) : (
+                        <Button size="sm" color="primary" outline={!(String(i + 1) in apAlerts)} disabled={!apStatus.room} onClick={this.toggleApAlerts(i + 1)}>
+                            {String(i + 1) in apAlerts ? <FaBell/> : <FaRegBell/>} Alerts
+                        </Button>
+                    )}
                 </Col>
             </Row>
         )) : null
@@ -2457,7 +2572,7 @@ export default class MainPage extends React.Component {
                             <Input type="text" placeholder={AP_DEFAULT_HOST} value={apHost} onChange={(e) => this.setState({apHost: e.target.value})}/>
                         </Col>
                         <Col xs="2" className="pl-1 pr-1">
-                            <Input type="text" placeholder="38281" value={apPort} invalid={apPort !== "" && !portValid} onChange={(e) => this.setState({apPort: e.target.value})}/>
+                            <Input type="text" placeholder="38281" value={roomLink ? "" : apPort} disabled={roomLink} invalid={!roomLink && apPort !== "" && !portValid} onChange={(e) => this.setState({apPort: e.target.value})}/>
                         </Col>
                         <Col xs="3" className="pl-1 pr-1">
                             <Input type="password" autoComplete="off" placeholder="password (optional)" value={apPassword} onChange={(e) => this.setState({apPassword: e.target.value})}/>
@@ -3081,6 +3196,7 @@ export default class MainPage extends React.Component {
                         apMode: false, apExport: [...apDefaultExport], apDeathLink: false, apDeathsPerLink: 1, inputApMode: false, playerNames: [],
                         worldSettings: [],
                         apHost: AP_DEFAULT_HOST, apPort: "", apPassword: "", apConnectPending: false, apStatus: null, apNoLink: false, apHidden: false, apPollFailed: false,
+                        apAlerts: {},
                         apHints: null, apHintsOpen: false, apHintsTab: 1, apHintsBusy: null,
                         histAt: -1, histLen: 0, seedStale: false,
                         expPool: 10000, lastHelp: new Date(), seedIsGenerating: seedTabExists, cellFreq: cellFreqPresets("standard"),
@@ -3138,6 +3254,9 @@ export default class MainPage extends React.Component {
         window.addEventListener("userSettingsSaved", this.onUserSettingsSaved)
         if(this.apPanelVisible())
             this.startApPoll()
+        window.addEventListener("storage", this.apAlertsStorage)
+        if(this.state.gameId > 0)
+            this.setState({apAlerts: this.apAlertsLoad(this.state.gameId)}, this.apAlertsPoll)
         this.loadSspList()
         if(this.sharedSsp)
             this.fetchSsp(this.sharedSsp[0], this.sharedSsp[1])
@@ -3152,7 +3271,8 @@ export default class MainPage extends React.Component {
             // new game: any polled link state belongs to the old one
             this.apPrefilled = false
             this.stopApPoll() // re-armed below with an immediate fetch
-            this.setState({apStatus: null, apNoLink: false, apHidden: false, apPollFailed: false})
+            this.setState({apStatus: null, apNoLink: false, apHidden: false, apPollFailed: false,
+                           apAlerts: this.apAlertsLoad(this.state.gameId)}, this.apAlertsPoll)
         }
         if(this.apPanelVisible())
             this.startApPoll()
@@ -3171,6 +3291,8 @@ export default class MainPage extends React.Component {
         document.removeEventListener("keydown", this.onHistKey)
         this.history.detach()
         this.stopApPoll()
+        window.removeEventListener("storage", this.apAlertsStorage)
+        if(this.apAlertsTimer) clearTimeout(this.apAlertsTimer)
     }
         
     closeModal = () => {

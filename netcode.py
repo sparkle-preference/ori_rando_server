@@ -13,7 +13,7 @@ from google.cloud import ndb
 
 import lobby
 from ap_models import APHints, APLink, HINT_OFFERED
-from archipelago import ap_bridge
+from archipelago import ap_bridge, room_watch
 from cache import Cache
 from enums import MultiplayerGameType
 from models import Game, BingoGameData, Player, User, bingo_lock
@@ -215,10 +215,20 @@ def ap_connect(game_id, payload):
     if not params or not getattr(params, "ap_mode", False):
         return 409, "Game %s is not an Archipelago game" % game_id
     host = (payload.get("host") or "").strip()
-    try:
-        port = int(payload.get("port"))
-    except (TypeError, ValueError):
-        port = 0
+    room = room_watch.room_from_link(host)
+    if room:
+        try:
+            info = room_watch.room_status(room, fresh=True)
+        except room_watch.RoomError as e:
+            return 400, str(e)
+        host, port = room_watch.ROOM_HOST, info.get("last_port") or 0
+        if not port:
+            return 400, "That room hasn't started yet. Open its page, then connect again."
+    else:
+        try:
+            port = int(payload.get("port"))
+        except (TypeError, ValueError):
+            port = 0
     if not host or not (0 < port < 65536):
         return 400, "host and port are required"
     if _host_is_local(host) and not AP_LOCAL_ROOMS:
@@ -235,7 +245,7 @@ def ap_connect(game_id, payload):
                          "Update, launch the game, then connect again."
                          % (".".join(str(n) for n in AP_MIN_DLL), "; ".join(stale)))
     link = _connect_link_txn(game_id, params.players, params.player_names,
-                             host, port, payload.get("password") or None)
+                             host, port, payload.get("password") or None, room)
     Cache.clear_aplink_report(game_id)
     # threads start lazily: --preload forks away any started at import
     ap_bridge.ensure(game_id, link=link)
@@ -262,6 +272,24 @@ def ap_status(game_id):
     # passive like heal, and it corrects a memo that predates the link
     ap_bridge.ensure(game_id, link=link, wake_idle=False)
     return 200, text
+
+
+def ap_watch(game_id, world, seen):
+    """GET ap/watch/<world>?seen=n: the room's items for world past the first n, and what each put in logic."""
+    game, problem = _ap_game(game_id)
+    if problem:
+        return problem
+    link = APLink.with_id(game_id)
+    if link is None:
+        return 404, "No Archipelago link for game %s" % game_id
+    if not link.room:
+        return 409, "Connect with the room page's link to turn on alerts"
+    if not 0 < world <= len(link.slot_names):
+        return 400, "Game %s has no world %s" % (game_id, world)
+    try:
+        return 200, json.dumps(room_watch.report(game, game.fetch_params(), link, world, seen))
+    except room_watch.RoomError as e:
+        return 502, str(e)
 
 
 def _may_buy_hints(game):
@@ -366,11 +394,13 @@ def ap_disconnect(game_id):
 
 
 # route writes re-read inside a txn: the bridge's own txns write this row too
-def _connect_link(game_id, players, names, host, port, password):
+def _connect_link(game_id, players, names, host, port, password, room=None):
     link = APLink.with_id(game_id) or APLink.make(game_id, players, names)
     if (link.host, link.port, link.password) != (host, port, password):
         link.last_error = None  # retrying the same room keeps its diagnosis
-    link.host, link.port, link.password = host, port, password
+    if room is None and (link.host, link.port) == (host, port):
+        room = link.room  # the same address is the same room
+    link.host, link.port, link.password, link.room = host, port, password, room
     link.enabled, link.status = True, "pending"
     link.put()
     return link

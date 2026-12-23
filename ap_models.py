@@ -80,6 +80,8 @@ class APLink(ndb.Model):
     host          = ndb.StringProperty()
     port          = ndb.IntegerProperty()
     password      = ndb.StringProperty()
+    # archipelago.gg room id, when connected by its page link
+    room          = ndb.StringProperty()
     # index w-1 = world w's AP slot name
     slot_names    = ndb.StringProperty(repeated=True)
     # index w-1 = AP items already applied to world w (the next expected
@@ -147,6 +149,7 @@ class APLink(ndb.Model):
             "dropped": self.drop_list(),
             "host": self.host,
             "port": self.port,
+            "room": self.room,
             "slots": list(self.slot_names),
             "recv_index": list(self.recv_index),
             "goal_worlds": list(self.goal_worlds),

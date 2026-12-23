@@ -10,6 +10,7 @@ import netcode
 import practice
 import ws
 from cache import Cache
+from util import param_int
 from web.extensions import sock
 from web.responses import json_resp, text_resp
 
@@ -87,6 +88,12 @@ def netcode_ap_connect(game_id):
 @bp.route('/netcode/game/<int:game_id>/ap/status')
 def netcode_ap_status(game_id):
     status, body = netcode.ap_status(game_id)
+    return json_resp(body, status) if status == 200 else text_resp(body, status)
+
+
+@bp.route('/netcode/game/<int:game_id>/ap/watch/<int:world>')
+def netcode_ap_watch(game_id, world):
+    status, body = netcode.ap_watch(game_id, world, param_int("seen", lo=0))
     return json_resp(body, status) if status == 200 else text_resp(body, status)
 
 

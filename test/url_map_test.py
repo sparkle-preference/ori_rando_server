@@ -75,6 +75,7 @@ EXPECTED = [
     "GET /netcode/areas",
     "GET /netcode/game/<int:game_id>/ap/hints",
     "GET /netcode/game/<int:game_id>/ap/status",
+    "GET /netcode/game/<int:game_id>/ap/watch/<int:world>",
     "GET /netcode/game/<int:game_id>/player/<int:player_id>/callback/<path:signal>",
     "GET /netcode/game/<int:game_id>/player/<int:player_id>/complete",
     "GET /netcode/game/<int:game_id>/player/<int:player_id>/found/<coords>/<kind>/<path:id>",

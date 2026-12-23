@@ -720,6 +720,35 @@ class TestApRoutes(SessionTestCase):
     def test_disconnect_without_link_is_404(self):
         self.assertEqual(netcode.ap_disconnect(1310)[0], 404)
 
+    def test_connect_by_room_link(self):
+        from unittest import mock
+        from archipelago import room_watch
+        self.game = FakeApGame()
+        room = "A" * 22
+        link_text = "https://archipelago.gg/room/%s" % room
+        with mock.patch.object(room_watch, "room_status", return_value={"last_port": 40123}) as status:
+            self.assertEqual(netcode.ap_connect(1311, {"host": link_text}), (200, "ok"))
+        status.assert_called_once_with(room, fresh=True)
+        link = self.links[1311]
+        self.assertEqual((link.host, link.port, link.room), ("archipelago.gg", 40123, room))
+        # the same address keeps the room; another drops it
+        netcode.ap_connect(1311, {"host": "archipelago.gg", "port": "40123"})
+        self.assertEqual(self.links[1311].room, room)
+        netcode.ap_connect(1311, {"host": "archipelago.gg", "port": "40124"})
+        self.assertIsNone(self.links[1311].room)
+        with mock.patch.object(room_watch, "room_status", side_effect=room_watch.RoomError("archipelago.gg has no such room")):
+            self.assertEqual(netcode.ap_connect(1311, {"host": link_text}), (400, "archipelago.gg has no such room"))
+        with mock.patch.object(room_watch, "room_status", return_value={"last_port": None}):
+            self.assertEqual(netcode.ap_connect(1311, {"host": link_text})[0], 400)
+
+    def test_watch_needs_a_room_link(self):
+        self.game = FakeApGame()
+        self.assertEqual(netcode.ap_watch(1312, 1, None)[0], 404)
+        netcode.ap_connect(1312, {"host": "archipelago.gg", "port": "38281"})
+        self.assertEqual(netcode.ap_watch(1312, 1, None)[0], 409)
+        self.links[1312].room = "A" * 22
+        self.assertEqual(netcode.ap_watch(1312, 3, None)[0], 400)
+
 
 class TestApStatusCache(SessionTestCase):
     """ap/status memcache behavior: hit path, negative sentinel, hook bust.

@@ -85,10 +85,8 @@ class EachWorldsYaml(unittest.TestCase):
 
         seen = {}
         with mock.patch("archipelago.convert.build_ap_config", side_effect=lambda *a, **k: seen.update(k) or {}), \
-                mock.patch("archipelago.convert.keystone_tier_list", return_value=[]), \
-                mock.patch("archipelago.yaml_emit.emit_yaml", return_value=""), \
-                mock.patch("ap_models.ap_slot_names", return_value=["one", "two"]):
-            SeedGenParams.to_ap_yaml(Params(), 2)
+                mock.patch("archipelago.convert.keystone_tier_list", return_value=[]):
+            SeedGenParams.ap_config(Params(), 2)
         self.assertEqual(seen["logic_paths"], ["casual-core", "standard-core"])
         self.assertEqual(seen["key_mode"], "Shards")
         self.assertTrue(seen["variations"].get("enemy_rando"))

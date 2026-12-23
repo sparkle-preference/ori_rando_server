@@ -545,7 +545,7 @@ const getHelpHelper = (category, option, whose = "your seed") => {
                 case "apConnect":
                     title = "Archipelago Room"
                     lines = [
-                        "Enter the host and port of your Archipelago room (shown on the room page as something like archipelago.gg:38281), plus the room password if it has one, then hit Connect.",
+                        "Paste the link to your Archipelago room's page, or enter the host and port it shows (like archipelago.gg:38281), plus the room password if it has one, then hit Connect.",
                         "The rando server joins the room on behalf of every world in this game and stays connected while players play; items flow both ways automatically.",
                         "Disconnect stops the bridge. Progress is remembered: reconnecting picks up where it left off (use Disconnect then Connect to move to a new room address)."
                     ]
@@ -556,6 +556,13 @@ const getHelpHelper = (category, option, whose = "your seed") => {
                         "The bridge's view of the Archipelago room: connection status, the room address, and per-world progress.",
                         "Each world row shows its Archipelago slot name, how many items the room has sent it so far, how many of its checks the room has, how many of its Archipelago locations it can name, and whether it has finished its goal.",
                         "If the connection fails, the most recent error shows up here. The display refreshes every few seconds."
+                    ]
+                break;
+                case "apAlerts":
+                    title = "Alerts"
+                    lines = [
+                        "Get a browser notification when items from other players put new checks in logic for this world, while this page is open.",
+                        "Needs a connection made with the room page's link."
                     ]
                 break;
                 case "apNames":

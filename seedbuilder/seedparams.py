@@ -1086,13 +1086,17 @@ class SeedGenParams(ndb.Model):
         unless ap_mode."""
         if not self.ap_mode:
             return None
-        from archipelago.convert import (build_ap_config, ap_variations,
-                                         keystone_tier_list)
         from archipelago.yaml_emit import emit_yaml
         from ap_models import ap_slot_names
+        return emit_yaml(self.ap_config(world), ap_slot_names(self.players, self.player_names)[int(world) - 1])
+
+    def ap_config(self, world=1):
+        """The yaml's orirando blob for one world, as a dict."""
+        from archipelago.convert import (build_ap_config, ap_variations,
+                                         keystone_tier_list)
         # a world's own preset decides its logic, as it did at generation
         view = self.world_params(int(world))
-        config = build_ap_config(
+        return build_ap_config(
             self.get_seed_data(world), players=self.players, world=int(world),
             logic_paths=[lp.value for lp in view.logic_paths],
             key_mode=view.key_mode.value,
@@ -1102,7 +1106,6 @@ class SeedGenParams(ndb.Model):
             death_link=self.ap_death_link,
             key_tiers=keystone_tier_list(self, int(world)),
             enemy_rolls=(self.enemy_rolls or {}).get(str(world)))
-        return emit_yaml(config, ap_slot_names(self.players, self.player_names)[int(world) - 1])
 
     def flag_line(self, verbose_paths=False):
         flags = []
