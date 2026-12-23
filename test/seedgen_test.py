@@ -2183,6 +2183,15 @@ class ApModeGenTests(unittest.TestCase):
         with self.assertRaises(ApConversionError):
             resolve_spawn_zone([("2", "MU", "WS/1,1,force", "Glades")], "Random")
 
+    def test_the_yaml_locks_what_a_run_starts_with_at_its_start(self):
+        from archipelago.convert import build_ap_config, ap_variations
+        kit = "EC/1/EC/1/SK/15/SK/12/TP/Swamp/WS/491,-73,force"
+        config = build_ap_config([("2", "MU", kit, "Glades")], players=1, world=1, logic_paths=["casual-core"],
+                                 key_mode="Default", spawn_zone="Swamp", variations=ap_variations([]))
+        spots = [n for n, spot in config["extra_locations"].items() if spot == {"region": "SwampTeleporter", "paths": []}]
+        self.assertEqual(sorted(config["local_progression"][n] for n in spots),
+                         ["Climb"] + ["Energy Cell"] * 2 + ["Health Cell"] * 3 + ["Spirit Flame", "Swamp teleporter"])
+
     def test_every_generator_spawn_zone_has_an_ap_region(self):
         # the generator offers these; a fixed Grove or Blackroot spawn used
         # to 500 the yaml download just like Random did

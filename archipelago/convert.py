@@ -17,7 +17,7 @@ from archipelago.export_data import EX_EXACT_CAP
 from seedbuilder.generator import SPAWN_SPOTS
 from archipelago.yaml_emit import (LOC_NAMES, ITEM_NAMES, local_item_name,
                                    make_config, SPAWN_COORD)
-from util import is_mw_manifest_loc
+from util import decompose_multi_value, is_mw_manifest_loc
 
 DATA_DIR = os.path.join(os.path.dirname(__file__), "oride_apworld", "oride", "data")
 
@@ -60,6 +60,9 @@ MAX_SLOTS = 256  # 8x32-bit slot bitfields on the Player entity: wire format
 LOCAL_CODES = {"KS", "MS", "HC", "EC", "AC", "SK", "TP"}
 LOCAL_RB_IDS = {"17", "19", "21", "28"} | {str(n) for n in range(300, 312)}
 LOCAL_EV_IDS = {str(n) for n in range(6)}
+
+# in hand before the spawn line, as in the generator's inventory
+BASE_KIT = ("Health Cell",) * 3
 
 EX_DENOMS = (50, 100, 200)
 
@@ -420,9 +423,12 @@ def build_ap_config(placements, players, world, logic_paths, key_mode,
     exported = {}
     reserved = []
     local = {}
+    kit = list(BASE_KIT)
     for raw_loc, code, pid, zone in placements:
         loc = int(raw_loc)
         if loc == SPAWN_COORD:
+            handed = decompose_multi_value(pid) if code in ("MU", "RP") else [(code, pid)]
+            kit += filter(None, (local_item_name(c, i) for c, i in handed if is_progression(c, i)))
             continue
         if is_mw_manifest_loc(loc):
             if code != "MW":
@@ -469,4 +475,4 @@ def build_ap_config(placements, players, world, logic_paths, key_mode,
                        spawn=ap_spawn_region(resolve_spawn_zone(placements, spawn_zone)),
                        variations=variations, params_id=params_id, world=world,
                        death_link=death_link, key_tiers=key_tiers, enemy_rolls=enemy_rolls,
-                       enemy_floors=enemy_floors)
+                       enemy_floors=enemy_floors, kit=kit)

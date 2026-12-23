@@ -12,7 +12,7 @@ from hypothesis import strategies as st
 
 from ap_models import APHints
 from archipelago import ap_bridge
-from archipelago.convert import (DATA_DIR, EXPORTABLE_CATEGORIES, ITEM_BY_CODE_ID, SPAWN_REGIONS,
+from archipelago.convert import (BASE_KIT, DATA_DIR, EXPORTABLE_CATEGORIES, ITEM_BY_CODE_ID, SPAWN_REGIONS,
                                  ap_convert, ap_variations, keystone_tier_list, match_key,
                                  oride_module, tier_map_from_list)
 from archipelago.yaml_emit import ITEM_NAMES, LOC_NAMES, make_config
@@ -95,7 +95,7 @@ def yaml_configs(draw):
                        spawn=draw(st.sampled_from(sorted(SPAWN_REGIONS.values()))),
                        variations=variations, params_id=draw(st.integers(0, 2**62)),
                        world=draw(st.integers(1, 8)), death_link=draw(st.booleans()),
-                       key_tiers=tiers, enemy_rolls=rolls)
+                       key_tiers=tiers, enemy_rolls=rolls, kit=draw(st.lists(st.sampled_from(ITEM_LIST), max_size=12)))
 
 
 def elemental_arena_rolls():
@@ -642,7 +642,6 @@ TELEPORTERS = [("TP", t) for t in ("Grove", "Swamp", "Grotto", "Valley", "Forlor
                                    "Ginso", "Horu", "Blackroot", "Glades")]
 COUNTED = {"HC": 12, "EC": 15, "AC": 33, "KS": 40, "MS": 11}
 SHARDS = [("RB", "17"), ("RB", "19"), ("RB", "21")]
-BASE_HEALTH = 3
 MS_BUMPS = {8: 9, 9: 11}
 
 
@@ -656,7 +655,8 @@ class ReachConfig(object):
         self.tiers = keystone_tier_list(type("P", (), {
             "variations": self.variations, "ks_door_order": {"1": list(door_order)}})(), 1)
         self.cfg = make_config({}, [], {}, self.paths, key_mode=key_mode, spawn=SPAWN_REGIONS[zone],
-                               variations=ap_variations(vals), key_tiers=self.tiers, enemy_rolls=rolls, enemy_floors=bool(rolls))
+                               variations=ap_variations(vals), key_tiers=self.tiers, enemy_rolls=rolls, enemy_floors=bool(rolls),
+                               kit=[*BASE_KIT, *(ITEM_NAMES[key] for key in self.spawn_line().elements())])
         self.modes = [p for p in self.paths if not (rolls and p.endswith("-lure"))]
         self.modes += (["CLOSED_DUNGEON"] if "ClosedDungeons" in vals else []) + (
             ["OPEN_WORLD"] if "OpenWorld" in vals else [])
@@ -667,11 +667,11 @@ class ReachConfig(object):
             self.rolls and {i: r for i, r in enumerate(self.rolls) if r is not None})
 
     def spawn_line(self):
-        """The spawn-line grants the room never sees: the start's teleporter, and free key mode's dungeon keys."""
+        """What the spawn line hands over: the start's teleporter, and free key mode's dungeon keys."""
         out = Counter()
         if self.zone != "Glades":
             out[("TP", self.zone)] += 1
-        if self.cfg["key_mode"] == "free":
+        if self.key_mode == KeyMode.FREE.value:
             out.update({("EV", "0"): 1, ("EV", "2"): 1, ("EV", "4"): 1})
         return out
 
@@ -707,11 +707,10 @@ def inventories(draw, config):
 
 
 def ap_have(inventory):
-    """{AP item name: count} for a seed-line inventory, plus the cells every run starts with."""
+    """{AP item name: count} for a seed-line inventory."""
     out = Counter()
     for key, n in inventory.items():
         out[ITEM_BY_CODE_ID[key]["name"]] += n
-    out["Health Cell"] += BASE_HEALTH
     return out
 
 
@@ -733,6 +732,7 @@ class ApLogic(object):
         killers = {(k["home"], k["target"]): k["kills"] for k in cfg.get("arena_killers", [])}
         overrides = {(o["home"], o["target"]): o for o in cfg.get("graph_overrides", [])}
         self.spawn = cfg.get("spawn", "SunkenGladesRunaway")
+        self.start = Counter(cfg["local_progression"][n] for n, spot in cfg["extra_locations"].items() if spot["region"] == self.spawn)
         self.edges = defaultdict(list)
         self.pickups = defaultdict(list)
         self.pedestals = defaultdict(list)
@@ -761,6 +761,7 @@ class ApLogic(object):
 
     def reach(self, have):
         """Every region, pickup, usable pedestal and mapstone turn-in a CollectionState holding `have` reaches."""
+        have = have + self.start
         regions, todo = {self.spawn}, [self.spawn]
         while todo:
             for target, needs in self.edges[todo.pop()]:

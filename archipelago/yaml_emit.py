@@ -93,15 +93,18 @@ def enemy_overrides(enemy_rolls, floors=False):
 
 def make_config(exported, reserved, local, logic_paths, key_mode="events",
                 spawn="SunkenGladesRunaway", variations=None,
-                params_id=0, world=1, death_link=False, key_tiers=None, enemy_rolls=None, enemy_floors=False):
+                params_id=0, world=1, death_link=False, key_tiers=None, enemy_rolls=None, enemy_floors=False, kit=()):
     """Classified placements -> orirando yaml blob. exported: {item: count};
-    reserved: [location]; local: {location: item}; enemy_floors: the world plays the enemy minimums."""
+    reserved: [location]; local: {location: item}; enemy_floors: the world plays the enemy minimums;
+    kit: [item] in hand at the start."""
     variations = dict(variations or {})
     overrides = enemy_overrides(enemy_rolls, enemy_floors) if variations.get("enemy_rando") and enemy_rolls else None
     pathsets = get_path_tags_from_pathsets(list(logic_paths))
     if variations.get("enemy_rando"):
         # a lure path names the enemy it lures, which may no longer be there
         pathsets = [t for t in pathsets if not t.endswith("Lure")]
+    # the room only knows items at locations, so each one of the kit is locked at a free spot in the spawn region
+    start = {"Start %s" % n: item for n, item in enumerate(sorted(kit), 1)}
     return {
         "data_version": DATA_VERSION if overrides else BASE_DATA_VERSION,
         "params_id": params_id,
@@ -115,13 +118,13 @@ def make_config(exported, reserved, local, logic_paths, key_mode="events",
         "death_link": bool(death_link),
         "exported_items": dict(sorted(exported.items())),
         "reserved_locations": sorted(reserved),
-        "local_progression": dict(sorted(local.items())),
+        "local_progression": dict(sorted({**local, **start}.items())),
         # positional over shared.KEYSTONE_DOORS; present only when generic
         # keystones export (doors then charge these instead of face costs)
         **({"key_tiers": list(key_tiers)} if key_tiers else {}),
         **({"arena_killers": arena_killers(enemy_rolls)} if variations.get("enemy_rando") and enemy_rolls else {}),
         **({"graph_overrides": overrides} if overrides else {}),
-        "extra_locations": EXTRA_LOCATIONS,
+        "extra_locations": {**EXTRA_LOCATIONS, **{spot: {"region": spawn, "paths": []} for spot in start}},
         "goal": {"region": GOAL_REGION},
     }
 
