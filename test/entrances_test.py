@@ -5,6 +5,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import netcode
 from cache import Cache
@@ -15,6 +16,7 @@ from seedbuilder import generator
 from seedbuilder.entrances import (DOORS, DOOR_NAMES, SHARD_TELEPORTERS, door_key, is_door_edge, keys_only_for_doors,
                                    known_edges, parse_entrances)
 from seedbuilder.oriparse import get_areas
+from test.cli_helpers import cli_lines
 from test.ndb_base import NdbTestCase
 from test.session_golden_test import FakeGame, make_player
 
@@ -162,6 +164,52 @@ class EntranceWalk(unittest.TestCase):
             break
         else:
             self.fail("no reachable door leads anywhere new")
+
+
+def escape_keys(lines):
+    """The dungeon key asked by the door that leads to the escape in one world's seed lines, if it asks one."""
+    rows = [l.split("|", 2) for l in lines if l.split("|")[1:2] == ["EN"]]
+    door = next(name for name, targets in known_edges(parse_entrances(rows)).items() if "HoruEscapeInnerDoor" in targets)
+    return keys_only_for_doors("", door, KEYS)
+
+
+class EscapeKeyLast(generator.SeedGenerator):
+    """Draws the key to the door an escape is behind only once nothing else is left to draw."""
+
+    def init_fields(self):
+        super().init_fields()
+        self.held_back = set()
+
+    def randomize_entrances(self, p=1):
+        lines = super().randomize_entrances(p)
+        self.held_back |= {self.pool_key(generator.tag(key, p)) for key in escape_keys(lines.split("\n"))}
+        return lines
+
+    def assign_random(self, *args, **kw):
+        held = {k: n for k, n in self.itemPool.items() if k in self.held_back}
+        if sum(self.itemPool.values()) == sum(held.values()):
+            return super().assign_random(*args, **kw)
+        self.itemPool.update(dict.fromkeys(held, 0))
+        item = super().assign_random(*args, **kw)
+        self.itemPool.update(held)
+        return item
+
+
+class EscapeKey(unittest.TestCase):
+    TWO = ["--players", "2", "--share-mode", "multiworld", "--shared-items"]
+    # seeds whose shuffle puts an escape behind a dungeon's door
+    SEEDS = [("escape7", []), ("escape22", []), ("escape28", []), ("escape13", TWO + [""]), ("escape1", TWO + ["worldevents"])]
+
+    def test_no_escape_holds_the_key_to_the_door_it_is_behind(self):
+        names = generator.SeedGenerator().codeToName
+        for seed, extra in self.SEEDS:
+            with mock.patch("cli_gen.SeedGenerator", EscapeKeyLast):
+                files = cli_lines(["--entrance"] + extra, seed)
+            worlds = [lines for name, lines in files.items() if name.endswith(".bfr")]
+            self.assertTrue(worlds, seed)
+            for lines in worlds:
+                held = next(l.split("|") for l in lines if l.startswith("%s|" % generator.FINALE_LOC))
+                self.assertNotIn(names.get(held[1] + held[2]), escape_keys(lines), (seed, extra))
 
 
 class ShardTeleporters(unittest.TestCase):

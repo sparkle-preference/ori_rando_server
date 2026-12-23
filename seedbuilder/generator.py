@@ -544,6 +544,7 @@ class SeedGenerator:
         self.assignQueue = []
         self.spoiler = []
         self.entrance_spoiler = ""
+        self.escape_keys = {}      # world -> pool entry of the key to the dungeon door its escape is behind, if any
         self.warps = {}            # warp_id -> warp tuple (ids globally unique)
         self.warp_owner = {}       # warp_id -> player whose world it belongs to
         self.warps_per_world = Counter()
@@ -1834,6 +1835,9 @@ class SeedGenerator:
             dat_s, spoiler_s = self.connect_doors(nonDeadEndDoors[i], deadEndDoors[i], p=p)
             doorStr += dat_s
             self.entrance_spoiler += spoiler_s
+            if deadEndDoors[i].name == "HoruEscapeInnerDoor":
+                for key in keys_only_for_doors("", nonDeadEndDoors[i].name, ("GinsoKey", "ForlornKey", "HoruKey")):
+                    self.escape_keys[p] = self.pool_key(tag(key, p))
 
         self.entrance_spoiler += "}\n"
         return doorStr
@@ -2553,6 +2557,8 @@ class SeedGenerator:
                     if self.itemPool[item] > 0:
                         if ap_ks_pin and base_of(item) == "KS" and untag(item)[1] != p:
                             continue  # AP mode: keystones stay in their owner's world
+                        if item == self.escape_keys.get(p) and not self.inventory[item]:
+                            return  # the only key to the escape can't be on it: start over
                         # decrement, or every finale takes a copy of the same item
                         self.itemPool[item] -= 1
                         self.assign_to_location(item, Location(-240, 512, 'FinalEscape', 'EVWarmth', 0, 'Horu', p))
