@@ -425,6 +425,12 @@ class SeedGenerator:
     def var(self, v, p):
         return v in self.params_for(p).variations
 
+    def key_mode(self, p):
+        """World p's key mode; one Free world frees shared dungeon keys for every world."""
+        if self.is_shared_base("GinsoKey") and any(self.params_for(q).key_mode == KeyMode.FREE for q in self.multi_ps()):
+            return KeyMode.FREE
+        return self.params_for(p).key_mode
+
     # --- multiworld helpers ---
     def multi_ps(self):
         return range(1, self.seed_count + 1)
@@ -808,14 +814,14 @@ class SeedGenerator:
                         spawn_add("Upper Ginso Keystone", "RB/306")
                     else:
                         spawn_add("KS", "KS/1")
-                if (not self.var(Variation.ENTRANCE_SHUFFLE, p)) and (self.params_for(p).key_mode != KeyMode.FREE):
+                if (not self.var(Variation.ENTRANCE_SHUFFLE, p)) and (self.key_mode(p) != KeyMode.FREE):
                     if self.params_for(p).key_mode == KeyMode.SHARDS:
                         for _ in range(5):
                             spawn_add("WaterVeinShard", "RB/17")
                     else:
                         spawn_add("GinsoKey", "EV/0")
             if (start == "Forlorn"):
-                if (not self.var(Variation.ENTRANCE_SHUFFLE, p)) and (self.params_for(p).key_mode != KeyMode.FREE):
+                if (not self.var(Variation.ENTRANCE_SHUFFLE, p)) and (self.key_mode(p) != KeyMode.FREE):
                     if self.params_for(p).key_mode == KeyMode.SHARDS:
                         for _ in range(5):
                             spawn_add("GumonSealShard", "RB/19")
@@ -823,7 +829,7 @@ class SeedGenerator:
                         spawn_add("ForlornKey", "EV/2")
                 things.append("NB/-914,-298")
             if (start == "Horu"):
-                if (not self.var(Variation.ENTRANCE_SHUFFLE, p)) and (self.params_for(p).key_mode != KeyMode.FREE):
+                if (not self.var(Variation.ENTRANCE_SHUFFLE, p)) and (self.key_mode(p) != KeyMode.FREE):
                     if self.params_for(p).key_mode == KeyMode.SHARDS:
                         for _ in range(5):
                             spawn_add("SunstoneShard", "RB/21")
@@ -833,7 +839,7 @@ class SeedGenerator:
                 things.append(self.toOutput("SpiritFlame", True))
             for skill in starting_skills:
                 spawn_add(skill, self.toOutput(skill, True))
-            if self.params_for(p).key_mode == KeyMode.FREE:
+            if self.key_mode(p) == KeyMode.FREE:
                 things.append("EV/0/EV/2/EV/4")
 
             if start != "Glades":
@@ -946,7 +952,7 @@ class SeedGenerator:
         self.collapse_shared()
 
         # LimitKeys picks whose keys are placed this way, not which worlds host them
-        limitkey_ps = [w for w in self.multi_ps() if self.params_for(w).key_mode == KeyMode.LIMITKEYS]
+        limitkey_ps = [w for w in self.multi_ps() if self.key_mode(w) == KeyMode.LIMITKEYS]
         if limitkey_ps:
             dungeonLocs = {"GinsoKey": {5480952, 5320328}, "ForlornKey": {-7320236}, "HoruKey": set()}
             key_order = self.random.sample(list(dungeonLocs.keys()), 3)

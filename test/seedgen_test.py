@@ -3777,3 +3777,14 @@ class MultiworldSharedEventsTests(unittest.TestCase):
         held = [p for p, lines in seeds.items()
                 for (code, id, zone) in parse_seed(lines)[0].values() if (code, id) == ("EV", "2")]
         self.assertEqual(held, [])
+
+    def test_a_free_world_frees_the_shared_keys_for_every_world(self):
+        free = {"keyMode": "Free"}
+        for worlds in ([{}, free, {"keyMode": "Limitkeys"}], [{"spawn": "Ginso", "spawnSKs": 2}, {}, free]):
+            seeds = self._generate(["--keymode", "Clues", "--world-settings", json.dumps(worlds)], "seedgentest_mwfree_")
+            for p, lines in seeds.items():
+                placements, _ = parse_seed(lines)
+                spawn = util.decompose_multi_value(placements[2][1])
+                elsewhere = [(code, id) for loc, (code, id, zone) in placements.items() if loc != 2]
+                for key in (("EV", "0"), ("EV", "2"), ("EV", "4")):
+                    self.assertEqual((spawn.count(key), elsewhere.count(key)), (1, 0), (worlds, p, key))
