@@ -1,4 +1,5 @@
 """Enemy tags in areas.ori: the parser, the lints, the roll's repair, and the logic following the roll."""
+import base64
 import contextlib
 import copy
 import hashlib
@@ -839,6 +840,76 @@ class Resolution(unittest.TestCase):
         grown = [p for path in conn["paths"] for p in enemyroll.kill_paths(path, ["Elementals"])]
         self.assertEqual(logic.paths("LowerGinsoTree", "GinsoMiniBossDoor", conn), grown)
         self.assertEqual(logic.paths("LowerGinsoTree", "GinsoMiniBossDoor", conn, kills=False), conn["paths"])
+
+
+def shut_keys(line):
+    """The path keys on an //EnemyShut= line, as the client reads them."""
+    raw = base64.b64decode(line[len(enemytags.SHUT_PREFIX):], validate=True)
+    assert line.startswith(enemytags.SHUT_PREFIX) and len(raw) % 3 == 0, line
+    return [int.from_bytes(raw[i:i + 3], "big") for i in range(0, len(raw), 3)]
+
+
+def game_map(text, keys):
+    """{(home, target): its paths' words} as the game's map reads areas.ori under a seed's keys; a free way's are [""]."""
+    edges, home, target = {}, None, None
+    for raw in text.splitlines():
+        words = raw.split("--")[0].split()
+        if words[:1] == ["home:"]:
+            home = words[1]
+        elif words[:1] in (["conn:"], ["pickup:"]):
+            target = words[1]
+            edges[(home, target)] = []
+        elif words and words[0] != "loc:":
+            edges[(home, target)].append(" ".join(words))
+    return {(h, t): [w for w in words or [""] if enemytags.path_key(h, t, w) not in keys] for (h, t), words in edges.items()}
+
+
+class ShutLine(unittest.TestCase):
+    """The //EnemyShut= line names the paths the game's own logic map leaves out."""
+
+    def line(self, text=TINY, **prefabs):
+        rolls = vanilla_rolls()
+        for guid, prefab in prefabs.items():
+            rolls[slot({"frog": SORROW_FROG, "bird": SORROW_BIRD, "fronkey": VALLEY_FRONKEY}[guid])] = variant(prefab)
+        return enemytags.EnemyLogic(rolls, parse(text)[0]).shut_line()
+
+    def key(self, target, words=""):
+        return enemytags.path_key("SunkenGladesRunaway", target, words)
+
+    def test_it_names_each_path_the_roll_leaves_unmet(self):
+        keys = shut_keys(self.line(fronkey="mortarWormEnemy", frog="mortarWormEnemy"))
+        self.assertEqual(keys, sorted([self.key("Cell"), self.key("Ledge", "casual Bash"), self.key("Shelf", "expert Glide")]))
+
+    def test_a_conn_lines_tag_shuts_every_path_under_it(self):
+        keys = shut_keys(self.line(frog="mortarWormEnemy", bird="mortarWormEnemy"))
+        self.assertEqual(keys, sorted([self.key("Shelf", "casual Climb"), self.key("Shelf", "expert Glide")]))
+
+    def test_a_roll_that_meets_every_tag_writes_no_line(self):
+        self.assertIsNone(self.line())
+
+    def test_a_path_worded_like_one_that_counts_is_not_named(self):
+        twice = TINY.replace("\t\tcasual Stomp\n", "\t\tcasual Stomp\n\t\tcasual  Bash --@ Bird:vanilla\n")
+        self.assertEqual(shut_keys(self.line(twice, fronkey="mortarWormEnemy")), [self.key("Cell")])
+        self.assertIn(self.key("Ledge", "casual Bash"), shut_keys(self.line(twice, fronkey="mortarWormEnemy", bird="mortarWormEnemy")))
+
+    def test_a_paths_key_never_changes(self):
+        # released clients work out the same ones from areas.ori
+        self.assertEqual(enemytags.path_key("SunkenGladesRunaway", "GladesMain", "casual Bash Health=3"), 0xd8b797)
+        self.assertEqual(enemytags.path_key("SpiritTreeRefined", "ChargeFlameAreaStump"), 0xeb48b9)
+
+    def test_the_games_map_keeps_the_paths_the_logic_does_without_arena_kills(self):
+        with open(AREAS, encoding="utf-8") as f:
+            text = f.read()
+        meta = get_areas()
+        for seed, preset, floors in (("a", "Casual", True), ("b", "Standard", False), ("c", "Expert", True), ("d", "Master", True)):
+            tags = enemytags.path_tags(lp.value for lp in presets[preset])
+            logic = enemytags.EnemyLogic(enemytags.roll_world(seed, 1, None, tags, meta=meta, floors=floors), meta, floors)
+            for (home, target), kept in game_map(text, shut_keys(logic.shut_line())).items():
+                conn = meta["homes"][home]["conns"][target]
+                paths = logic.paths(home, target, conn, kills=False)
+                words = dict(zip(conn["words"], conn["paths"]))
+                self.assertEqual([words[w] for w in kept if w], paths or [], (seed, home, target))
+                self.assertEqual(kept == [""], paths == [], (seed, home, target))
 
 
 class RealTags(unittest.TestCase):

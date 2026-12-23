@@ -892,13 +892,23 @@ class SeedGenParams(ndb.Model):
             enemies = enemies_line(getattr(view, "enemy_opts", None), floors=self.enemy_floors)
             if enemies:
                 outlines.append(enemies)
-            outlines.append(rolls_line(self.enemy_rolls_for(player)))
+            rolls = self.enemy_rolls_for(player)
+            outlines.append(rolls_line(rolls))
             # clones and races all play world 1's rolls
             world = int(player) if self.sync.mode == MultiplayerGameType.MULTIWORLD else 1
             mults = (self.enemy_mults or {}).get(str(world))
             if mults:
                 from seedbuilder.enemymults import meta_line as mults_line
                 outlines.append(mults_line(mults))
+            floors = self.enemy_floors_for(player)
+            if floors is not None:
+                from reachable import Map
+                from seedbuilder.enemytags import EnemyLogic
+                if Map.meta is None:
+                    Map.build()
+                shut = EnemyLogic(rolls, Map.meta, floors).shut_line()
+                if shut:
+                    outlines.append(shut)
         seed_data = self.ap_named(self.get_seed_data(player), player, game_id)
         # an EN line's zone is None (it rides in field 3); other fields may be empty
         outlines += ["|".join(p for p in line if p is not None) for line in seed_data]

@@ -237,6 +237,7 @@ def header_problems(run, world, players):
                                    if k[1] == world and r == run.gen.enemy_rolls[world])
         rolls = enemytags.roll_world(seed, world, opts, tags, off, floors=floors, start=start, earlier=earlier)
         want = [m for m in (enemyopts.meta_line(opts, floors), enemyroll.meta_line(rolls)) if m]
+        want += filter(None, [enemytags.EnemyLogic(rolls, floors=floors).shut_line()])
         if sorted(metas) != sorted(want):
             out.append("enemy meta lines %s, a fresh roll gives %s" % ([m[:40] for m in metas], [m[:40] for m in want]))
     return out

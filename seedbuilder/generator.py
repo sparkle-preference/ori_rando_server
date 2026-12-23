@@ -1944,6 +1944,7 @@ class SeedGenerator:
                 metas.append(enemyopts.meta_line(getattr(self.params_for(p), "enemy_opts", None), floors=self.params.enemy_floors))
             if p in self.enemy_rolls:
                 metas.append(enemyroll.meta_line(self.enemy_rolls[p]))
+                metas.append(self.enemy_logic[p].shut_line())
             for meta in filter(None, metas):
                 first, _, rest = self.seeds_text[p].partition("\n")
                 self.seeds_text[p] = first + "\n" + meta + "\n" + rest

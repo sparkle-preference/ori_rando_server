@@ -243,6 +243,28 @@ class EnemyOptionsDownload(unittest.TestCase):
         self.assertFalse(fill.enemy_floors_for(1))
         self.assertFalse(any(l.startswith("//Enemies=") for l in fill.get_seed(1, include_sync=False).splitlines()))
 
+    def test_only_a_seed_whose_logic_followed_its_roll_names_the_paths_it_shuts(self):
+        from enums import KeyMode, LogicPath, PathDifficulty
+        from seedbuilder import enemytags
+        from seedbuilder.seedparams import MultiplayerOptions, SeedGenParams
+        p = SeedGenParams(seed="enemies", players=1, tracking=False, spoilers=[""], placements=[])
+        p.sync = MultiplayerOptions()
+        p.logic_paths, p.variations = [LogicPath.CASUAL_CORE], [Variation.ENEMY_RANDO]
+        p.key_mode, p.path_diff = KeyMode.CLUES, PathDifficulty.NORMAL
+
+        def shut():
+            return [l for l in p.get_seed(1).splitlines() if l.startswith(enemytags.SHUT_PREFIX)]
+        # stored before the minimums: the fill counted every path
+        p.enemy_rolls = {"1": enemytags.roll_world("enemies", 1, None, enemytags.path_tags(["casual-core"]), floors=True)}
+        self.assertEqual(shut(), [])
+        p.is_plando = True
+        self.assertEqual(shut(), [])
+        for p.enemy_floors, p.is_plando in ((True, False), (False, True)):
+            logic = enemytags.EnemyLogic(p.enemy_rolls["1"], floors=p.enemy_floors)
+            self.assertEqual(shut(), [logic.shut_line()])
+        p.variations = []
+        self.assertEqual(shut(), [])
+
     def test_a_plando_fill_rolls_and_reads_without_the_minimums(self):
         from seedbuilder import enemytags
         from seedbuilder.seedparams import SeedGenParams

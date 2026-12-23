@@ -1,9 +1,12 @@
 """Enemy tags: enemies roll freely, a slot narrows only where its roll would cut a place off, and the
-logic follows the roll; every logic reader asks EnemyLogic.paths, which applies arena kills too."""
+logic follows the roll; every logic reader asks EnemyLogic.paths, which applies arena kills too. The game's own map
+reads EnemyLogic.shut_line instead."""
+import base64
 import itertools
 import math
 import random
 import re
+import zlib
 
 from seedbuilder import enemyroll
 from seedbuilder.oriparse import get_areas, get_path_tags_from_pathsets, tag_text
@@ -29,6 +32,7 @@ BASH_DAMAGE = 5
 ONE_HIT = ("Fronkeys", "Frogs")
 # bash deals these nothing, so no count of double bashes kills one
 UNHURT = ("Rhinos", "Banelings")
+SHUT_PREFIX = "//EnemyShut="
 
 
 class UnknownWord(KeyError):
@@ -291,6 +295,11 @@ def prefab_of(roll, slot):
     return vanilla(slot) if roll is None else enemyroll.table()["variants"][roll]["prefab"]
 
 
+def path_key(home, target, words=""):
+    """A path's 24-bit name on the //EnemyShut= line, as the client works it out (OriParse.PathKey); a free way has no words."""
+    return zlib.crc32(("%s %s %s" % (home, target, words)).encode("utf-8")) & 0xffffff
+
+
 class EnemyLogic(object):
     """One world's roll read against the tags and the arena kill rule. floors: the world plays the enemy minimums; None for
     a roll older than the tags, which kept the enemies every tagged path counts on, so the tags go unread."""
@@ -326,6 +335,20 @@ class EnemyLogic(object):
                 continue
             out += enemyroll.kill_paths(path, grow) if grow else [path]
         return out or None
+
+    def shut_line(self):
+        """The //EnemyShut= line for the game's own logic map: the key of each path whose tag this roll leaves unmet, three
+        bytes apiece in base64; None when it shuts none."""
+        shut, counted = set(), set()
+        for home, info in self.meta["homes"].items():
+            for target, conn in info["conns"].items():
+                tags, free = self.edges.get((home, target), (None, None))
+                ways = zip(conn["words"], tags or itertools.repeat(None)) if conn["paths"] else [("", free)]
+                for words, tag in ways:
+                    (counted if tag is None or self.met(tag) else shut).add(path_key(home, target, words))
+        # a key that a counted path shares would shut that path too
+        keys = sorted(shut - counted)
+        return SHUT_PREFIX + base64.b64encode(b"".join(k.to_bytes(3, "big") for k in keys)).decode() if keys else None
 
 
 def _graph(meta, usable, floors=False):

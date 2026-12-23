@@ -525,7 +525,9 @@ def ori_load(lines, verbose=False):
                 else:
                     contents["homes"][context_home]["conns"][name] = OrderedDict([
                         ("type", type_marker),
-                        ("paths", [])
+                        ("paths", []),
+                        # each path's line up to its comment, single spaced
+                        ("words", [])
                     ])
 
                 if len(tokens) > 2:
@@ -654,10 +656,12 @@ def ori_load(lines, verbose=False):
             elif context_conn[-3:] != "Map" and has_mapstone:
                 _parsewarn(i, "`%s` logic path (from: `%s` to: `%s`) incorrectly has a mapstone requirement" % (tokens[0], context_home, context_conn))
 
-            paths = contents["homes"][context_home]["conns"][context_conn]["paths"]
+            conn = contents["homes"][context_home]["conns"][context_conn]
+            paths = conn["paths"]
             if enemy_tag:
                 _record_tag(contents, raw_tags, (context_home, context_conn, len(paths)), enemy_tag, enemy_draft, i)
             paths.append((path_tags, ) + tuple(output_tokens))
+            conn["words"].append(" ".join(tokens))
 
     _attach_tags(contents, _expand_tags(contents, raw_conds, raw_tags))
 
