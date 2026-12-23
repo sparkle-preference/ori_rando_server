@@ -3739,6 +3739,8 @@ class MultiworldSharedEventsTests(unittest.TestCase):
         for p in range(1, self.PLAYERS + 1):
             with open(os.path.join(out, "randomizer_%s.bfr" % p)) as f:
                 seeds[p] = f.read().splitlines()
+        with open(os.path.join(out, "spoiler_1.txt")) as f:
+            self.spoiler = f.read()
         return seeds
 
     def _rb(self, seeds, rb_id):
@@ -3763,6 +3765,13 @@ class MultiworldSharedEventsTests(unittest.TestCase):
         seeds = self._generate(["--warmth-frags", "30"], "seedgentest_mwfrags_")
         per_world = self._rb(seeds, "28")
         self.assertEqual(sum(per_world.values()), 30, per_world)
+
+    def test_fragments_one_world_plays_for_are_placed_once_and_named(self):
+        for player in (1, 2):
+            worlds = [{"variations": ["WarmthFrags"] if p == player else []} for p in (1, 2, 3)]
+            seeds = self._generate(["--warmth-frags", "30", "--world-settings", json.dumps(worlds)], "seedgentest_mwonefrags_")
+            self.assertEqual(sum(self._rb(seeds, "28").values()), 30, "world %s plays for them" % player)
+            self.assertEqual(self.spoiler.count("Shared Warmth Fragment"), 30, "world %s plays for them" % player)
 
     def test_limitkeys_places_each_shared_key_once_for_the_game(self):
         seeds = self._generate(["--keymode", "LimitKeys"], "seedgentest_mwlimitkeys_")

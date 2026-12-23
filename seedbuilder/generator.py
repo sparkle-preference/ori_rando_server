@@ -493,7 +493,7 @@ class SeedGenerator:
             ("SunstoneShard",  5), ("TPForlorn",  67), ("TPGrotto",  41),
             ("TPSorrow",  59), ("TPGrove",  41), ("TPSwamp",  41), ("TPValley",  53),
             ("TPGinso",  61), ("TPHoru",  71), ("Open",  0), ("OpenWorld",  1), ("Relic",  1),
-            ("TPGlades",  90), ("TPBlackroot",  53), ("Keysanity", 1)] +
+            ("TPGlades",  90), ("TPBlackroot",  53), ("Keysanity", 1), ("RB28", 0)] +
             [(keysanity_key, 0) for keysanity_key in self.keysanityOutput]])
 
         self.inventory = OrderedDict([(tag(k, p), v) for p in self.multi_ps() for k, v in [

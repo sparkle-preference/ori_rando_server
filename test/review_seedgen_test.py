@@ -90,6 +90,12 @@ class CellFassTests(unittest.TestCase):
             self.assertEqual(len([l for l in lines if l.split("|")[1] == cell[:2]]), count, cell)
 
 
+class FragmentFassTests(unittest.TestCase):
+    def test_a_fragment_can_be_placed_without_the_goal(self):
+        lines = body(cli_seed(["--fass=919772:RB28"], "f3")["randomizer0.bfr"])
+        self.assertIn("919772|RB|28|Glades", lines)
+
+
 class ClosedDungeonSpawnTests(unittest.TestCase):
     # a SystemExit here would kill the gunicorn worker
     def test_refusal_is_not_a_system_exit(self):
