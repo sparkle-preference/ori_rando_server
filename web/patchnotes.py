@@ -239,6 +239,12 @@ def announce_embed(release, base, everything=False):
     return {"title": title, "url": "%s%s#%s" % (base, page, release["version"]), "description": body}
 
 
+def post_failure(e):
+    """Why a POST failed, without the exception's text: it quotes the webhook's url, token included."""
+    resp = getattr(e, "response", None)
+    return type(e).__name__ if resp is None else "%s %s" % (resp.status_code, resp.reason)
+
+
 def announce_patchnotes(base, force=False, channels=None):
     """Post releases newer than each webhooked channel's marker; returns a per-channel summary.
     channels limits which are considered (None: all)."""
@@ -284,9 +290,9 @@ def announce_patchnotes(base, force=False, channels=None):
             log.info("patchnotes: announced %s to %s", [r["version"] for r in pending], channel)
         except Exception as e:
             # the marker already moved, so this release will not retry by itself
-            out[channel] = "FAILED: %s" % e
+            out[channel] = "FAILED: %s" % post_failure(e)
             log.error("patchnotes: %s announce POST failed for %s: %s",
-                      channel, [r["version"] for r in pending], e)
+                      channel, [r["version"] for r in pending], post_failure(e))
     return out
 
 

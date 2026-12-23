@@ -10,6 +10,9 @@ import json
 import os
 import unittest
 from html import escape
+from unittest import mock
+
+import requests
 
 import main
 import models
@@ -333,6 +336,28 @@ class AnnounceChannelSelectionTestCase(unittest.TestCase):
 
     def test_an_unconfigured_channel_is_silent_on_the_boot_path(self):
         self.assertEqual(pn.announce_patchnotes("https://x"), {})
+
+
+class AnnounceFailureTestCase(unittest.TestCase):
+    """A webhook's url is its password, so neither the log nor the reply may quote it."""
+    def failed(self, **post):
+        doc = {"releases": [{"version": "9.9.9", "changes": []}]}
+        with mock.patch.object(pn, "announce_webhook", return_value="https://discord.com/api/webhooks/1/s3cret"), \
+                mock.patch.object(pn, "patchnotes_doc", return_value=doc), \
+                mock.patch.object(pn.AnnouncedPatchNotes, "claim", return_value=None), \
+                mock.patch.object(pn.requests, "post", **post), self.assertLogs(level="ERROR") as logs:
+            out = pn.announce_patchnotes("https://x", force=True, channels={"dev"})["dev"]
+        self.assertNotIn("s3cret", out + "".join(logs.output))
+        return out
+
+    def test_refused(self):
+        resp = requests.Response()
+        resp.status_code, resp.reason, resp.url = 404, "Not Found", "https://discord.com/api/webhooks/1/s3cret"
+        self.assertEqual(self.failed(return_value=resp), "FAILED: 404 Not Found")
+
+    def test_no_answer(self):
+        error = requests.ConnectionError("Max retries exceeded with url: /api/webhooks/1/s3cret")
+        self.assertEqual(self.failed(side_effect=error), "FAILED: ConnectionError")
 
 
 class LinkTestCase(unittest.TestCase):

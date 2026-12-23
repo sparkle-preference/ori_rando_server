@@ -47,6 +47,8 @@ def configure_logging():
         print("trying to setup prod log")
         client = google.cloud.logging.Client()
         client.setup_logging(log_level=log.DEBUG)
+        # its DEBUG lines hold whole urls, webhook tokens included
+        log.getLogger("urllib3").setLevel(log.INFO)
 
 
 def create_app():
