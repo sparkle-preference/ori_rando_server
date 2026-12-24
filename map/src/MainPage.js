@@ -2283,9 +2283,14 @@ export default class MainPage extends React.Component {
         let zones = (groups) => groups.map(([zone, names]) => `${zone} ${names.length}`).join(", ")
         let now = rep.in_logic && checks(rep.in_logic) ? `In logic now: ${checks(rep.in_logic)} (${zones(rep.in_logic)})` : "Nothing in logic right now."
         let from = (items) => items.length === 1 ? `${items[0][0]} from ${items[0][1]}` : `${items.length} items`
-        if(seen === null)
-            this.apNotify(world, `Alerts on for ${rep.name}`, rep.logic ? now : "You'll hear about skills, keystones, teleporters and events.")
-        else if(rep.alerts.length && rep.logic)
+        if(seen === null) {
+            if(!this.apNotify(world, `Alerts on for ${rep.name}`, rep.logic ? now : "You'll hear about skills, keystones, teleporters and events.")) {
+                NotificationManager.error("This browser can't show notifications", "Archipelago", 5000)
+                delete watches[world]
+                this.apAlertsSave(gameId, watches)
+                return
+            }
+        } else if(rep.alerts.length && rep.logic)
             this.apNotify(world, `${rep.name}: new checks in logic`, rep.alerts.map(a => `${from(a.items)}: ${checks(a.opens)} (${zones(a.opens)})`).concat([now]).join("\n"))
         else if(rep.alerts.length)
             this.apNotify(world, `${rep.name} received`, rep.alerts.map(a => from(a.items)).join("\n"))
@@ -2300,7 +2305,10 @@ export default class MainPage extends React.Component {
         try {
             let note = new Notification(title, {body: body, icon: player_icons(world, false), tag: `ap-${this.state.gameId}-${world}`})
             note.onclick = () => { window.focus(); note.close() }
-        } catch(e) {}  // mobile browsers only notify from a service worker
+            return true
+        } catch(e) {
+            return false  // mobile browsers only notify from a service worker
+        }
     }
 
     apAlertsStorage = (e) => {
