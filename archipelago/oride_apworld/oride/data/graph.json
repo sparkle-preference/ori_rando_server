@@ -7561,10 +7561,37 @@
      },
      {
       "reqs": [
+       "DoubleJump",
+       "Stomp"
+      ],
+      "tags": [
+       "standardCore"
+      ]
+     },
+     {
+      "reqs": [
        "ChargeJump"
       ],
       "tags": [
        "casualCore"
+      ]
+     },
+     {
+      "reqs": [
+       "ChargeJump",
+       "Stomp"
+      ],
+      "tags": [
+       "standardCore"
+      ]
+     },
+     {
+      "reqs": [
+       "ChargeJump",
+       "Climb"
+      ],
+      "tags": [
+       "standardCore"
       ]
      },
      {
@@ -7574,6 +7601,16 @@
       ],
       "tags": [
        "casualCore"
+      ]
+     },
+     {
+      "reqs": [
+       "Bash",
+       "Grenade",
+       "Stomp"
+      ],
+      "tags": [
+       "standardCore"
       ]
      },
      {
@@ -7596,7 +7633,28 @@
      },
      {
       "reqs": [
+       "WallJump",
+       "Glide",
+       "Stomp",
+       "Health=3"
+      ],
+      "tags": [
+       "expertDamageBoost"
+      ]
+     },
+     {
+      "reqs": [
        "Dash",
+       "Ability=6"
+      ],
+      "tags": [
+       "expertChargeDash"
+      ]
+     },
+     {
+      "reqs": [
+       "Dash",
+       "Stomp",
        "Ability=6"
       ],
       "tags": [

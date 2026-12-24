@@ -337,6 +337,7 @@ loc: SpiritTreeExp -168 -104 EX100 1 Grove
 --@name GroveShortcutASlime 508460538 1251245197 873892998 2025251744
 --@name DeathGauntletFronkey -797611415 1234058764 -99361123 -1905772896
 --@name GroveShortcutAFronkey -749557693 1243455577 -213919317 -1381199227
+--@name GladesLaserFloorFronkey 1837656298 1231911676 1903261348 2085509018
 --@name ValleyEntryFronkey -1646319111 1117944670 -1885352537 39044319
 --@name SpiritTreeFronkey -1615488095 1296453914 -1863152204 -1569089595
 --@name GroveSpiderIntroductionFishA -1822311292 1328251542 -1489335661 1355396800
@@ -949,12 +950,18 @@ home: SpiritTreeDoorOpened -172 -134
 home: GladesLaserArea -165 -178
 	-- anchor: just to the right of the 4-energy door
 	pickup: GladesLaser
-		casual DoubleJump
-		casual ChargeJump
-		casual Bash Grenade
+		casual DoubleJump --@ GladesLaserFloorFronkey:Fronkeys+spitterEnemy | GladesSpiritCavernLaserBird:Shooters
+		standard DoubleJump Stomp
+		casual ChargeJump --@ GladesLaserFloorFronkey:Fronkeys+spitterEnemy | GladesSpiritCavernLaserBird:Shooters
+		standard ChargeJump Stomp
+		standard ChargeJump Climb
+		casual Bash Grenade --@ GladesLaserFloorFronkey:Frogs+Worms+Fronkeys+Banelings | GladesSpiritCavernLaserBird:Shooters
+		standard Bash Grenade Stomp
 		standard Lure Bash
-		expert WallJump Glide Health=3
-		expert ChargeDash
+		expert WallJump Glide Health=3 --@ GladesLaserFloorFronkey:Fronkeys+spitterEnemy | GladesSpiritCavernLaserBird:Shooters
+		expert WallJump Glide Stomp Health=3
+		expert ChargeDash --@ GladesLaserFloorFronkey:Fronkeys+spitterEnemy | GladesSpiritCavernLaserBird:Shooters
+		expert ChargeDash Stomp
 	pickup: GladesLaserGrenade
 		casual Grenade Climb ChargeJump Bash
 		casual Grenade WallJump DoubleJump Bash

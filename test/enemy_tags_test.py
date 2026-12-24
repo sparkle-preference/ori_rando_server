@@ -1381,6 +1381,20 @@ class RealTags(unittest.TestCase):
                              ({"SorrowShaftFrog": "fastSpitterEnemy", "SorrowHubRFrogC": "jumperEnemy"}, True)):
             self.assertEqual(("Bash",) in self.paths("LowerSorrow", "SorrowMapstoneArea", lasers, **rolled), kept, rolled)
 
+    def test_the_floor_over_the_glades_laser_needs_an_enemy_that_opens_it_a_stomp_or_a_charge_jump_off_a_wall(self):
+        def paths(floor, over):
+            return self.paths("GladesLaserArea", "GladesLaser", GladesLaserFloorFronkey=floor, GladesSpiritCavernLaserBird=over)
+        for floor, over in (("jumperEnemy", "dashOwlEnemy"), ("spitterEnemy", "dashOwlEnemy"), ("acidSlugEnemy", "shootingSpiderEnemy"), ("acidSlugEnemy", "floatTurretEnemyWood")):
+            self.assertIn(("DoubleJump",), paths(floor, over), (floor, over))
+        # these open it only off a Bash
+        for floor in ("fastSpitterEnemy", "mortarWormEnemy", "kamikazeSootEnemy"):
+            self.assertNotIn(("DoubleJump",), paths(floor, "dashOwlEnemy"), floor)
+            self.assertIn(("Bash", "Grenade"), paths(floor, "dashOwlEnemy"), floor)
+        for over in ("dashOwlEnemy", enemyroll.LASER):
+            shut = [p for p in paths("acidSlugEnemy", over) if p != ("Bash",)]
+            self.assertTrue(shut)
+            self.assertEqual([p for p in shut if "Stomp" not in p and p != ("ChargeJump", "Climb")], [], over)
+
     def test_the_way_down_past_left_sorrows_lower_door_goes_off_the_ceiling_slime(self):
         way = ("Bash", "ChargeJump", "Stomp", "Climb")
         self.assertIn(way, self.paths("LeftSorrowLowerDoor", "LeftSorrow", SorrowIcePuzzleSlime="starSlugEnemy"))
