@@ -223,12 +223,12 @@ def tracker_update_map(game_id):
         seats = {pl.pid(): pl for pl in visible}
         from archipelago.convert import keystone_tier_map
         params = game.fetch_params()
-        spawn = params.spawn or "Glades"
         used_doors = None
         for p in need_reach_updates:
             door_edges = None
             walk_modes = modes
             view = world_view(params, int(p))
+            spawn = params.spawn_for(int(p)) or "Glades"
             if Variation.ENTRANCE_SHUFFLE in view.variations:
                 if used_doors is None:
                     used_doors = touched_doors(game.visible_players())

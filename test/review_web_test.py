@@ -133,6 +133,17 @@ class PageRoutesTestCase(_Routes):
                     "/bingo/userboard/pat/fetch/abc", "/tracker/game/1/fetch/update"):
             self.assertEqual(self.client.get(url).status_code, 400, url)
 
+    def test_each_worlds_map_starts_where_its_seed_does(self):
+        from reachable import initial_area_by_spawn
+        from seedbuilder.seedparams import MultiplayerOptions, SeedGenParams
+        params = SeedGenParams(seed="x", players=2, spawn="Random", spawns=["Swamp", "Grotto"], str_paths=["casual-core"],
+                               sync=MultiplayerOptions(str_mode="Multiworld", enabled=True, cloned=False))
+        params.put()
+        Game.from_params(params, 777003).put()
+        players = self.client.get("/tracker/game/777003/fetch/update?modes=casual-core").get_json()["players"]
+        for p, start in (("1", "Swamp"), ("2", "Grotto")):
+            self.assertIn(initial_area_by_spawn[start], players[p]["reachable"], p)
+
     def test_a_tracker_with_every_logic_path_off_still_polls(self):
         from cache import Cache
         self.game(777002)
