@@ -2077,7 +2077,7 @@ export default class MainPage extends React.Component {
                     {step(2, "Get this game's yamls -- one file holding every world -- and drop it in Archipelago's Players folder.",
                         <Button color="primary" block target="_blank" href={"/generator/apyamls/"+this.state.paramId}>Get YAMLs</Button>, "apYaml")}
                     {step(3, "Generate the game in Archipelago, then host the room somewhere (an archipelago.gg room always works and is recommended).")}
-                    {step(4, "Enter that room's host and port below and hit Connect.")}
+                    {step(4, "Paste the link to that room's page below (or enter its host and port) and hit Connect.")}
                     {step(5, namesReady
                         ? "Item names are ready: download and distribute Ori seeds now."
                         : "Wait for every world below to report its item names, then download the seeds. Seeds downloaded early say \"AP Item #n\" instead of the real item.")}

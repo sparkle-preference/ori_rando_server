@@ -768,7 +768,7 @@ export default class HelpAndGuides extends React.Component {
                             Generate the session in Archipelago and host the room. An archipelago.gg room always works; a self-hosted room has to be reachable from the internet.
                         </li>
                         <li>
-                            Back on the seed page, enter the room's host and port and hit Connect.
+                            Back on the seed page, paste the link to the room's page (or enter its host and port) and hit Connect.
                         </li>
                         <li>
                             Wait for every world to report its item names, then download the seeds and hand them out.
