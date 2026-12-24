@@ -1921,6 +1921,13 @@ class Readers(unittest.TestCase):
         self.assertEqual(met, 8)
         self.assertLess(free, 8)
 
+    def test_a_plando_game_keeps_the_enemies_of_its_first_download(self):
+        for mode, worlds in (("mode=Shared", ["1"]), ("mode=Multiworld", ["1", "2"])):
+            params = self.plando(*self.HAND, players=2, flags=("Casual", "EnemyRando", mode))
+            self.assertEqual(sorted(params.enemy_rolls), worlds)
+            with mock.patch.object(enemytags, "roll_world", return_value=vanilla_rolls()):
+                self.assertEqual({w: params.enemy_rolls_for(int(w)) for w in worlds}, params.enemy_rolls)
+
     def test_a_plando_that_names_no_logic_preset_keeps_casuals_ways_open(self):
         params, meta, free = self.plando(*self.HAND, flags=["EnemyRando"]), get_areas(), 0
         casual = enemytags.path_tags(lp.value for lp in presets["Casual"])
@@ -2005,6 +2012,9 @@ class TrackerRoute(tracker_inventory_test.RoutesCase):
 
     def test_a_plando_game_from_before_the_tags_walks_without_reading_them(self):
         self.assertEqual(self.walked(None, {"1": vanilla_rolls(), "2": vanilla_rolls()}, plando=True), [None, None])
+
+    def test_a_plando_game_that_stored_no_roll_walks_without_one(self):
+        self.assertEqual(self.walked(False, None, plando=True, key="enemy_rolls"), [None, None])
 
     def test_a_generated_seed_from_before_the_tags_walks_without_reading_them(self):
         self.assertEqual(self.walked(False, {"1": vanilla_rolls(), "2": vanilla_rolls()}), [None, None])

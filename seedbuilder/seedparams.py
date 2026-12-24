@@ -454,13 +454,18 @@ class SeedGenParams(ndb.Model):
     def spawn_for(self, world):
         return spawn_view(self, world)
 
-    def enemy_rolls_for(self, player):
-        """The enemy roll a player's world plays: the stored one, else (a plando) one rolled from the name as the generator would."""
+    def stored_enemy_rolls(self, player):
+        """The enemy roll a player's file was written with; None for a plando game that never stored one."""
         # clones and races all play world 1's rolls
         world = int(player) if self.sync.mode == MultiplayerGameType.MULTIWORLD else 1
-        stored = (self.enemy_rolls or {}).get(str(world))
+        return (self.enemy_rolls or {}).get(str(world))
+
+    def enemy_rolls_for(self, player):
+        """The enemy roll a player's world plays: the stored one, else (a plando) one rolled from the name as the generator would."""
+        stored = SeedGenParams.stored_enemy_rolls(self, player)
         if stored:
             return stored
+        world = int(player) if self.sync.mode == MultiplayerGameType.MULTIWORLD else 1
         from seedbuilder import enemytags
         view, meta = self.world_params(world), enemytags.get_areas()
         # a plando that names no logic preset keeps Casual's ways open
@@ -526,6 +531,10 @@ class SeedGenParams(ndb.Model):
         # the flag line also holds presets, modes and options, which aren't variations
         variations = {v.value.lower() for v in Variation}
         params.set_vars(enums_from_strlist(Variation, [f for f in plando.flags if f.lower() in variations]))
+        if Variation.ENEMY_RANDO in params.variations:
+            # a game's enemies stay those of its first download, whatever a later version would roll
+            worlds = range(1, params.players + 1) if params.sync.mode == MultiplayerGameType.MULTIWORLD else [1]
+            params.enemy_rolls = {str(w): params.enemy_rolls_for(w) for w in worlds}
         params.put()
         return params
 
