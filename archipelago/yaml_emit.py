@@ -85,10 +85,11 @@ def arena_killers(enemy_rolls):
             for (home, target), kinds in sorted(enemyroll.gated_edges(threats).items())]
 
 
-def enemy_overrides(enemy_rolls, floors=False):
-    """[{home, target, paths} or {home, target, remove}]: the edges whose enemy tags this roll leaves unmet."""
+def enemy_overrides(enemy_rolls, floors=False, tags=()):
+    """[{home, target, paths} or {home, target, remove}]: the edges whose enemy tags this roll leaves unmet, or whose lure
+    paths it lets count at these path tags."""
     from seedbuilder import enemytags
-    return enemytags.graph_overrides(enemy_rolls, floors=floors)
+    return enemytags.graph_overrides(enemy_rolls, floors=floors, tags=tags)
 
 
 def make_config(exported, reserved, local, logic_paths, key_mode="events",
@@ -98,10 +99,10 @@ def make_config(exported, reserved, local, logic_paths, key_mode="events",
     reserved: [location]; local: {location: item}; enemy_floors: the world plays the enemy minimums;
     kit: [item] in hand at the start."""
     variations = dict(variations or {})
-    overrides = enemy_overrides(enemy_rolls, enemy_floors) if variations.get("enemy_rando") and enemy_rolls else None
     pathsets = get_path_tags_from_pathsets(list(logic_paths))
+    overrides = enemy_overrides(enemy_rolls, enemy_floors, pathsets) if variations.get("enemy_rando") and enemy_rolls else None
     if variations.get("enemy_rando"):
-        # a lure path names the enemy it lures, which may no longer be there
+        # a lure path counts only where the roll has its enemy, and graph_overrides brings those
         pathsets = [t for t in pathsets if not t.endswith("Lure")]
     # the room only knows items at locations, so each one of the kit is locked at a free spot in the spawn region
     start = {"Start %s" % n: item for n, item in enumerate(sorted(kit), 1)}

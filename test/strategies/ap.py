@@ -657,8 +657,7 @@ class ReachConfig(object):
         self.cfg = make_config({}, [], {}, self.paths, key_mode=key_mode, spawn=SPAWN_REGIONS[zone],
                                variations=ap_variations(vals), key_tiers=self.tiers, enemy_rolls=rolls, enemy_floors=bool(rolls),
                                kit=[*BASE_KIT, *(ITEM_NAMES[key] for key in self.spawn_line().elements())])
-        self.modes = [p for p in self.paths if not (rolls and p.endswith("-lure"))]
-        self.modes += (["CLOSED_DUNGEON"] if "ClosedDungeons" in vals else []) + (
+        self.modes = self.paths + (["CLOSED_DUNGEON"] if "ClosedDungeons" in vals else []) + (
             ["OPEN_WORLD"] if "OpenWorld" in vals else [])
 
     def __repr__(self):

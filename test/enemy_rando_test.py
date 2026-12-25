@@ -1,4 +1,4 @@
-"""Enemy rando, server side: the flag rides the header and lure paths leave the walk."""
+"""Enemy rando, server side: the flag rides the header and a lure path counts while its enemy is there."""
 import unittest
 from unittest import mock
 
@@ -22,7 +22,7 @@ def areas_after_form(params):
     return sg.areas
 
 
-class LurePathsLeaveTheLogic(unittest.TestCase):
+class LurePathsFollowTheRoll(unittest.TestCase):
     PATHS = ["--custom-logic", "casual-core,standard-core,standard-lure"]
 
     def _roof_to_gauntlet(self, extra):
@@ -34,8 +34,15 @@ class LurePathsLeaveTheLogic(unittest.TestCase):
     def test_with_lures_the_edge_is_free(self):
         self.assertIn([], self._roof_to_gauntlet([]))
 
-    def test_enemy_rando_keeps_only_the_stomp(self):
-        self.assertEqual(self._roof_to_gauntlet(["--enemy-rando"]), [["Stomp|1"]])
+    def test_enemy_rando_keeps_it_while_a_fronkey_stands_on_the_roof(self):
+        from seedbuilder import enemyroll, enemytags
+        t = enemyroll.table()
+        roof = enemytags.slot_of(enemytags.get_areas()["enemy"]["names"]["GroveShortcutAFronkey"])
+        for prefab, kept in (("jumperEnemy", [[], ["Stomp|1"]]), ("acidSlugEnemy", [["Stomp|1"]])):
+            rolls = [None] * len(t["placements"])
+            rolls[roof] = next(i for i, v in enumerate(t["variants"]) if v["prefab"] == prefab)
+            with mock.patch.object(enemytags, "roll_world", return_value=rolls):
+                self.assertEqual(sorted(self._roof_to_gauntlet(["--enemy-rando"])), kept, prefab)
 
 
 class HeaderFlag(unittest.TestCase):

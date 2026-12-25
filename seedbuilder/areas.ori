@@ -327,12 +327,14 @@ loc: SpiritTreeExp -168 -104 EX100 1 Grove
 
 -- enemy tag names: each --@name is a placement's enemies.json guid; a --@set names enemies sets share, and a --@cond a tag lines share
 --@name GladesIntroSplitAFish 294968479 1250938579 1587578516 1163218617
+--@name GladesIntroSplitBFronkey -1671382261 1323210938 349836432 -686953361
 --@name GladesWaterholeFronkeyB 525876242 1135723783 112834455 -1832494235
 --@name GladesWaterholeFronkeyA 1613015631 1109669171 -136806475 1343952683
 --@name GladesSpiritCavernLaserFronkey 1691102686 1079530951 -344899168 1861069581
 --@name GladesWaterholeSlime 1769091504 1124505087 -748411252 -648879197
 --@name GladesSpiritCavernLaserBird 1514575014 1293954090 -546694002 104848295
 --@name GladesWaterholeFronkey -1036090803 1255689211 -692949855 -1505502164
+--@name GladesSpiritCavernBFronkey 1575033647 1264346658 1185697428 1803240082
 --@name GladesSpiritCavernsPushBlockIntroductionFronkey 41648184 1261364063 -616096366 833213545
 --@name GroveShortcutASlime 508460538 1251245197 873892998 2025251744
 --@name DeathGauntletFronkey -797611415 1234058764 -99361123 -1905772896
@@ -354,12 +356,14 @@ loc: SpiritTreeExp -168 -104 EX100 1 Grove
 --@name BlackrootChargeDashIntroRBaneling -835044596 1241785359 141827769 -689594223
 --@name BlackrootChargeDashIntroFronkey 797841478 1211573919 1191488940 -344237549
 --@name BlackrootChargeDashIntroSlimeB 499523445 1277224586 -780305498 1646910289
+--@name BlackrootChargeDashIntroRBird -2099434156 1326531768 424305054 1470707876
 --@name GroveHollowTreeSplitBFronkey -1544712615 1217650346 113973929 -2060633802
 --@name GroveHollowTreeSplitARhino 1441608864 1130192727 1429878159 1546414899
 --@name HollowGroveSpider -52978866 1104654816 803483526 -1022265549
 --@name HoruBanelingB 1149132244 1207631429 726726824 -1689590143
 --@name GroveHollowTreeSplitBSlimeA -1176240486 1296834237 -1385553485 -1645671524
 --@name HoruBanelingA 1423978596 1283372394 -652474974 -19182427
+--@name GroveHollowTreeSplitBFrog 516163712 1184570038 -1094017872 570040257
 --@name SwampFloorWormB 617359078 1139286170 707448237 452301921
 --@name SwampFloorWormA 1509184677 1212348835 546986121 -1990072117
 --@name SwampASwarm -1363887788 1251937613 -548792386 -2071280360
@@ -390,13 +394,17 @@ loc: SpiritTreeExp -168 -104 EX100 1 Grove
 --@name GroveHollowTreeSplitBSlimeB -722706137 1148200507 -894637634 1158371382
 --@name GrottoHubSplitCSlime 1620568467 1097242596 -1395394123 383399299
 --@name GrottoHubSplitBSpider 1729522706 1152437925 1608381068 -789278841
+--@name GrottoHubSplitDSlime 731872933 1245352052 1026456742 1561854984
 --@name GrottoHubSplitASpider -2043435723 1121204972 -150915400 -1106545834
+--@name SwampMoonGrottoTransitionFrog -1969680606 1111869245 -991110007 1691647774
+--@name GrottoMovingPlatformSidewaysFrog -104946118 1134563861 1395485874 250079105
 --@name GrottoMovingPlatformVerticalSpider -972438255 1248679582 -906157134 643213983
 --@name GrottoDoubleJumpFronkey -1968790522 1079579575 1647114139 1636296472
 --@name GrottoDoubleJumpSlime -1651556819 1283927201 -535211633 653042985
 --@name GrottoAdvancedDoubleJumpFrog -579696523 1080955187 -560491375 1864960629
 --@name GrottoAdvancedDoubleJumpSpider 712263847 1131073690 523378305 -2014669631
 --@name GrottoBasinSpider -1278114234 1214121751 -1447191922 -1269688691
+--@name SwampBFrog 581814279 1139622757 -861735013 2004798532
 --@name SwampActTwoStartFish 1668515183 1170678552 1394315182 -1660643740
 --@name SwampActTwoStartFishB -1614108997 1271697087 -542916971 -2095301265
 --@name SwampActTwoStartFishA 541064675 1181235759 -261288272 -628725682
@@ -409,6 +417,8 @@ loc: SpiritTreeExp -168 -104 EX100 1 Grove
 --@name GroveBDropSlimeB -697962263 1166099022 1749619128 -523832665
 --@name GroveBDropSlimeA -673283392 1239761793 1118224012 1269684443
 --@name GroveBDropSlime -766444702 1181422142 2059414204 -1153923438
+--@name GroveEntranceFrontalFlippedBanelingA 20828852 1141804167 1926687908 1508073516
+--@name GroveEntranceFrontalFlippedBanelingB -615772992 1154730462 -110297191 -1656706470
 --@name HoruHubMidElementalF -1840574513 1104803076 -1477669707 -668358173
 --@name HoruHubMidElementalE -1263886700 1230812308 -1968419704 106562820
 --@name HoruHubMidElementalB 301215009 1097292149 488125854 -1560065433
@@ -422,6 +432,7 @@ loc: SpiritTreeExp -168 -104 EX100 1 Grove
 --@name HoruHubBottomBaneling 658774177 1155183688 -494145380 1381512456
 --@name HoruHubMidSlimeF -1666556071 1112925849 1965975430 -498723242
 --@name HoruBlockableLasersWorm 35185737 1186025194 605450126 643509365
+--@name HoruBigPushBlockSwarm -341316188 1075694208 -858880871 -508970103
 --@name HoruBreakyPathBtmElementalA -773415033 1249393417 -713335928 -443435633
 --@name HoruBreakyPathBtmElementalB -246438898 1319985616 -1202858617 -721987105
 --@name HoruBreakyPathTopWormB 1799284608 1107144270 -467039074 -1505919318
@@ -455,7 +466,9 @@ loc: SpiritTreeExp -168 -104 EX100 1 Grove
 --@name ValleyEntranceAFrogC 678717260 1197811182 566390687 394381776
 --@name ValleyEntranceAFrogD 334346564 1293272134 556639145 -166803836
 --@name ValleyEntranceAFrogA 1222330381 1341347987 1002998412 1584225477
+--@name ValleyBashCaveFrogA 1224748322 1246672824 199631009 404495241
 --@name ValleyTIntersectionBBirdB -1291283342 1315107994 -1273364858 626240699
+--@name ValleyTIntersectionBBirdA 1332143480 1292877715 1990957480 1016473185
 --@name ValleyCliffsCSpiderB 715348657 1213403269 45321389 134249132
 --@name ValleyCliffsCSpiderA 1230815964 1123639649 -1123325001 1492917666
 --@name SorrowValleyDBirdD -117048554 1225836198 171067311 82881896
@@ -466,6 +479,7 @@ loc: SpiritTreeExp -168 -104 EX100 1 Grove
 --@name ValleySorrowEntranceABSlime 1848197512 1232336240 -1932829507 2071114159
 --@name ValleySorrowEntranceABSlimeA -519367260 1307724031 390951869 -1480391139
 --@name ValleySorrowEntranceABSlimeB 841300894 1263312361 1047904134 -101639595
+--@name ThreeBirdClimbFrog 1220154280 1334931148 -592777540 -1523440276
 --@name ForlornApproachBaneling 1149132243 1207631429 726726824 -1689590143
 --@name ForlornTreeFronkey 692748525 1125809836 -543104598 -2048984876
 --@name ForlornShaftFronkey -1857291577 1269212293 1048518332 -1453533795
@@ -476,9 +490,11 @@ loc: SpiritTreeExp -168 -104 EX100 1 Grove
 --@name ValleyKuroHideStreamlinedRhino -783175900 1236470039 -308399995 142577975
 --@name ValleyKuroHideStreamlinedSpider -1076599592 1300159476 2092559798 1376594991
 --@name ForlornGetNightberrySpider 1517862706 1131486391 2125217674 500269166
+--@name ForlornCSpider -153231757 1146382418 -840708467 639823000
 --@name ForlornGravityFreeFallSlime -230510592 1320415873 -1818030401 -1091300563
 --@name ForlornGravityFreeFallFrog 320707391 1301464535 -839953238 895313438
 --@name SorrowValleyDBirdA -79448037 1259450303 297822857 1738763531
+--@name SorrowValleyDFrog 1521995312 1170297741 -1996725075 -1078497357
 --@name SorrowHubRFrogA 822170131 1189381951 -197317471 -1131078497
 --@name SorrowHubRFrogC 250582344 1334358307 -218497880 -752093722
 --@name SorrowHubRSlimeA 1523320472 1305447623 -320615512 -194473469
@@ -486,6 +502,7 @@ loc: SpiritTreeExp -168 -104 EX100 1 Grove
 --@name SorrowHubRSlimeB 726154611 1303588894 -341353325 1650079599
 --@name SorrowHubRDropSlime -275791070 1114234853 -1839629655 876935474
 --@name SorrowDropSlime 216928023 1118745288 749896071 -144914723
+--@name SorrowHubFrog 843752637 1180692820 -366569053 -1597052815
 --@name SorrowHubRWorm -1409246638 1192859940 320982658 345637901
 --@name SorrowHubLSlime -1400023842 1268695791 -718657393 1784071197
 --@name SorrowHubLFrog -1116747301 1141519623 288087712 821907123
@@ -503,6 +520,7 @@ loc: SpiritTreeExp -168 -104 EX100 1 Grove
 --@name ChargeJumpTreeSpiderB 1735103189 1236557683 -672245837 865755214
 --@name SorrowGetChargeJumpFrog 1545632099 1315339099 -1733299557 -506870731
 --@name SorrowGauntletSpider -1899543444 1091684121 -1258107248 1232452573
+--@name MistyForestBFrog 2078632582 1311878511 -1544968315 1940436852
 --@name MistyJumpProjectileSlimeA -1490855191 1181530284 1265293479 -1438517690
 --@name MistyJumpProjectileSlimeB -662698183 1154724011 -1064823378 -647864496
 --@name MistyJumpProjectileSlimeC -246752020 1326113793 41584514 1678982628
@@ -530,6 +548,7 @@ loc: SpiritTreeExp -168 -104 EX100 1 Grove
 --@name MistyDocksFrog 1641439255 1181927721 872810119 1510970241
 --@name MistyDocksFronkeyC -1173386605 1267087337 -721543027 -1300306006
 --@name MistyDocksFronkeyB -1646387069 1310141279 1336982719 1877024109
+--@name MistyNarrowPassageFrog 113089790 1179758504 -1860399208 -1206318784
 --@set Shooters = Spiders+floatTurretEnemyFire+floatTurretEnemyWood
 --@set Fliers = Birds+Fish+Shooters
 --@set Fliers3dbash = Birds+Fish(3dbash)+Shooters
@@ -643,7 +662,7 @@ home: SunkenGladesRunaway 184 -220
 		casual ChargeJump
 		casual Glide Wind
 		casual Bash Grenade
-		standard Lure Bash
+		standard Lure Bash --@ GladesIntroSplitBFronkey:Fronkeys
 		expert ChargeDash
 	conn: GladesFirstKeyDoor
 		casual Free
@@ -661,7 +680,7 @@ home: SunkenGladesRunaway 184 -220
 		casual Grenade Bash
 		casual WallJump Health=3
 		casual Climb Health=3
-		standard Lure Bash
+		standard Lure Bash --@ GladesIntroSplitBFronkey:Fronkeys
 		master DoubleJump
 	conn: TeleporterNetwork
 home: GladesFirstKeyDoor -15 -215
@@ -724,21 +743,21 @@ home: LeftGlades -186 -239
 	pickup: WallJumpAreaExp
 		casual ChargeJump
 		casual Bash Grenade
-		master Lure Bash
+		master Lure Bash --@ GladesSpiritCavernBFronkey:Fronkeys
 	pickup: WallJumpAreaEnergyCell
 		casual WallJump
 		casual ChargeJump
 		casual Climb
 		casual Bash Grenade
 		master DoubleJump
-		master Lure Bash
+		master Lure Bash --@ GladesSpiritCavernBFronkey:Fronkeys
 	conn: GladesMain
 	conn: UpperLeftGlades
 		casual WallJump
 		casual Climb
 		casual ChargeJump
 		casual Bash Grenade
-		standard Lure Bash
+		standard Lure Bash --@? GladesSpiritCavernsPushBlockIntroductionFronkey:Fronkeys | GladesSpiritCavernBFronkey:Fronkeys
 		expert DoubleJump
 home: UpperLeftGlades -283 -225
 	-- anchor: just left of the rock near the spinning saw blades
@@ -794,10 +813,10 @@ home: DeathGauntlet 343 -193
 		casual Bash Grenade
 		casual ChargeJump
 		casual DoubleJump
-		standard Lure Bash
+		standard Lure Bash --@ DeathGauntletFronkey:Fronkeys
 	pickup: DeathGauntletStompSwim
 		casual Stomp Water
-		standard Lure Water
+		standard Lure Water --@ DeathGauntletFronkey:Fronkeys+fastSpitterEnemy+Banelings
 		expert Health=3 --@ DeathGauntletFronkey:Fronkeys+fastSpitterEnemy+Banelings
 	pickup: DeathGauntletEnergyCell
 		casual WallJump
@@ -829,17 +848,17 @@ home: DeathGauntlet 343 -193
 		casual Bash Grenade
 		casual ChargeJump
 		casual DoubleJump
-		master Lure Bash
-		master Lure ChargeDash Energy=1
+		master Lure Bash --@? DeathGauntletFronkey:Fronkeys
+		master Lure ChargeDash Energy=1 --@? DeathGauntletFronkey:Fronkeys(10hop)
 	conn: MoonGrottoAboveTeleporter
-		master Lure Bash
+		master Lure Bash --@? DeathGauntletFronkey:Fronkeys
 home: DeathGauntletRoof 328 -173
 	-- anchor: above death gauntlet, next to the health cell
 	pickup: DeathGauntletRoofHealthCell
 	conn: DeathGauntletRoofPlantAccess
 	conn: DeathGauntlet
 		casual Stomp
-		standard Lure Free
+		standard Lure Free --@ GroveShortcutAFronkey:Fronkeys
 home: DeathGauntletRoofPlantAccess 338 -172
 	-- anchor: next to the death gauntlet roof plant, or within cflame range
 	pickup: DeathGauntletRoofPlant
@@ -860,7 +879,7 @@ home: SpiritCavernsDoorOpened -197 -208
 		casual WallJump
 		casual ChargeJump
 		casual Bash Grenade
-		standard Lure Bash
+		standard Lure Bash --@? GladesWaterholeFronkeyA:Fronkeys | GladesWaterholeFronkey:Fronkeys | GladesWaterholeFronkeyB:Fronkeys
 		expert ChargeDash
 		master DoubleJump
 	conn: GladesMain
@@ -957,7 +976,7 @@ home: GladesLaserArea -165 -178
 		standard ChargeJump Climb
 		casual Bash Grenade --@ GladesLaserFloorFronkey:Frogs+Worms+Fronkeys+Banelings | GladesSpiritCavernLaserBird:Shooters
 		standard Bash Grenade Stomp
-		standard Lure Bash
+		standard Lure Bash --@ GladesLaserFloorFronkey:Frogs+Worms+Fronkeys+Banelings GladesSpiritCavernLaserFronkey:Fronkeys | GladesSpiritCavernLaserBird:Shooters GladesSpiritCavernLaserFronkey:Fronkeys | GladesLaserFloorFronkey:Fronkeys
 		expert WallJump Glide Health=3 --@ GladesLaserFloorFronkey:Fronkeys+spitterEnemy | GladesSpiritCavernLaserBird:Shooters
 		expert WallJump Glide Stomp Health=3
 		expert ChargeDash --@ GladesLaserFloorFronkey:Fronkeys+spitterEnemy | GladesSpiritCavernLaserBird:Shooters
@@ -1053,9 +1072,9 @@ home: LowerChargeFlameArea -1 -192
 		casual ChargeJump
 		casual Bash Grenade
 		master DoubleJump
-		master Lure Bash Stomp
-		master Lure Bash ChargeFlame
-		master Lure Bash ChargeDash
+		master Lure Bash Stomp --@ GladesWaterholeFronkey:Fronkeys(5dbash) | GladesWaterholeFronkeyB:Fronkeys(5dbash) | GladesWaterholeFronkeyA:Fronkeys(5dbash) | GladesSpiritCavernLaserFronkey:Fronkeys(5dbash) GladesWaterholeFronkeyA:Fronkeys(3dbash) | GladesSpiritCavernLaserFronkey:Fronkeys(5dbash) GladesWaterholeFronkey:Fronkeys(3dbash) | GladesSpiritCavernLaserFronkey:Fronkeys(5dbash) GladesWaterholeFronkeyB:Fronkeys(3dbash)
+		master Lure Bash ChargeFlame --@ GladesWaterholeFronkey:Fronkeys(5dbash) | GladesWaterholeFronkeyB:Fronkeys(5dbash) | GladesWaterholeFronkeyA:Fronkeys(5dbash) | GladesSpiritCavernLaserFronkey:Fronkeys(5dbash) GladesWaterholeFronkeyA:Fronkeys(3dbash) | GladesSpiritCavernLaserFronkey:Fronkeys(5dbash) GladesWaterholeFronkey:Fronkeys(3dbash) | GladesSpiritCavernLaserFronkey:Fronkeys(5dbash) GladesWaterholeFronkeyB:Fronkeys(3dbash)
+		master Lure Bash ChargeDash --@ GladesSpiritCavernLaserFronkey:Fronkeys(5dbash) | GladesLaserFloorFronkey:Fronkeys(5dbash) | GladesWaterholeFronkey:Fronkeys(5dbash) | GladesWaterholeFronkeyB:Fronkeys(5dbash) | GladesWaterholeFronkeyA:Fronkeys(5dbash)
 home: SpiritTreeRefined -93 -118
 	-- anchor: the spirit tree spirit well (i.e. grove teleporter)
 	conn: TeleporterNetwork
@@ -1079,11 +1098,11 @@ home: SpiritTreeRefined -93 -118
 	pickup: SpiritTreeExp
 		casual ChargeJump
 		casual Bash Grenade
-		standard Lure Bash ChargeFlame
-		standard Lure Bash Stomp WallJump
-		standard Lure Bash Stomp Climb
-		standard Lure Bash Stomp DoubleJump
-		expert Lure RocketJump Energy=1
+		standard Lure Bash ChargeFlame --@ ValleyEntryFronkey:Fronkeys
+		standard Lure Bash Stomp WallJump --@ ValleyEntryFronkey:Fronkeys
+		standard Lure Bash Stomp Climb --@ ValleyEntryFronkey:Fronkeys
+		standard Lure Bash Stomp DoubleJump --@ ValleyEntryFronkey:Fronkeys
+		expert Lure RocketJump Energy=1 --@ ValleyEntryFronkey:Fronkeys
 		master TripleJump
 	conn: ChargeFlameSkillTreeChamber --@ SpiritTreeFronkey:Fronkeys+Frogs+Banelings
 	conn: ChargeFlameAreaStump --@ SpiritTreeFronkey:Fronkeys+Frogs+Banelings
@@ -1504,12 +1523,12 @@ home: BlackrootGrottoConnection 376 -297
 		casual Stomp DoubleJump
 		standard Stomp
 		standard Climb ChargeJump
-		standard Lure ChargeJump
-		standard Lure Climb
-		standard Lure WallJump
-		standard Lure DoubleJump
-		standard Lure Bash
-		expert Lure Free
+		standard Lure ChargeJump --@ BlackrootTPFronkey:Fronkeys
+		standard Lure Climb --@ BlackrootTPFronkey:Fronkeys
+		standard Lure WallJump --@ BlackrootTPFronkey:Fronkeys
+		standard Lure DoubleJump --@ BlackrootTPFronkey:Fronkeys
+		standard Lure Bash --@ BlackrootTPFronkey:Fronkeys
+		expert Lure Free --@ BlackrootTPFronkey:Fronkeys
 	pickup: BlackrootMap
 		casual Mapstone WallJump
 		casual Mapstone Climb DoubleJump
@@ -1533,12 +1552,12 @@ home: BlackrootGrottoConnection 376 -297
 		standard AirDash
 		master Free
 	conn: GrenadeAreaAccess
-		expert Dash Lure
-		master ChargeJump Lure
-		master Bash Lure
-		master WallJump Lure
-		master Climb Lure
-		master DoubleJump Lure
+		expert Dash Lure --@ BlackrootTPFronkey:Fronkeys(10hop)
+		master ChargeJump Lure --@ BlackrootTPFronkey:Fronkeys(10hop)
+		master Bash Lure --@ BlackrootTPFronkey:Fronkeys
+		master WallJump Lure --@ BlackrootTPFronkey:Fronkeys(10hop)
+		master Climb Lure --@ BlackrootTPFronkey:Fronkeys(10hop)
+		master DoubleJump Lure --@ BlackrootTPFronkey:Fronkeys(10hop)
 home: GrenadeAreaAccess 258 -383
 	-- anchor: on the raised platform between the fronkey and the spike pit
 	conn: GrenadeArea
@@ -1594,16 +1613,16 @@ home: GrenadeArea 180 -377
 		expert DoubleBash Climb --@? BlackrootChargeDashIntroRBaneling:bash
 		expert DoubleBash DoubleJump --@? BlackrootChargeDashIntroRBaneling:Fronkeys+Frogs+Banelings+Worms
 		expert DoubleBash ChargeJump --@? BlackrootChargeDashIntroRBaneling:Fronkeys+Frogs+Banelings+Worms
-		master DoubleJump Stomp Lure
-		master WallJump AirDash Stomp Lure
-		master Climb AirDash Stomp Lure
+		master DoubleJump Stomp Lure --@? BlackrootChargeDashIntroRBird:Birds(3dbash) BlackrootChargeDashIntroRBird:Birds(45chase)
+		master WallJump AirDash Stomp Lure --@? BlackrootChargeDashIntroRBird:Birds(3dbash) BlackrootChargeDashIntroRBird:Birds(45chase)
+		master Climb AirDash Stomp Lure --@? BlackrootChargeDashIntroRBird:Birds(3dbash) BlackrootChargeDashIntroRBird:Birds(45chase)
 	pickup: GrenadeAreaAbilityCell
 		casual Dash Bash Grenade
 		casual Dash ChargeJump Grenade
 		standard Bash Grenade
 		expert ChargeDash Grenade
 		master ChargeJump Grenade
-		master Grenade DoubleJump Stomp Lure
+		master Grenade DoubleJump Stomp Lure --@? BlackrootChargeDashIntroRBird:Birds(3dbash) BlackrootChargeDashIntroRBird:Birds(45chase)
 		master WallJump TripleJump Grenade UltraDefense Health=4
 		master WallJump TripleJump Glide Grenade UltraDefense Health=2
 home: LowerBlackroot 279 -389
@@ -1775,16 +1794,16 @@ home: HollowGrove 336 -91
 	pickup: HollowGroveMapstone
 	pickup: GroveWaterStompAbilityCell
 		casual Water Stomp
-		expert Lure Bash Water
+		expert Lure Bash Water --@ GroveHollowTreeSplitBFronkey:Fronkeys GroveHollowTreeSplitARhino:Frogs+Worms+Fronkeys+Banelings | GroveHollowTreeSplitBFronkey:Fronkeys HollowGroveSpider:Shooters
 		expert Lure Bash Health=6 --@ GroveHollowTreeSplitBFronkey:Fronkeys GroveHollowTreeSplitARhino:Frogs+Worms+Fronkeys+Banelings | GroveHollowTreeSplitBFronkey:Fronkeys HollowGroveSpider:Shooters
 		expert Stomp Health=5
-		master Lure Health=5
+		master Lure Health=5 --@ GroveHollowTreeSplitBFronkey:Fronkeys(8hop)
 		-- below is broken, is UltraDefense path. FIXME
-		master Lure UltraDefense Health=3
+		master Lure UltraDefense Health=3 --@ GroveHollowTreeSplitBFronkey:Fronkeys(8hop)
 		glitched Bash
 	pickup: HoruFieldsHealthCell
 		casual Stomp
-		standard Lure Free
+		standard Lure Free --@ HoruBanelingB:Banelings
 	pickup: HollowGroveTreePlant
 		casual ChargeFlame
 		casual Grenade
@@ -1794,8 +1813,8 @@ home: HollowGrove 336 -91
 		casual Wind Glide
 		casual ChargeJump
 		casual Bash Grenade
-		standard Lure Bash WallJump
-		standard Lure Bash Climb
+		standard Lure Bash WallJump --@ GroveHollowTreeSplitBFronkey:Fronkeys
+		standard Lure Bash Climb --@ GroveHollowTreeSplitBFronkey:Fronkeys
 		standard Stomp Glide WallJump AirDash
 		standard Stomp Glide Climb AirDash
 		expert ChargeDash
@@ -1820,7 +1839,7 @@ home: HollowGrove 336 -91
 		expert Bash Grenade
 		expert ChargeDash
 		master ChargeJump DoubleJump Glide
-		master Lure Bash
+		master Lure Bash --@ GroveHollowTreeSplitBFronkey:Fronkeys(5dbash)
 		master ChargeJump TripleJump
 		master GrenadeJump
 	conn: SpiderWaterArea
@@ -1846,7 +1865,7 @@ home: HollowGrove 336 -91
 		casual Wind Glide
 		expert ChargeDash
 		master DoubleJump
-		master Lure Bash
+		master Lure Bash --@ GroveHollowTreeSplitBFronkey:Fronkeys
 	conn: HoruFields
 		casual Bash --@ HoruFieldsWall
 		standard WallJump Stomp
@@ -1862,16 +1881,16 @@ home: HollowGrove 336 -91
 		casual Climb DoubleJump
 		casual Bash Grenade
 		casual ChargeJump
-		standard Lure Bash
+		standard Lure Bash --@? GroveHollowTreeSplitBFrog:vanilla
 		expert ChargeDash
 		master WallJump
 		master DoubleJump
 	conn: MoonGrottoStompPlantAccess
-		master Lure WallJump Health=4
-		master Lure ChargeJump Health=4
-		master Lure DoubleJump
-		master Lure WallJump Glide
-		master Lure ChargeDash
+		master Lure WallJump Health=4 --@? GroveHollowTreeSplitBFronkey:Fronkeys(8hop)
+		master Lure ChargeJump Health=4 --@? GroveHollowTreeSplitBFronkey:Fronkeys(8hop)
+		master Lure DoubleJump --@? GroveHollowTreeSplitBFronkey:Fronkeys(8hop)
+		master Lure WallJump Glide --@? GroveHollowTreeSplitBFronkey:Fronkeys(8hop)
+		master Lure ChargeDash --@? GroveHollowTreeSplitBFronkey:Fronkeys(8hop)
 home: GroveWaterStompAbilityCellWarp 360 -171
 	pickup: GroveWaterStompAbilityCell
 		casual Water Stomp
@@ -2127,7 +2146,7 @@ home: BashTree 521 329
 		casual ChargeJump DoubleJump Glide
 		standard ChargeJump AirDash DoubleJump
 		standard ChargeJump Health=4
-		expert Lure Bash
+		expert Lure Bash --@ GinsoBashRedirectArtFronkey:Fronkeys
 		expert ChargeJump Dash DoubleJump
 		expert ChargeJump Health=3
 		expert ChargeJump ChargeDash Energy=1
@@ -2159,7 +2178,7 @@ home: UpperGinsoRedirectArea 521 388
 		master GinsoKey TripleJump ChargeFlame
 		master GinsoKey TripleJump Grenade
 	pickup: BashAreaExp
-		expert GinsoKey Lure RocketJump Energy=1
+		expert GinsoKey Lure RocketJump Energy=1 --@ GinsoBashRedirectArtFronkey:Fronkeys
 	conn: UpperGinsoTree
 		casual Bash WallJump --@? UpperGinsoTreeClimb
 		casual Bash Climb --@? UpperGinsoTreeClimb
@@ -2506,7 +2525,7 @@ home: MoonGrottoAboveTeleporter 443 -150
 		expert WallJump Health=7
 		expert Climb Health=7
 		expert ChargeDash Health=4
-		master Lure Bash
+		master Lure Bash --@? GrottoHubSplitCSpider:vanilla
 		master TripleJump
 		master ChargeDash
 	conn: UpperGrotto
@@ -2517,7 +2536,7 @@ home: MoonGrottoAboveTeleporter 443 -150
 		expert Climb Glide
 		master DoubleJump
 		master Bash AirDash --@? GrottoHubSplitCSpider:Shooters | GrottoHubSplitCSlime:Banelings
-		master Lure Bash
+		master Lure Bash --@? GrottoHubSplitCSpider:vanilla
 	conn: MoonGrottoStompPlantAccess
 		expert ChargeFlame
 	conn: MoonGrottoSwampAccessArea
@@ -2532,11 +2551,11 @@ home: MoonGrottoAboveTeleporter 443 -150
 		master UltraDefense Health=4
 	conn: MoonGrotto
 	conn: DeathGauntletRoof
-		master Lure Bash
+		master Lure Bash --@? GrottoHubSplitCSpider:vanilla DeathGauntletFronkey:Fronkeys
 	pickup: BelowGrottoTeleporterHealthCell
-		master Lure Bash
+		master Lure Bash --@? GrottoHubSplitCSpider:vanilla GrottoHubSplitDSlime:vanilla GrottoHubSplitASpider:vanilla
 	pickup: BelowGrottoTeleporterPlant
-		master Lure Bash ChargeFlame
+		master Lure Bash ChargeFlame --@? GrottoHubSplitCSpider:vanilla GrottoHubSplitDSlime:vanilla GrottoHubSplitASpider:vanilla
 home: MoonGrotto 517 -177
 	-- anchor: on the teleporter
 	conn: TeleporterNetwork
@@ -2570,7 +2589,7 @@ home: MoonGrotto 517 -177
 		expert DoubleJump Bash --@? GrottoHubSplitASpider:Shooters
 		expert WallJump Bash Health=6 --@? GrottoHubSplitASpider:Shooters
 		expert ChargeDash Health=3
-		expert Lure Bash Glide Health=6
+		expert Lure Bash Glide Health=6 --@? GrottoHubSplitASpider:vanilla GrottoHubSplitDSlime:vanilla
 		expert ChargeDash WallJump
 		expert ChargeDash Climb
 		expert AirDash Bash --@? GrottoHubSplitASpider:Shooters
@@ -2650,8 +2669,8 @@ home: MoonGrottoSwampAccessArea 545 -154
 		casual Stomp ChargeFlame ChargeJump DoubleJump
 		casual Stomp ChargeFlame ChargeJump Climb
 		casual Stomp Grenade
-		standard Lure Grenade
-		standard Lure ChargeFlame Bash
+		standard Lure Grenade --@ SwampMoonGrottoTransitionFrog:vanilla
+		standard Lure ChargeFlame Bash --@ SwampMoonGrottoTransitionFrog:vanilla
 		standard ChargeFlame WallJump Health=4
 		standard ChargeFlame ChargeJump Health=4
 		standard ChargeFlame DoubleJump Health=4
@@ -2661,12 +2680,12 @@ home: MoonGrottoSwampAccessArea 545 -154
 		expert ChargeDash
 	conn: InnerSwampAboveDrainArea
 		casual ChargeJump
-		standard Lure Bash
-		expert Lure WallJump DoubleJump Stomp
-		expert Lure Climb DoubleJump Stomp
-		expert Lure WallJump ChargeFlame
-		expert Lure Climb ChargeFlame
-		master Lure DoubleJump Grenade
+		standard Lure Bash --@ SwampMoonGrottoTransitionFrog:vanilla
+		expert Lure WallJump DoubleJump Stomp --@ SwampMoonGrottoTransitionFrog:vanilla
+		expert Lure Climb DoubleJump Stomp --@ SwampMoonGrottoTransitionFrog:vanilla
+		expert Lure WallJump ChargeFlame --@ SwampMoonGrottoTransitionFrog:vanilla
+		expert Lure Climb ChargeFlame --@ SwampMoonGrottoTransitionFrog:vanilla
+		master Lure DoubleJump Grenade --@ SwampMoonGrottoTransitionFrog:vanilla
 home: SideFallCell 456 -302
 	-- anchor: at the ability cell midway down the fall
 	pickup: GrottoHideoutFallAbilityCell
@@ -2694,7 +2713,7 @@ home: GumoHideout 482 -386
 		casual Climb
 		casual ChargeJump
 		casual Bash Grenade
-		expert Lure Bash
+		expert Lure Bash --@? GrottoMovingPlatformSidewaysFrog:vanilla
 		master DoubleJump
 	pickup: GumoHideoutEnergyCell
 		casual WallJump DoubleJump
@@ -2989,17 +3008,17 @@ home: SwampEntryArea 595 -129
 		casual Stomp Bash Grenade
 		casual Stomp ChargeJump
 		standard Climb ChargeJump
-		expert Lure Bash WallJump
-		expert Lure Bash Climb
-		expert Lure Bash Grenade
-		expert Lure Bash ChargeJump
+		expert Lure Bash WallJump --@ SwampBFrog:vanilla
+		expert Lure Bash Climb --@ SwampBFrog:vanilla
+		expert Lure Bash Grenade --@ SwampBFrog:vanilla
+		expert Lure Bash ChargeJump --@ SwampBFrog:vanilla
 	conn: Swamp
 		casual Stomp ChargeJump
 		standard Climb ChargeJump
-		expert Lure Bash WallJump
-		expert Lure Bash Climb
-		expert Lure Bash Grenade
-		expert Lure Bash ChargeJump
+		expert Lure Bash WallJump --@ SwampBFrog:vanilla
+		expert Lure Bash Climb --@ SwampBFrog:vanilla
+		expert Lure Bash Grenade --@ SwampBFrog:vanilla
+		expert Lure Bash ChargeJump --@ SwampBFrog:vanilla
 home: Swamp 711 -135
 	-- anchor: where Gumo is standing around with Ori's corpse (on the log)
 	pickup: SwampMap
@@ -3024,7 +3043,7 @@ home: Swamp 711 -135
 		expert Water Climb Grenade Stomp AirDash
 		expert Water Climb ChargeDash
 		master Water DoubleJump
-		master Lure Water Bash
+		master Lure Water Bash --@ SwampActTwoStartFish:Fish
 		master Climb ChargeJump Health=7 UltraDefense
 		master TripleJump Health=7 UltraDefense
 		master Lure Bash Health=7 UltraDefense --@ SwampActTwoStartFish:Fish
@@ -3164,7 +3183,7 @@ home: SwampWaterWarp 789 -194
 		casual Climb
 		casual WallJump
 		casual BashGrenade
-		standard Lure Bash
+		standard Lure Bash --@ SwampESlimeB:Slimes
 		expert DoubleJump
 		expert ChargeDash Energy=1
 	pickup: InnerSwampSwimMapstone
@@ -3304,7 +3323,7 @@ home: HoruFieldsPushBlock 72 5
 		master Glide TripleJump
 		master WallJump TripleJump
 	conn: HollowGrove
-		master Lure Bash
+		master Lure Bash --@? GroveEntranceFrontalFlippedBanelingA:Banelings GroveEntranceFrontalFlippedBanelingB:Banelings GroveBElementalB:vanilla GroveBElementalC:vanilla
 home: HorufieldsHoruDoor -3 3
 	-- physically outside the main horu door in horu fields, sunstone not placed in.
 	conn: HoruOuterDoor
@@ -3664,7 +3683,7 @@ home: L2 -28 276
 		casual Stomp ChargeJump
 		casual Stomp WallJump DoubleJump
 		casual Stomp Bash Grenade
-		standard Lure Stomp Bash DoubleJump
+		standard Lure Stomp Bash DoubleJump --@? HoruBigPushBlockSwarm:Swarms
 		standard Stomp WallJump AirDash
 		standard Stomp Climb AirDash DoubleJump
 		expert Stomp Climb DoubleJump Glide
@@ -4173,7 +4192,7 @@ home: ValleyEntry -181 -115
 		casual Bash Climb --@ ValleyEntryClimb
 		casual DoubleJump Climb
 		casual ChargeJump Climb
-		standard Lure Bash
+		standard Lure Bash --@? ValleyOverworldForestABirdC:Birds(45chase) ValleyOverworldForestABirdD:Birds(45chase) ValleyEntryFronkey:vanilla
 		expert ChargeJump Health=4
 		expert ChargeDash
 	conn: ValleyEntryTreePlantAccess
@@ -4190,12 +4209,12 @@ home: ValleyEntry -181 -115
 		casual Stomp WallJump ChargeJump
 		casual Stomp Climb ChargeJump
 		casual Stomp Climb DoubleJump
-		expert Lure Bash WallJump
-		expert Lure Bash Climb ChargeJump
-		expert Lure Bash Climb DoubleJump
-		expert Lure Bash ChargeJump Health=4
+		expert Lure Bash WallJump --@ ValleyEntryFronkey:Fronkeys
+		expert Lure Bash Climb ChargeJump --@ ValleyEntryFronkey:Fronkeys
+		expert Lure Bash Climb DoubleJump --@ ValleyEntryFronkey:Fronkeys
+		expert Lure Bash ChargeJump Health=4 --@ ValleyEntryFronkey:Fronkeys
 		expert Stomp ChargeJump Health=4
-		expert Lure DoubleBash
+		expert Lure DoubleBash --@ ValleyEntryFronkey:Fronkeys ValleyOverworldForestABirdC:Birds(45chase) ValleyOverworldForestABirdD:Birds(45chase)
 		casual WallJump DoubleJump OpenWorld
 		casual WallJump Bash OpenWorld --@ ValleyEntryClimb
 		casual WallJump ChargeJump OpenWorld
@@ -4326,7 +4345,7 @@ home: ValleyTeleporter -438 -4
 		expert WallJump Bash Grenade OpenWorld
 		expert ChargeDash OpenWorld
 		master WallJump TripleJump OpenWorld
-		master Lure Bash WallJump OpenWorld
+		master Lure Bash WallJump OpenWorld --@ ValleyEntranceAFrogB:Frogs(14dbash)+Fronkeys(14dbash) | ValleyEntranceAFrogC:Frogs(14dbash)+Fronkeys(14dbash) | ValleyEntranceAFrogD:Frogs(14dbash)+Fronkeys(14dbash) | ValleyEntranceAFrogA:Frogs(14dbash) | ValleyBashCaveFrogA:Frogs(11dbash)+Fronkeys(9dbash)
 home: ValleyRight -307 -24
 -- anchored below the bird stomp cell
 	conn: ValleyPostStompDoor
@@ -4350,7 +4369,7 @@ home: ValleyRight -307 -24
 		casual Glide Wind
 		expert WallJump ChargeDash
 		-- bringing the frog from the teleporter
-		master Lure DoubleBash
+		master Lure DoubleBash --@ ValleyBashCaveFrogA:vanilla ValleyTIntersectionBBirdB:vanilla ValleyTIntersectionBBirdA:vanilla
 	conn: ValleyTeleporter
 		casual Bash DoubleJump
 		casual Bash Glide
@@ -4390,7 +4409,7 @@ home: ValleyStomplessApproach -350 29
 		insane Bash
 	pickup: ValleyRightFastStomplessCell
 		casual Glide Wind
-		standard Lure Bash
+		standard Lure Bash --@ ValleyCliffsCSpiderB:vanilla
 		expert Climb ChargeJump Health=4
 		expert WallJump ChargeJump Health=4
 		expert DoubleJump ChargeJump Health=4
@@ -4489,7 +4508,7 @@ home: LowerValley -509 -89
 		casual Glide Wind
 		expert ChargeDash
 		expert Climb ChargeJump DoubleJump
-		master Lure Bash
+		master Lure Bash --@? ValleyEntranceAFrogB:fastSpitterEnemy(14dbash) ValleyEntranceAFrogC:fastSpitterEnemy(14dbash) ValleyEntranceAFrogD:fastSpitterEnemy(14dbash)
 		master GrenadeJump
 	conn: LowerValleyPlantApproach
 		casual Bash DoubleJump --@? ValleyEntranceAFrogC:Worms+fastSpitterEnemy
@@ -4498,14 +4517,14 @@ home: LowerValley -509 -89
 		casual ChargeJump DoubleJump
 		casual ChargeJump Glide
 		casual Glide Wind
-		standard Lure Bash
+		standard Lure Bash --@ ValleyEntranceAFrogC:vanilla
 	conn: ValleyThreeBirdLever
 		casual Glide Wind
 		casual Glide DoubleJump
 		standard Dash DoubleJump
 		standard Dash Glide
-		standard Lure Bash Glide
-		standard Lure Bash DoubleJump
+		standard Lure Bash Glide --@? ValleySorrowEntranceABSlime:vanilla
+		standard Lure Bash DoubleJump --@? ValleySorrowEntranceABSlime:vanilla
 		standard Health=4
 		expert Health=2
 		expert DoubleBash --@ ThreeBirdCellDoubleBash
@@ -4516,7 +4535,7 @@ home: LowerValley -509 -89
 		expert ChargeDash
 		expert DoubleBash WallJump --@ MistyEntranceClimb
 		expert DoubleBash Climb --@ MistyEntranceClimb
-		master Lure Bash
+		master Lure Bash --@ ValleyEntranceAFrogB:fastSpitterEnemy(14dbash) | ValleyEntranceAFrogC:fastSpitterEnemy(14dbash) | ValleyEntranceAFrogD:fastSpitterEnemy(14dbash)
 	-- no killplane path
 	conn: ValleyTeleporter
 		casual Glide Wind OpenWorld
@@ -4527,7 +4546,7 @@ home: LowerValley -509 -89
 		standard Bash Grenade WallJump DoubleJump OpenWorld
 		standard ChargeJump WallJump DoubleJump OpenWorld
 		expert ChargeDash OpenWorld
-		master Lure Bash OpenWorld
+		master Lure Bash OpenWorld --@? ValleyEntranceAFrogB:fastSpitterEnemy(14dbash) ValleyEntranceAFrogC:fastSpitterEnemy(14dbash) ValleyEntranceAFrogD:fastSpitterEnemy(14dbash)
 home: LowerValleyPlantApproach -477 -66
 -- anchored next to the plant in lower valley
 	pickup: ValleyMainPlant
@@ -4602,7 +4621,7 @@ home: ValleyStompFloor -452 -125
 	conn: ValleyForlornApproach
 		casual Stomp
 		standard Climb ChargeJump
-		expert Lure Bash
+		expert Lure Bash --@ ThreeBirdClimbFrog:Frogs ThreeBirdCell | ValleyEntranceAFrogD:Frogs(9dbash) ThreeBirdCell | ValleyEntranceAFrogC:Frogs(10dbash) ThreeBirdCell
 	conn: ValleyThreeBirdLever
 		casual Bash --@ ThreeBirdCell
 		casual ChargeJump Climb
@@ -4777,7 +4796,7 @@ home: ForlornGravityRoom -855 -368
 		casual ForlornKey Bash Grenade
 		casual ForlornKey ChargeJump
 		casual ForlornKey DoubleJump Bash --@? ForlornGetNightberrySpider:Shooters+Birds(45chase)
-		expert Lure ForlornKey Bash
+		expert Lure ForlornKey Bash --@ ForlornGetNightberrySpider:vanilla
 	pickup: ForlornKeystone2
 		casual ForlornKey Bash Grenade
 		casual ForlornKey ChargeJump
@@ -4787,7 +4806,7 @@ home: ForlornGravityRoom -855 -368
 		standard ForlornKey Dash DoubleJump Climb
 		standard ForlornKey Dash Glide WallJump
 		standard ForlornKey Dash Glide Climb
-		master Lure ForlornKey Bash
+		master Lure ForlornKey Bash --@ ForlornGetNightberrySpider:vanilla
 		master ForlornKey TripleJump
 	conn: ForlornMapArea
 		casual Bash Grenade
@@ -4795,7 +4814,7 @@ home: ForlornGravityRoom -855 -368
 		casual Climb DoubleJump
 		casual WallJump DoubleJump
 		master DoubleJump
-		master Lure Bash
+		master Lure Bash --@ ForlornGetNightberrySpider:vanilla
 	conn: ForlornInnerDoor
 		casual WallJump DoubleJump Glide
 		casual Climb DoubleJump Glide
@@ -4830,7 +4849,7 @@ home: ForlornMapArea -851 -311
 		standard ChargeJump AirDash
 		standard ChargeJump Health=4
 		master DoubleJump
-		master Lure Bash
+		master Lure Bash --@? ForlornCSpider:vanilla
 		master ChargeJump Health=3 UltraDefense
 	conn: ForlornPlantAccess
 		casual ForlornKey ChargeJump WallJump
@@ -4852,7 +4871,7 @@ home: ForlornTeleporter -912 -302
 		standard ForlornKey ChargeJump Health=4
 		expert ForlornKey ChargeDash Climb
 		expert ForlornKey ChargeDash WallJump
-		master Lure ForlornKey Bash
+		master Lure ForlornKey Bash --@? ForlornGetNightberrySpider:vanilla ForlornCSpider:vanilla
 	conn: ForlornOrbPossession
 		casual Open
 	conn: ForlornMapArea
@@ -4883,7 +4902,7 @@ home: ForlornLaserRoom -793 -309
 		casual Climb ChargeJump
 		casual Climb DoubleJump
 		casual Bash Grenade
-		master Lure Bash
+		master Lure Bash --@ ForlornCSpider:vanilla
 	-- this path assumes the bridge does not exist
 	conn: ForlornStompDoor
 		casual Stomp Bash Grenade
@@ -4898,7 +4917,7 @@ home: ForlornLaserRoom -793 -309
 		expert Stomp ChargeDash ChargeJump
 		master Stomp ChargeJump TripleJump
 		master Stomp Glide TripleJump
-		master Lure Stomp Bash
+		master Lure Stomp Bash --@ ForlornCSpider:vanilla
 		master Stomp GrenadeJump
 home: ForlornEscapeStart -732 -236
 	-- anchored at the wind restored pickup, where the escape starts
@@ -4944,7 +4963,7 @@ home: ForlornStompDoor -673 -289
 		expert Climb Health=4
 		master WallJump Health=3 UltraDefense
 		master Climb Health=3 UltraDefense
-		master Lure Bash
+		master Lure Bash --@? ForlornCSpider:vanilla
 		master TripleJump
 home: RightForlorn -616 -317
 -- anchored between the plant and health cell
@@ -4973,7 +4992,7 @@ home: WilhelmLedge -540 124
 		casual Stomp
 		casual OpenWorld
 		standard Climb ChargeJump
-		standard Lure HoruKey
+		standard Lure HoruKey --@ SorrowValleyDFrog:vanilla
 	    expert ChargeJump WallJump Glide
 		expert ChargeJump WallJump DoubleJump
 		expert ChargeJump Bash --@? SorrowValleyDBirdA:Fliers | SorrowValleyDBirdC:Fliers | SorrowValleyDBirdB:Fliers
@@ -5003,7 +5022,7 @@ home: WilhelmLedge -540 124
 	conn: ValleyMain
 		-- FIXME Someone check OpenWorld paths here.
 		casual Stomp
-		standard Lure HoruKey
+		standard Lure HoruKey --@ SorrowValleyDFrog:vanilla
 		standard Climb ChargeJump
 		expert ChargeJump Bash Grenade
 		-- these commented paths hinge on the kill plane not existing
@@ -5025,8 +5044,8 @@ home: SorrowBashLedge -494 141
 -- anchored on the 
 	conn: LowerSorrow
 		casual Wind Glide
-		expert Lure Glide DoubleJump Bash Dash WallJump
-		expert Lure Glide DoubleJump Bash Dash Climb
+		expert Lure Glide DoubleJump Bash Dash WallJump --@ SorrowValleyDBirdA:Birds(60chase) SorrowValleyDBirdC:Birds(60chase)
+		expert Lure Glide DoubleJump Bash Dash Climb --@ SorrowValleyDBirdA:Birds(60chase) SorrowValleyDBirdC:Birds(60chase)
 		expert DoubleBash --@? SorrowHubRFrogA:fastSpitterEnemy
 		expert ChargeJump WallJump Health=9
 		expert ChargeJump Climb Health=9
@@ -5075,14 +5094,14 @@ home: LowerSorrow -484 248
 		standard Bash ChargeJump Climb --@ SorrowDropSlime:DropSlugs
 		expert ChargeJump Climb
 		expert ChargeJump WallJump DoubleJump Health=5
-		expert Lure Glide Stomp ChargeJump
-		expert Lure Glide Stomp Bash Grenade
-		expert Lure Glide Stomp Climb DoubleJump
-		expert Lure Glide Stomp WallJump DoubleJump
-		expert Lure Glide Stomp ChargeDash Energy=2
-		master Lure Glide Stomp Climb
-		master Lure Glide Stomp WallJump
-		master Lure Glide Stomp DoubleJump
+		expert Lure Glide Stomp ChargeJump --@? SorrowHubFrog:vanilla
+		expert Lure Glide Stomp Bash Grenade --@? SorrowHubFrog:vanilla
+		expert Lure Glide Stomp Climb DoubleJump --@? SorrowHubFrog:vanilla
+		expert Lure Glide Stomp WallJump DoubleJump --@? SorrowHubFrog:vanilla
+		expert Lure Glide Stomp ChargeDash Energy=2 --@? SorrowHubFrog:vanilla
+		master Lure Glide Stomp Climb --@? SorrowHubFrog:vanilla
+		master Lure Glide Stomp WallJump --@? SorrowHubFrog:vanilla
+		master Lure Glide Stomp DoubleJump --@? SorrowHubFrog:vanilla
 		expert DoubleBash --@ SorrowDropSlime:DropSlugs
 	pickup: SorrowLowerLeftKeystone
 		casual Glide
@@ -5128,8 +5147,8 @@ home: LowerSorrow -484 248
 		casual ChargeJump Climb
 		casual Bash WallJump --@? SorrowShaftFrog:fastSpitterEnemy+Banelings+Worms SorrowMainShaftKeystoneAreaClimb
 		casual Bash Climb --@? SorrowShaftFrog:fastSpitterEnemy+Banelings+Worms SorrowMainShaftKeystoneAreaClimb
-		standard Lure WallJump Glide
-		standard Lure Climb Glide
+		standard Lure WallJump Glide --@ SorrowShaftFrog:vanilla
+		standard Lure Climb Glide --@ SorrowShaftFrog:vanilla
 		expert DoubleBash --@? SorrowShaftFrog:fastSpitterEnemy+Banelings+Worms SorrowMapstoneAreaClimb
 	conn: LeftSorrowLowerDoor
 		casual Keystone=4
@@ -5170,14 +5189,14 @@ home: SorrowMapstoneArea -444 300
 	pickup: SorrowMap
 		casual Stomp Mapstone
 		casual Bash Mapstone --@ SorrowMapFrog:Frogs+Worms+Fronkeys+Banelings
-		standard Lure Mapstone
+		standard Lure Mapstone --@ SorrowMapFrog:vanilla
 	conn: HoruInnerEntrance
 		glitched Dash
 	conn: LowerSorrow
 		casual Stomp
 		casual Climb ChargeJump
 		casual Bash --@ SorrowMapFrog:Frogs+Worms+Fronkeys+Banelings
-		standard Lure Free
+		standard Lure Free --@ SorrowMapFrog:vanilla
 home: SorrowMapstoneWarp -431 325
 -- anchored next to the mapstone.
 	pickup: SorrowMapstone
@@ -5241,7 +5260,7 @@ home: LeftSorrowKeystones -623 328
 		casual DoubleJump
 		casual Bash Grenade
 		casual ChargeJump Climb
-		standard Lure Bash
+		standard Lure Bash --@ SorrowLaserShaftFrog:vanilla
 		standard Dash
 		expert ChargeJump WallJump
 	pickup: LeftSorrowKeystone2
@@ -5292,7 +5311,7 @@ home: LeftSorrowKeystonesFromAbove -599 385
 		casual DoubleJump
 		casual Bash Grenade
 		casual ChargeJump Climb
-		standard Lure Bash
+		standard Lure Bash --@ SorrowLaserShaftFrog:vanilla
 		standard Dash
 		expert ChargeJump WallJump
 	pickup: LeftSorrowKeystone2
@@ -5502,7 +5521,7 @@ home: ChargeJumpDoorOpen -609 416
 	conn: ChargeJumpDoorOpenLeft
 		expert ChargeJump Health=6
 		master ChargeJump Health=5
-		master Lure Bash
+		master Lure Bash --@ ChargeJumpTreeSpiderA:vanilla ChargeJumpTreeSpiderB:vanilla
 home: ChargeJumpArea -688 411
 -- anchored at the cjump tree
 	pickup: ChargeJumpSkillTree
@@ -5522,25 +5541,25 @@ home: ChargeJumpDoorOpenLeft -609 425
 	-- bash-only connections reflect bringing a spider shot from above the cjump tree
 	pickup: UpperSorrowSpikeExp
 		expert ChargeJump ChargeDash Health=5
-		master Lure Bash
+		master Lure Bash --@ ChargeJumpTreeSpiderA:vanilla ChargeJumpTreeSpiderB:vanilla
 		master ChargeJump TripleJump Health=4 UltraDefense
 		master ChargeJump ChargeDash Health=4 UltraDefense
 	pickup: UpperSorrowFarLeftKeystone
-		master Lure Bash
+		master Lure Bash --@ ChargeJumpTreeSpiderA:vanilla ChargeJumpTreeSpiderB:vanilla
 		master ChargeJump TripleJump Health=4 UltraDefense
 	-- right side connections not fleshed out since you get to UpperSorrow first
 	pickup: UpperSorrowRightKeystone
-		master Lure Bash
+		master Lure Bash --@ ChargeJumpTreeSpiderA:vanilla ChargeJumpTreeSpiderB:vanilla
 	pickup: UpperSorrowFarRightKeystone
-		master Lure Bash
+		master Lure Bash --@ ChargeJumpTreeSpiderA:vanilla ChargeJumpTreeSpiderB:vanilla
 	pickup: UpperSorrowLeftKeystone
-		master Lure Bash
+		master Lure Bash --@ ChargeJumpTreeSpiderA:vanilla ChargeJumpTreeSpiderB:vanilla
 	conn: UpperSorrow
 		casual Glide
 		master ChargeJump TripleJump Health=10 UltraDefense
 		master ChargeJump ChargeDash Health=7 Energy=2 UltraDefense
 		master ChargeJump ChargeDash Health=9 Energy=2
-		master Lure Bash
+		master Lure Bash --@ ChargeJumpTreeSpiderA:vanilla ChargeJumpTreeSpiderB:vanilla
 home: AboveChargeJumpArea -628 455
 -- anchored below the ability cell
 	pickup: AboveChargeJumpAbilityCell
@@ -5557,8 +5576,8 @@ home: AboveChargeJumpArea -628 455
 		expert ChargeJump WallJump Dash Health=5
 		master Bash --@? SorrowGetChargeJumpFrog:Fronkeys+Frogs+Banelings+Worms SorrowGauntletSpider:Birds+Spiders+Fish+floatTurretEnemyFire
 	conn: ChargeJumpArea
-		standard Lure Bash Stomp WallJump
-		standard Lure Bash Stomp Climb
+		standard Lure Bash Stomp WallJump --@ ChargeJumpTreeSpiderA:vanilla ChargeJumpTreeSpiderB:vanilla
+		standard Lure Bash Stomp Climb --@ ChargeJumpTreeSpiderA:vanilla ChargeJumpTreeSpiderB:vanilla
 		expert ChargeJump Climb Bash --@? ChargeJumpTreeSpiderA:Spiders+floatTurretEnemyFire
 		expert ChargeJump Bash Grenade WallJump
 		expert ChargeJump Bash AirDash --@? ChargeJumpTreeSpiderA:Spiders+floatTurretEnemyFire
@@ -5639,7 +5658,7 @@ home: MistyEntrance -690 -20
 	-- no dboosts in misty in standard
 	pickup: MistyEntranceStompExp
 		casual Stomp
-		standard Lure Bash
+		standard Lure Bash --@ MistyForestBFrog:vanilla
 		expert ChargeJump Climb Dash
 		master Dash ChargeFlame
 		master ChargeDash Energy=2
@@ -5877,7 +5896,7 @@ home: MistyKeystone4Ledge -762 -158
 		standard Climb Bash DoubleJump --@? MistyBeforeDocksClimb
 		master ChargeDash
 		master ChargeJump DoubleJump Health=10
-		master Lure Bash
+		master Lure Bash --@? MistyMortarBashWormA:vanilla MistyMortarBashWormB:vanilla MistyDocksFronkeyA:vanilla MistyDocksWorm:vanilla
 		master GrenadeJump
 home: MistyBeforeDocks -694 -93
 	--anchor point: to the right of the sit shoot shark, on the docks
@@ -5925,7 +5944,7 @@ home: MistyPreKeystone2 -983 -32
 		casual ChargeJump
 		casual Bash Grenade
 		casual Glide Wind
-		standard Lure Bash
+		standard Lure Bash --@? MistyNarrowPassageFrog:vanilla
 		standard WallJump DoubleJump Health=4
 		expert Climb DoubleJump Health=7
 		master Climb DoubleJump Health=4

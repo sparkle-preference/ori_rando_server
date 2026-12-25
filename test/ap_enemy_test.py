@@ -41,6 +41,21 @@ class YamlTests(unittest.TestCase):
         self.assertTrue(enemy["variations"]["enemy_rando"])
         self.assertNotIn("arena_killers", plain)
 
+    def test_a_lure_path_with_its_enemy_rides_in_the_overrides_without_its_tag(self):
+        paths = ["casual-core", "standard-core", "standard-lure"]
+        vanilla = [None] * len(enemyroll.table()["placements"])
+        def lures(logic_paths, rolls=vanilla):
+            config = make_config({}, [], {}, logic_paths, variations=ap_variations([Variation.ENEMY_RANDO]), enemy_rolls=rolls, enemy_floors=True)
+            held = set(config["pathsets"])
+            return [p["reqs"] for o in config.get("graph_overrides", []) if (o["home"], o["target"]) == ("WilhelmLedge", "WilhelmExp")
+                    for p in o["paths"] if set(p["tags"]) <= held]
+        self.assertIn(["Bash", "WallJump"], lures(paths))
+        self.assertNotIn(["Bash", "WallJump"], lures(paths[:2]))
+        gone = list(vanilla)
+        gone[enemytags.slot_of(enemytags.get_areas()["enemy"]["names"]["SorrowValleyDBirdA"])] = next(
+            i for i, v in enumerate(enemyroll.table()["variants"]) if v["prefab"] == "mortarWormEnemy")
+        self.assertNotIn(["Bash", "WallJump"], lures(paths, gone))
+
     def test_an_elemental_arena_sends_its_killers(self):
         rolls, scene = elemental_roll()
         config = make_config({}, [], {}, ["standard-core"], variations=ap_variations([Variation.ENEMY_RANDO]), enemy_rolls=rolls)

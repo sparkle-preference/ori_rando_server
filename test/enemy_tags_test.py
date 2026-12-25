@@ -818,6 +818,25 @@ class Resolution(unittest.TestCase):
         self.assertLessEqual(drops, bash_at(SORROW_BIRD))
         self.assertEqual(self.paths(self.logic(fronkey="dropSlugEnemy"), "Ledge"), [(["casualCore"], "Stomp")])
 
+    def test_a_lure_path_counts_only_where_its_tag_is_met(self):
+        self.meta = parse(TINY.replace("casual Stomp", "standard Lure Stomp\n\t\texpert Lure Climb --@ Fronkey:bash"))[0]
+        self.conns = self.meta["homes"]["SunkenGladesRunaway"]["conns"]
+        bash, untagged, tagged = self.conns["Ledge"]["paths"]
+        self.assertTrue(enemytags.is_lure(untagged) and enemytags.is_lure(tagged) and not enemytags.is_lure(bash))
+        self.assertEqual(self.paths(self.logic(), "Ledge"), [bash, tagged])
+        self.assertIsNone(self.paths(self.logic(fronkey="mortarWormEnemy"), "Ledge"))
+        # a roll older than the tags kept no enemy for a lure path
+        old = enemytags.EnemyLogic(vanilla_rolls(), self.meta, None)
+        self.assertEqual(self.paths(old, "Ledge"), [bash])
+        self.assertIn(("SunkenGladesRunaway", "Ledge"), old.touched())
+
+    def test_the_repair_counts_on_no_untagged_lure_path(self):
+        way = "loc: Cell 0 0 EC1 1 Glades\n--@name Fronkey " + VALLEY_FRONKEY + "\nhome: SunkenGladesRunaway\n\tpickup: Cell\n\t\tstandard Lure Bash%s\n"
+        standard = enemytags.path_tags(lp.value for lp in presets["Standard"])
+        for tag, found in (("", False), (" --@ Fronkey:bash", True)):
+            graph = enemytags._graph(parse(way % tag)[0], enemytags._usable(standard, ()))
+            self.assertEqual(any(target == "Cell" for target, _ in graph.get("SunkenGladesRunaway", ())), found, tag)
+
     def test_either_branch_will_do(self):
         self.assertEqual(len(self.paths(self.logic(frog="mortarWormEnemy"), "Shelf")), 1)
         self.assertIsNone(self.paths(self.logic(frog="mortarWormEnemy", bird="mortarWormEnemy"), "Shelf"))
@@ -884,8 +903,15 @@ class ShutLine(unittest.TestCase):
         keys = shut_keys(self.line(frog="mortarWormEnemy", bird="mortarWormEnemy"))
         self.assertEqual(keys, sorted([self.key("Shelf", "casual Climb"), self.key("Shelf", "expert Glide")]))
 
-    def test_a_roll_that_meets_every_tag_writes_no_line(self):
-        self.assertIsNone(self.line())
+    def test_a_roll_that_meets_every_tag_names_no_path(self):
+        # the game leaves out every lure path when there is no line at all
+        self.assertEqual(self.line(), enemytags.SHUT_PREFIX)
+
+    def test_it_names_the_lure_paths_that_do_not_count(self):
+        lures = TINY.replace("casual Stomp", "casual Stomp\n\t\tstandard Lure Bash\n\t\texpert Lure Bash --@ Fronkey:bash")
+        self.assertEqual(shut_keys(self.line(lures)), [self.key("Ledge", "standard Lure Bash")])
+        keys = shut_keys(self.line(lures, fronkey="mortarWormEnemy"))
+        self.assertEqual([self.key("Ledge", w) in keys for w in ("standard Lure Bash", "expert Lure Bash")], [True, True])
 
     def test_a_path_worded_like_one_that_counts_is_not_named(self):
         twice = TINY.replace("\t\tcasual Stomp\n", "\t\tcasual Stomp\n\t\tcasual  Bash --@ Bird:vanilla\n")
@@ -1257,8 +1283,8 @@ class RealTags(unittest.TestCase):
         swarms, rhinos = ({i for i, v in enumerate(t["variants"]) if v["kind"] == k} for k in ("Swarms", "Rhinos"))
         edges, _ = enemytags.compiled(self.meta)
         for edge, (tags, free) in edges.items():
-            # a swarm stands there in vanilla, or the climb starts at a drop, which a rhino keeps 5 from
-            if edge in (("OuterSwampSwarmLedge", "OuterSwampHealthCell"), ("SpiderWaterArea", "DeathGauntletRoof"), ("LowerSorrow", "SorrowSpikeKeystone")):
+            # a swarm stands there in vanilla (one is a lure's), or the climb starts at a drop, which a rhino keeps 5 from
+            if edge in (("OuterSwampSwarmLedge", "OuterSwampHealthCell"), ("SpiderWaterArea", "DeathGauntletRoof"), ("LowerSorrow", "SorrowSpikeKeystone"), ("L2", "HoruL2")):
                 continue
             for tag in [x for x in tags or () if x] + ([free] if free else []):
                 for s, rolls in (atom for branch in tag for atom in branch):
@@ -1390,6 +1416,28 @@ class RealTags(unittest.TestCase):
         for worm, ledge, kept in (("mortarWormEnemy", "spitterEnemy", True), ("mortarWormEnemy", "fastSpitterEnemy", True),
                                   ("mortarWormEnemy", "jumperEnemy", False), ("jumperEnemy", "fastSpitterEnemy", False)):
             self.assertEqual(("Bash", "Glide") in self.paths(*climb, SorrowHubRWorm=worm, SorrowShaftLedgeFrog=ledge), kept, (worm, ledge))
+
+    def test_a_healthy_fronkey_of_the_glades_is_led_up_the_charge_flame_shaft(self):
+        climb, path = ("LowerChargeFlameArea", "ChargeFlameAreaStump"), ("Bash", "Stomp")
+        by_the_cell, by_the_pool = (slot(self.meta["enemy"]["names"][name]) for name in ("GladesSpiritCavernLaserFronkey", "GladesWaterholeFronkey"))
+        fronkeys = [i for i, v in enumerate(enemyroll.table()["variants"]) if v["kind"] == "Fronkeys"]
+        healthy = next(i for i in fronkeys if enemytags.double_bashes(by_the_pool, i) >= 5)
+        weak = next(i for i in fronkeys if enemytags.double_bashes(by_the_cell, i) < 5)
+        # as placed: the healthy one by the laser cell, fetched off one of the main room's
+        rolls = vanilla_rolls()
+        self.assertIn(path, self.paths(*climb, rolls))
+        rolls[by_the_cell] = weak
+        self.assertNotIn(path, self.paths(*climb, rolls))
+        rolls[by_the_pool] = healthy
+        self.assertIn(path, self.paths(*climb, rolls))
+
+    def test_the_red_frog_opens_the_floor_to_forlorn_once_a_bird_lets_ori_fetch_it(self):
+        climb, birds = ("ValleyStompFloor", "ValleyForlornApproach"), ("ThreeBirdCellBirdA", "ThreeBirdCellBirdB", "ThreeBirdCellBirdC")
+        self.assertIn(("Bash",), self.paths(*climb))
+        self.assertNotIn(("Bash",), self.paths(*climb, **dict.fromkeys(birds, "armouredRammingEnemy")))
+        others = dict.fromkeys(("ValleyEntranceAFrogC", "ValleyEntranceAFrogD"), "jumperEnemy")
+        self.assertIn(("Bash",), self.paths(*climb, ThreeBirdClimbFrog="fastSpitterEnemy", **others))
+        self.assertNotIn(("Bash",), self.paths(*climb, ThreeBirdClimbFrog="jumperEnemy", **others))
 
     def test_the_bashes_that_bring_an_enemy_along_are_lure_paths_and_name_it(self):
         for home, target, paths, name, brought in (
@@ -1596,12 +1644,13 @@ class RealTags(unittest.TestCase):
             self.assertNotIn(path, self.paths(*edge, lasers), path)
             self.assertIn(path, self.paths(*edge, lasers, MistyGlideMazeAWormB="mortarWormEnemy"), path)
 
-    def test_no_tag_names_wilhelms_spitter(self):
+    def test_only_a_path_that_lists_the_sunstone_names_wilhelms_spitter(self):
         wilhelm = slot(enemyroll.WILHELM)
         edges, _ = enemytags.compiled(self.meta)
         for edge, (tags, free) in edges.items():
-            for tag in [t for t in tags or () if t] + ([free] if free else []):
-                self.assertNotIn(wilhelm, {s for branch in tag for s, _ in branch}, edge)
+            for path, tag in [*zip(self.meta["homes"][edge[0]]["conns"][edge[1]]["paths"], tags or ()), ((), free)]:
+                if wilhelm in {s for branch in tag or () for s, _ in branch}:
+                    self.assertIn("HoruKey", path, edge)
 
     def test_no_tag_branch_asks_one_slot_for_sets_that_share_nothing(self):
         edges, _ = enemytags.compiled(self.meta)
@@ -2041,7 +2090,7 @@ class Readers(unittest.TestCase):
         self.assertEqual(enemyopts.meta_line(params.enemy_opts, params.enemy_floors), "//Enemies=walkers=off;floors=on")
 
 
-    def test_a_roll_older_than_the_tags_keeps_every_tagged_path_and_owes_the_arena_kills(self):
+    def test_a_roll_older_than_the_tags_keeps_every_tagged_path_but_the_lures_and_owes_the_arena_kills(self):
         from archipelago.convert import ap_variations
         from archipelago.yaml_emit import make_config
         from reachable import Map
@@ -2051,9 +2100,9 @@ class Readers(unittest.TestCase):
         old, new = enemytags.EnemyLogic(rolls, meta, None), enemytags.EnemyLogic(rolls, meta)
         for home, target in new.edges:
             conn = meta["homes"][home]["conns"][target]
-            self.assertEqual(old.paths(home, target, conn, kills=False), conn["paths"], (home, target))
+            self.assertEqual(old.paths(home, target, conn, kills=False) or [], [p for p in conn["paths"] if not enemytags.is_lure(p)], (home, target))
         self.assertEqual(old.kills, new.kills)
-        self.assertEqual(set(Map.enemy(rolls, floors=None)), set(old.kills))
+        self.assertEqual(set(Map.enemy(rolls, floors=None)), set(old.kills) | old.lures)
         config = lambda floors: make_config({}, [], {}, ["casual-core"], variations=ap_variations([Variation.ENEMY_RANDO]),
                                             enemy_rolls=rolls, enemy_floors=floors)
         self.assertNotIn("graph_overrides", config(None))

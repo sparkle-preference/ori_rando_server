@@ -436,11 +436,7 @@ class SeedGenerator:
         return range(1, self.seed_count + 1)
 
     def logic_path_tags(self, p):
-        tags = get_path_tags_from_pathsets([lp.value for lp in self.params_for(p).logic_paths])
-        if self.var(Variation.ENEMY_RANDO, p):
-            # a lure path names the enemy it lures, which may no longer be there
-            tags = [t for t in tags if not t.endswith("Lure")]
-        return tags
+        return get_path_tags_from_pathsets([lp.value for lp in self.params_for(p).logic_paths])
 
     def random_player(self):
         if self.seed_count == 1:

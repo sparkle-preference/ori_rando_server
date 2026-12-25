@@ -443,7 +443,7 @@ const getHelpHelper = (category, option, whose = "your seed") => {
                     lines = [
                         "The Enemy Rando variation swaps most enemies in the game with other enemies, with some minor accommodations made for logic and sanity",
                         "Click the arrow next to the Enemy Rando variation button to select the Standard, Mild, or Chaos presets, or use the Advanced tab to customize further.",
-                        "The Enemy Rando variation is not compatible with lure paths and also might generate uncompletable seeds, though it does try not to by default.",
+                        "Logic follows the enemies each seed rolls, and lure paths only count when the enemy they need is there. An uncompletable seed can still slip through.",
                         "Recommended for players who want a much weirder Ori rando experience."
                     ]
                     break;

@@ -214,8 +214,13 @@ def vanilla_meets(tag):
 
 
 def path_tags(logic_paths):
-    """An enemy rando world's path tags: its pathsets' less Lure, whose enemy may be gone."""
-    return [t for t in get_path_tags_from_pathsets(list(logic_paths)) if not t.endswith("Lure")]
+    """A world's path tags."""
+    return get_path_tags_from_pathsets(list(logic_paths))
+
+
+def is_lure(path):
+    """Whether a path needs an enemy brought along: under enemy rando it counts only where its tag names that enemy."""
+    return any(t.endswith("Lure") for t in path[0])
 
 
 def off_tokens(variations):
@@ -302,7 +307,7 @@ def path_key(home, target, words=""):
 
 class EnemyLogic(object):
     """One world's roll read against the tags and the arena kill rule. floors: the world plays the enemy minimums; None for
-    a roll older than the tags, which kept the enemies every tagged path counts on, so the tags go unread."""
+    a roll older than the tags, which kept the enemies every tagged path counts on, so the tags go unread and no lure path counts."""
 
     def __init__(self, rolls, meta=None, floors=False):
         t = enemyroll.table()
@@ -312,13 +317,15 @@ class EnemyLogic(object):
         rolls = list(rolls)[:len(t["placements"])] + [None] * (len(t["placements"]) - len(rolls))
         self.rolled = rolled(rolls)
         self.kills = enemyroll.gated_edges(enemyroll.arena_threats(rolls))
+        self.lures = {(home, target) for home, info in self.meta["homes"].items() for target, conn in info["conns"].items()
+                      if any(map(is_lure, conn["paths"]))}
 
     def met(self, tag):
         return any(all(self.rolled[slot] in rolls for slot, rolls in branch) for branch in tag)
 
     def touched(self):
         """The edges whose paths can differ from the file's under some roll."""
-        return set(self.edges) | set(self.kills)
+        return set(self.edges) | set(self.kills) | self.lures
 
     def paths(self, home, target, conn, kills=True):
         """The edge's paths under this roll: [] is free, None is closed."""
@@ -327,28 +334,31 @@ class EnemyLogic(object):
         if not base:
             return [] if free is None or self.met(free) else None
         grow = self.kills.get((home, target)) if kills else None
-        if tags is None and not grow:
+        if tags is None and not grow and (home, target) not in self.lures:
             return base
         out = []
-        for k, path in enumerate(base):
-            if tags is not None and tags[k] is not None and not self.met(tags[k]):
-                continue
-            out += enemyroll.kill_paths(path, grow) if grow else [path]
+        for path, tag in zip(base, tags or itertools.repeat(None)):
+            if self.counts(path, tag):
+                out += enemyroll.kill_paths(path, grow) if grow else [path]
         return out or None
 
+    def counts(self, path, tag):
+        """Whether a path with this tag, or None, is in logic under this roll."""
+        return not is_lure(path) if tag is None else self.met(tag)
+
     def shut_line(self):
-        """The //EnemyShut= line for the game's own logic map: the key of each path whose tag this roll leaves unmet, three
-        bytes apiece in base64; None when it shuts none."""
+        """The //EnemyShut= line for the game's own logic map: the key of each path this roll leaves out, three bytes apiece
+        in base64. Written even when there are none: without the line the game leaves out every lure path."""
         shut, counted = set(), set()
         for home, info in self.meta["homes"].items():
             for target, conn in info["conns"].items():
                 tags, free = self.edges.get((home, target), (None, None))
-                ways = zip(conn["words"], tags or itertools.repeat(None)) if conn["paths"] else [("", free)]
-                for words, tag in ways:
-                    (counted if tag is None or self.met(tag) else shut).add(path_key(home, target, words))
+                ways = zip(conn["paths"], conn["words"], tags or itertools.repeat(None)) if conn["paths"] else [([[]], "", free)]
+                for path, words, tag in ways:
+                    (counted if self.counts(path, tag) else shut).add(path_key(home, target, words))
         # a key that a counted path shares would shut that path too
         keys = sorted(shut - counted)
-        return SHUT_PREFIX + base64.b64encode(b"".join(k.to_bytes(3, "big") for k in keys)).decode() if keys else None
+        return SHUT_PREFIX + base64.b64encode(b"".join(k.to_bytes(3, "big") for k in keys)).decode()
 
 
 def _graph(meta, usable, floors=False):
@@ -362,7 +372,8 @@ def _graph(meta, usable, floors=False):
             if not conn["paths"]:
                 out.append((target, None if free is None else (free,)))
                 continue
-            counted = [tags[k] if tags else None for k, path in enumerate(conn["paths"]) if usable(path)]
+            counted = [tag for path, tag in zip(conn["paths"], tags or itertools.repeat(None))
+                       if usable(path) and not (tag is None and is_lure(path))]
             if counted:
                 out.append((target, None if None in counted else tuple(dict.fromkeys(counted))))
     return graph
@@ -484,18 +495,22 @@ def roll_world(seed, world, opts, path_tags, off=(), meta=None, floors=False, st
         rolls = enemyroll.roll(seed, world, opts, allowed)
 
 
-def graph_overrides(rolls, meta=None, floors=False):
-    """The AP yaml's graph_overrides: each tagged edge whose paths this roll changes, in graph.json's shape."""
+def graph_overrides(rolls, meta=None, floors=False, tags=()):
+    """The AP yaml's graph_overrides: each tagged edge whose paths this roll changes, in graph.json's shape. The yaml's
+    pathsets hold no lures, so a lure path that counts at the world's path tags goes in without any."""
     logic = EnemyLogic(rolls, meta, floors)
     out = []
     for home, target in logic.edges:
         conn = logic.meta["homes"][home]["conns"][target]
         paths = logic.paths(home, target, conn, kills=False)
-        if paths is None:
+        plain = [p for p in conn["paths"] if not is_lure(p)]
+        counted = [p for p in paths or () if not is_lure(p)]
+        counted += [((), *p[1:]) for p in paths or () if is_lure(p) and set(p[0]) <= set(tags)]
+        if not counted and (plain or paths is None and not conn["paths"]):
             out.append({"home": home, "target": target, "remove": True})
-        elif len(paths) != len(conn["paths"]):
+        elif counted != plain:
             out.append({"home": home, "target": target,
-                        "paths": [{"tags": list(p[0]), "reqs": list(p[1:])} for p in paths]})
+                        "paths": [{"tags": list(p[0]), "reqs": list(p[1:])} for p in counted]})
     return out
 
 

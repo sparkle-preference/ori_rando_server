@@ -94,7 +94,7 @@ def world_logic(params, world):
     spawn = params.spawn_for(world) or "Glades"  # "Random" on a seed too old to say which
     if Variation.KEYSANITY not in view.variations and spawn != "Random":
         enemy = Variation.ENEMY_RANDO in view.variations
-        modes = [lp.value for lp in view.logic_paths if not (enemy and lp.value.endswith("-lure"))]
+        modes = [lp.value for lp in view.logic_paths]
         modes += ["CLOSED_DUNGEON"] if Variation.CLOSED_DUNGEONS in view.variations else []
         modes += ["OPEN_WORLD"] if Variation.OPEN_WORLD in view.variations else []
         rolls = params.enemy_rolls_for(world) if enemy else None

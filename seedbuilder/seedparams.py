@@ -906,9 +906,7 @@ class SeedGenParams(ndb.Model):
                 from seedbuilder.enemytags import EnemyLogic
                 if Map.meta is None:
                     Map.build()
-                shut = EnemyLogic(rolls, Map.meta, floors).shut_line()
-                if shut:
-                    outlines.append(shut)
+                outlines.append(EnemyLogic(rolls, Map.meta, floors).shut_line())
         seed_data = self.ap_named(self.get_seed_data(player), player, game_id)
         # an EN line's zone is None (it rides in field 3); other fields may be empty
         outlines += ["|".join(p for p in line if p is not None) for line in seed_data]
