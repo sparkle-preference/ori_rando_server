@@ -494,9 +494,9 @@ loc: SpiritTreeExp -168 -104 EX100 1 Grove
 --@name SorrowShaftLedgeFrog -58123807 1285901706 178908308 825216446
 --@name SorrowMapBird -2027281667 1291259843 -346251342 -1538442279
 --@name SorrowMapFrog 231932468 1174285858 -1762338914 546944876
---@name SorrowIcePuzzleFronkey -1066136272 1254715520 1582999968 1163788634
 --@name SorrowIcePuzzleSlime 456640386 1180794437 -1165936999 -1834828206
 --@name SorrowLeverSpider 382827457 1211167956 -583854931 -713566823
+--@name SorrowIcePuzzleFronkey -1066136272 1254715520 1582999968 1163788634
 --@name SorrowLaserShaftFrog -1745144758 1124139582 -1732726370 918748871
 --@name ChargeJumpTreeFrog -74221561 1149493901 1805343107 -1355976645
 --@name ChargeJumpTreeSpiderA -1879617127 1237376013 -1326979940 1097837613
@@ -5188,10 +5188,10 @@ home: LeftSorrowLowerDoor -484 248
 -- anchored at LowerSorrow, after the door has been opened
 	conn: LeftSorrow
 		casual Glide Bash Stomp --@? SorrowDropSlime:DropSlugs
-		standard Bash ChargeJump Stomp WallJump --@? SorrowDropSlime:DropSlugs SorrowHubRDropSlime:DropSlugs SorrowHubLFrog:vanilla SorrowIcePuzzleFronkey:vanilla SorrowIcePuzzleSlime:vanilla
 		standard Bash ChargeJump Stomp Climb --@ SorrowDropSlime:DropSlugs SorrowHubRDropSlime:DropSlugs SorrowIcePuzzleSlime:Slimes
 		standard ChargeJump Climb DoubleJump
 		expert ChargeJump Climb Health=5
+		expert Bash ChargeJump Stomp WallJump Health=5 --@ SorrowDropSlime:DropSlugs SorrowHubRDropSlime:DropSlugs
 		expert DoubleBash Stomp Health=5 --@? SorrowDropSlime:DropSlugs
 		expert DoubleBash Grenade Stomp --@? SorrowDropSlime:DropSlugs
 		expert DoubleBash DoubleJump Stomp --@? SorrowDropSlime:DropSlugs

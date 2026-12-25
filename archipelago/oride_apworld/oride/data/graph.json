@@ -19323,17 +19323,6 @@
        "Bash",
        "ChargeJump",
        "Stomp",
-       "WallJump"
-      ],
-      "tags": [
-       "standardCore"
-      ]
-     },
-     {
-      "reqs": [
-       "Bash",
-       "ChargeJump",
-       "Stomp",
        "Climb"
       ],
       "tags": [
@@ -19354,6 +19343,18 @@
       "reqs": [
        "ChargeJump",
        "Climb",
+       "Health=5"
+      ],
+      "tags": [
+       "expertDamageBoost"
+      ]
+     },
+     {
+      "reqs": [
+       "Bash",
+       "ChargeJump",
+       "Stomp",
+       "WallJump",
        "Health=5"
       ],
       "tags": [
