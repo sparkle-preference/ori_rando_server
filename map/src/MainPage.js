@@ -3522,12 +3522,6 @@ export default class MainPage extends React.Component {
 
         helpParams.padding = goalModesOpen ? "pt-5 mt-3" : ""
         let lockTracking = goalModes.includes("Bingo") || this.state.players > 1
-        let multiplayerTab = this.getMultiplayerTab(styles)
-        let advancedTab = this.getAdvancedTab(styles)
-        let poolTab = this.getItemPoolTab(styles)
-        let seedTab = this.getSeedTab()
-        let variationsTab = this.getVariationsTab()
-        let pathsTab = this.getPathsTab()
         let seedNav = seedTabExists ? (
             <NavItem onMouseLeave={this.helpLeave} onMouseEnter={this.helpEnter("general", seedStale ? "seedTabStale" : "seedTab")}>
                 <NavLink className={seedStale ? "text-warning" : undefined} active={activeTab === 'seed'} onClick={this.onTab('seed')}>
@@ -3691,12 +3685,12 @@ export default class MainPage extends React.Component {
                     <Row>
                         <Col>
                             <TabContent activeTab={activeTab}>
-                                {variationsTab}
-                                {pathsTab}
-                                {poolTab}
-                                {multiplayerTab}
-                                {advancedTab}
-                                {seedTab}
+                                {activeTab === 'variations' ? this.getVariationsTab() : null}
+                                {activeTab === 'logic paths' ? this.getPathsTab() : null}
+                                {activeTab === 'item pool' ? this.getItemPoolTab(styles) : null}
+                                {activeTab === 'multiplayer' ? this.getMultiplayerTab(styles) : null}
+                                {activeTab === 'advanced' ? this.getAdvancedTab(styles) : null}
+                                {activeTab === 'seed' ? this.getSeedTab() : null}
                             </TabContent>
                         </Col>
                     </Row>
