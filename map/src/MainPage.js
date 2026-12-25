@@ -95,7 +95,7 @@ class HeldLocSelect extends React.Component {
     }
     render() {
         const {options, ...rest} = this.props
-        return (<Creatable {...rest} options={[...options, ...HELD_PROMPTS, BOX_PROMPT]} inputValue={this.state.input} menuIsOpen={this.state.open}
+        return (<Creatable {...rest} options={this.state.open ? [...options, ...HELD_PROMPTS, BOX_PROMPT] : []} inputValue={this.state.input} menuIsOpen={this.state.open}
                            closeMenuOnSelect={false} blurInputOnSelect={false}
                            onMenuOpen={() => this.setState({open: true})} onMenuClose={() => this.setState({open: false, input: ""})}
                            onInputChange={this.onInputChange} onChange={this.onChange}/>)
