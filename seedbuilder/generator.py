@@ -1025,9 +1025,9 @@ class SeedGenerator:
 
     def create_warp_paths(self):
         for warp_id in self.warps:
-            # a warp is in logic when its own world says so
+            # a warp is in logic when its own world says so, and never for a room, which can't see warps
             p = self.warp_owner[warp_id]
-            if self.var(Variation.IN_LOGIC_WARPS, p):
+            if self.var(Variation.IN_LOGIC_WARPS, p) and not getattr(self.params, "ap_mode", False):
                 name, x, y, area, logic_location, logic_cost = self.warps[warp_id]
                 connection = Connection("TeleporterNetwork", logic_location, self, p)
                 requirements = [warp_id]

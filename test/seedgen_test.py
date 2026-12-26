@@ -2397,6 +2397,16 @@ class ApModeSoloTests(unittest.TestCase):
         seeds, yamls = generate_ap(outdir, 1, ap_export)
         return seeds[1], yamls[1]
 
+    def test_a_seed_never_counts_on_warps_the_room_cant_see(self):
+        runs = []
+        for extra in ([], ["--in-logic-warps"]):
+            outdir = tempfile.mkdtemp(prefix="seedgentest_apwarps_")
+            self.addCleanup(shutil.rmtree, outdir, ignore_errors=True)
+            seeds, _ = generate_ap(outdir, 1, "skills", extra=["--warp-count", "8"] + extra)
+            runs.append(seeds[1])
+        self.assertNotEqual(runs[0][0], runs[1][0])
+        self.assertEqual(runs[0][1:], runs[1][1:])
+
     def test_solo_conversion_is_total(self):
         lines, _ = self._gen("skills,teleporters,events")
         plain, native_mw, reserved, native_manifest, ap_manifest = parse_ap_seed(lines, 1)
