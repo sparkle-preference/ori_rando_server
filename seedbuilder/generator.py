@@ -2306,6 +2306,10 @@ class SeedGenerator:
 
             self.reach_area(tag(self.spawn_logic_areas[self.starts[p]], p))
 
+        if getattr(self.params, "ap_mode", False):
+            # a room would count on this spot's item before the goal modes let Ori have it
+            for p in self.multi_ps():
+                self.forcedAssignments.setdefault((p, FINALE_LOC), "EX100")
         # a forced finale is off the map: not a pending location fass, and it takes nothing at the end
         forced_finales = {p for p in self.multi_ps() if (p, FINALE_LOC) in self.forcedAssignments}
         self.forceAssignedLocs |= {(p, FINALE_LOC) for p in forced_finales}

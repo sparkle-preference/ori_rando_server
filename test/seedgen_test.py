@@ -17,6 +17,7 @@ from web import generator
 from collections import Counter
 
 from cli_gen import CLISeedParams, CLIMultiOptions
+from seedbuilder.generator import FINALE_LOC
 
 PICKUP_LINE = re.compile(r"^-?\d+\|\w+\|[^|]*\|[\w ]*")
 # multiworld slot manifests live at pseudo-locations -2..-257
@@ -2111,6 +2112,11 @@ class ApModeGenTests(unittest.TestCase):
                    or (icode == "RB" and iid in self.PROGRESSION_RB_IDS)]
             self.assertEqual(bad, [],
                              "player %s native manifest carries progression: %s" % (p, bad))
+
+    def test_the_final_escape_holds_nothing_a_room_could_want(self):
+        for p, lines in self.seeds.items():
+            plain, _, _, _, _ = parse_ap_seed(lines, self.PLAYERS)
+            self.assertEqual(plain[FINALE_LOC], ("EX", "100", "Horu"), "player %s" % p)
 
     def test_nothing_crosses_worlds_natively(self):
         """v4: a standard pool shares one way. Every cross-landed item the
