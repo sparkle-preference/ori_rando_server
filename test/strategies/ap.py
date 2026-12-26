@@ -23,7 +23,7 @@ from archipelago.yaml_emit import ITEM_NAMES, LOC_NAMES, make_config
 from enums import KeyMode, LogicPath
 from models import Player
 from reachable import Map, PlayerState
-from seedbuilder import enemyroll, entrances
+from seedbuilder import enemyroll, enemytags, entrances
 from seedbuilder.generator import warp_targets2
 from util import is_mw_manifest_loc
 
@@ -696,7 +696,9 @@ def reach_configs(draw, paths=st.lists(st.sampled_from(PATHSETS[1:]), unique=Tru
     paths = ["casual-core"] + draw(paths)
     key_mode = draw(st.sampled_from(KEY_MODES))
     order = draw(st.permutations(DOORS))
-    rolls = draw(st.none() | enemy_rolls() | st.builds(elemental_arena_rolls))
+    # a seed's whole roll shuts edges, which a dozen loose ones hardly ever do
+    whole = st.integers(0, 99).map(lambda n: enemytags.roll_world("reach%d" % n, 1, None, enemytags.path_tags(paths), floors=True))
+    rolls = draw(st.none() | enemy_rolls() | st.builds(elemental_arena_rolls) | whole)
     doors = draw(doors)
     return ReachConfig(zone, paths, variations + (["EnemyRando"] if rolls else []), key_mode, order, rolls, doors)
 
