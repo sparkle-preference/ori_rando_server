@@ -10,7 +10,7 @@ import {get_param, get_flag, get_int, get_list, get_seed, presets, get_preset, l
         box_label, box_color_history, remember_box_color, MousePos, name_from_str,
         box_panel_width, remember_box_panel_width, doNetRequest, share_types_of} from './common.js';
 import {BOX_TOMBSTONE, is_box_gone, box_hidden, new_box, parse_box_line, box_line, box_color, BOXES_TXT, compact_boxes,
-        box_search, parse_box_paste, paste_boxes, box_winds, box_rings, box_holds, move_box, box_points, set_point,
+        box_search, parse_box_paste, paste_boxes, box_winds, box_rings, box_cuts, box_holds, move_box, box_points, set_point,
         nearest_side, insert_point, remove_point, tidy_shape} from './boxes.js';
 import {BoxRow, SHAPE_TIP} from './boxrow.js';
 import {seed_multipickup_problems} from './multipickup.js';
@@ -306,7 +306,9 @@ class BoxRect extends React.PureComponent {
             let rings = box_rings(b).map(ring => ring.map(([x, y]) => [y, x]))
             if(box_winds(b))
                 return <Polygon positions={rings} fillRule="nonzero" {...look}>{tip}</Polygon>
-            return rings.map((ring, k) => <Polygon key={k} positions={ring} {...look}>{tip}</Polygon>)
+            // a cut shows as a dashed line with nothing in it
+            let cuts = box_cuts(b)
+            return rings.map((ring, k) => <Polygon key={k} positions={ring} {...look} {...(cuts[k] ? {dashArray: "4 4", fillOpacity: 0} : {})}>{tip}</Polygon>)
         }
         let bounds = [[Math.min(b.box[1], b.box[3]), Math.min(b.box[0], b.box[2])], [Math.max(b.box[1], b.box[3]), Math.max(b.box[0], b.box[2])]]
         return <Rectangle bounds={bounds} {...look}>{tip}</Rectangle>

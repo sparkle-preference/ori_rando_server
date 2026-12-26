@@ -820,7 +820,7 @@ export default class HelpAndGuides extends React.Component {
                 </CardText>
                 <CardText>
                     <b>Editing.</b> Pause a running segment and choose EDIT PRACTICE SEGMENT: the world freezes and you can draw boxes with the mouse.
-                    1-5 picks the flavor, Z to undo, X to delete a box under the cursor, WASD to pan, Enter to save and test. Most buttons show their hotkey.
+                    1-6 picks the flavor, Z to undo, X to delete a box under the cursor, WASD to pan, Enter to save and test. Most buttons show their hotkey.
                     <ul>
                         <li>A <b>Goal</b> box marks the finish line.</li>
                         <li>A <b>Kill</b> box does about what you'd expect.</li>

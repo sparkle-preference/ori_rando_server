@@ -3,7 +3,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import {parse_box_line, box_line, is_box_gone, box_hidden, box_color, box_flag_ok, box_flag_warning, box_flag_choices,
     box_flags_from_chips, box_has_flag, describe_flag, flag_completions, flag_menu, new_box, BOX_COLORS, compact_boxes,
-    parse_box_paste, paste_boxes, box_search, parse_shape, box_shape_kind, box_winds, box_rings, box_holds, move_box,
+    parse_box_paste, paste_boxes, box_search, parse_shape, box_shape_kind, box_winds, box_rings, box_cuts, box_holds, move_box,
     box_points, set_point, nearest_side, insert_point, remove_point, tidy_shape, reshape_box, add_loop} from "../map/src/boxes.js"
 import {multipickup_problem, seed_multipickup_problems} from "../map/src/multipickup.js"
 
@@ -92,13 +92,17 @@ test("color 0 is none", () => {
     assert.equal(box_line(b), "BX|kill|1,2,3,4|0")
     assert.ok(box_hidden(parse_box_line("BX|kill|1,2,3,4|none")))
     assert.equal(box_color(parse_box_line("BX|solid|1,2,3,4|FF6B6B80")), "#ff6b6b")
-    assert.equal(box_color(parse_box_line("BX||1,2,3,4")), BOX_COLORS.item)
+    assert.equal(box_color(parse_box_line("BX||1,2,3,4")), "#808080")
+    // no flag names a color, but something is given: again and again, or once
+    assert.equal(box_color(parse_box_line("BX||1,2,3,4||SK|0")), BOX_COLORS.ritem)
+    assert.equal(box_color(parse_box_line("BX|Once|1,2,3,4||SK|0")), BOX_COLORS.item)
+    assert.equal(box_color(parse_box_line("BX|solid|1,2,3,4||SK|0")), BOX_COLORS.solid)
 })
 
 test("the last preset flag picks the default color, as in game", () => {
     assert.equal(box_color(parse_box_line("BX|solid,kill|1,2,3,4")), BOX_COLORS.kill)
     assert.equal(box_color(parse_box_line("BX|kill,once,Solid|1,2,3,4")), BOX_COLORS.solid)
-    assert.equal(box_color(parse_box_line("BX|damage=1,unsafe|1,2,3,4")), BOX_COLORS.item)
+    assert.equal(box_color(parse_box_line("BX|damage=1,unsafe|1,2,3,4")), "#808080")
 })
 
 test("writing rounds corners and keeps the flags field whole", () => {
@@ -178,6 +182,33 @@ test("an orientedLoop fills by winding: a loop wound against the one around it i
                      [true, false, false])
     // a new loop turns with the box, clockwise here
     assert.equal(add_loop(parse_box_line("BX|solid|orientedLoop,0,0,0,4,4,4,4,0")).shape, "orientedLoop,0,0,0,4,4,4,4,0,loop,6,2,7,0,5,0")
+})
+
+test("a loop after subtract takes ground from the loops before it", () => {
+    let outer = "0,0,10,0,10,10,0,10", inner = "3,3,7,3,7,7,3,7", past = "8,4,14,4,14,6,8,6"
+    let box = (shape) => parse_box_line("BX|solid|" + shape)
+    let holds = (shape) => [[1, 1], [5, 5], [9, 5], [12, 5]].map(([x, y]) => box_holds(box(shape), x, y))
+    assert.deepEqual(holds(`loop,${outer},subtract,${inner}`), [true, false, true, false])
+    assert.deepEqual(holds(`loop,${outer},subtract,${past}`), [true, true, false, false])
+    assert.deepEqual(holds(`loop,${outer},SUBTRACT,${past},loop,${past}`), [true, true, true, true])
+    // an orientedLoop reads the word as loop
+    assert.deepEqual(holds(`orientedLoop,${outer},subtract,${inner}`), [true, true, true, false])
+    assert.deepEqual(box_cuts(box(`loop,${outer},subtract,${inner},loop,${past}`)), [false, true, false])
+    assert.deepEqual(box_cuts(box(`orientedLoop,${outer},subtract,${inner}`)), [false, false])
+    for(let text of ["subtract,0,0,4,0,2,3", "loop,subtract,0,0,4,0,2,3", "loop,0,0,4,0,2,3,subtract", "convex,0,0,4,0,2,3,subtract,1,1,2,1,2,2"])
+        assert.equal(parse_shape(text), null, text)
+})
+
+test("an edited box keeps its cuts, and never keeps only cuts", () => {
+    let b = parse_box_line("BX|solid|loop,0,0,8,0,4,8,subtract,3,1,5,1,4,2,loop,9,0,12,0,9,3")
+    assert.equal(move_box(b, 1, 0).shape, "loop,1,0,9,0,5,8,subtract,4,1,6,1,5,2,loop,10,0,13,0,10,3")
+    assert.equal(set_point(b, 1, 2, 4, 3).shape, "loop,0,0,8,0,4,8,subtract,3,1,5,1,4,3,loop,9,0,12,0,9,3")
+    assert.equal(add_loop(b).shape, b.shape + ",loop,13,0,15,0,14,2")
+    assert.equal(remove_point(b, 1, 0).shape, "loop,0,0,8,0,4,8,loop,9,0,12,0,9,3")
+    // the cut goes with the only loop before it
+    assert.equal(remove_point(b, 0, 0).shape, "loop,9,0,12,0,9,3")
+    assert.equal(remove_point(parse_box_line("BX|solid|loop,0,0,8,0,4,8,subtract,3,1,5,1,4,2"), 0, 0), null)
+    assert.equal(reshape_box(parse_box_line("BX|solid|loop,0,0,8,0,4,8,subtract,3,-1,5,-1,4,2"), "convex").shape, "convex,0,0,8,0,4,8")
 })
 
 test("moving a shaped box moves every point by whole hundredths and its corners with them", () => {

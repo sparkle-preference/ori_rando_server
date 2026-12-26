@@ -66,7 +66,7 @@ test("one rewrite of any line that parses is stable", () => {
 const hundredth = fc.integer({min: -500000, max: 500000}).map(n => n / 100)
 const points = fc.array(fc.tuple(hundredth, hundredth), {minLength: 3, maxLength: 6}).map(ps => ps.flat().join(","))
 const shape = fc.oneof(fc.tuple(recase("convex"), points).map(t => t.join(",")),
-                       fc.array(fc.tuple(recase("loop"), points).map(t => t.join(",")), {minLength: 1, maxLength: 3}).map(ls => ls.join(",")),
+                       fc.tuple(recase("loop"), points, fc.array(fc.tuple(fc.oneof(recase("loop"), recase("subtract")), points), {maxLength: 2})).map(t => t.flat(2).join(",")),
                        fc.tuple(recase("orientedLoop"), fc.array(points, {minLength: 1, maxLength: 3})).map(([w, ls]) => w + "," + ls.join(",loop,")))
 const shaped = fc.tuple(flags, shape, color).map(([f, s, c]) => `BX|${f.replace(/\|/g, "")}|${s}|${c}`.replace(/\|+$/, ""))
 
@@ -87,7 +87,7 @@ test("a moved shape lands where it was dragged and comes back", () => {
     check([shaped.map(parse_box_line).filter(b => !is_box_gone(b)), delta, delta], (b, dx, dy) => {
         let cents = (v) => Math.round(v * 100), was = parse_shape(b.shape)
         let moved = {...b, ...move_box(b, dx, dy)}, now = parse_shape(moved.shape)
-        assert.equal(now.kind, was.kind)
+        assert.deepEqual([now.kind, now.cuts], [was.kind, was.cuts])
         assert.deepEqual(now.loops.map(l => l.map(p => p.map(cents))),
                          was.loops.map(l => l.map(([x, y]) => [cents(x) + cents(dx), cents(y) + cents(dy)])))
         assert.deepEqual(moved.box.map(cents), [cents(b.box[0]) + cents(dx), cents(b.box[1]) + cents(dy), cents(b.box[2]) + cents(dx), cents(b.box[3]) + cents(dy)])

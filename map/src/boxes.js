@@ -29,6 +29,7 @@ const DEPTH_RANGES = {renderdepth: [-99, 399], parallaxdepth: [-19, 4979]}
 const BOX_TOMBSTONE = "tombstone"
 const BOX_TOMBSTONE_LINE = "BX|tombstone|0,0,0,0"
 const BOX_COLORS = {goal: "#8fe3a0", kill: "#ff6b6b", solid: "#9aa0aa", item: "#40c0ff", ritem: "#7fd8ff"}
+const PLAIN_BOX_COLOR = "#808080"
 const BOXES_TXT = "https://github.com/sparkle-preference/OriDERandomizer/blob/master/Boxes.txt"
 const HEX_COLOR = /^#?([0-9a-f]{6})([0-9a-f]{2})?$/i
 
@@ -48,16 +49,19 @@ const hundredths = (v) => Math.round(v * 100) / 100
 
 const SHAPE_WORDS = {convex: "convex", loop: "loop", orientedloop: "orientedLoop", previewloop: "previewLoop"}
 
-// A shaped box's field as the game reads it, {kind, loops of [x, y]}, or null where the game throws:
+// A shaped box's field as the game reads it, {kind, loops of [x, y], cuts}, or null where the game throws:
 // a convex is one loop, every loop needs three points (the editor's previewLoop any), a last x alone is dropped.
+// cuts[k]: loop k began with "subtract", so it takes ground from the loops before it; an orientedLoop has none.
 function parse_shape(text) {
     let parts = (text || "").split(","), kind = parts[0].toLowerCase()
     if(!SHAPE_WORDS.hasOwnProperty(kind))
         return null
-    let loops = [[]]
+    let loops = [[]], cuts = [false]
     for(let k = 1; k < parts.length;) {
-        if(kind !== "convex" && parts[k].toLowerCase() === "loop") {
+        let word = parts[k].toLowerCase()
+        if(kind !== "convex" && (word === "loop" || word === "subtract")) {
             loops.push([])
+            cuts.push(word === "subtract" && kind !== "orientedloop")
             k++
         } else if(k === parts.length - 1)
             break
@@ -68,11 +72,11 @@ function parse_shape(text) {
             k += 2
         }
     }
-    return kind !== "previewloop" && loops.some(l => l.length < 3) ? null : {kind: kind, loops: loops}
+    return kind !== "previewloop" && loops.some(l => l.length < 3) ? null : {kind: kind, loops: loops, cuts: cuts}
 }
 
-const write_shape = (read) => SHAPE_WORDS[read.kind] +
-    read.loops.map(l => l.map(p => "," + hundredths(p[0]) + "," + hundredths(p[1])).join("")).join(",loop")
+const write_shape = (read) => read.loops.map((l, k) => (!k ? SHAPE_WORDS[read.kind] : read.cuts[k] ? ",subtract" : ",loop") +
+    l.map(p => "," + hundredths(p[0]) + "," + hundredths(p[1])).join("")).join("")
 
 // the rectangle around every point, low corner first
 function shape_bounds(read) {
@@ -109,7 +113,7 @@ function convex_hull(points) {
 }
 
 // What a box covers, as outlines of [x, y]: its corners, a convex box's hull, or each loop. A loop fills
-// even-odd and the game unions the loops, so they are drawn one apiece.
+// even-odd and the game takes the loops in order, so they are drawn one apiece.
 function box_rings(b) {
     let read = b.shape ? parse_shape(b.shape) : null
     if(read)
@@ -118,13 +122,23 @@ function box_rings(b) {
     return [[[x1, y1], [x2, y1], [x2, y2], [x1, y2]]]
 }
 
+// for each of box_rings, whether it takes ground away
+const box_cuts = (b) => {
+    let read = b.shape ? parse_shape(b.shape) : null
+    return read ? read.cuts.filter((cut, k) => read.loops[k].length) : [false]
+}
+
 // the ring's turns around the point: crossings to its right, up +1, down -1; odd is inside by even-odd
 const winding = (ring, x, y) => ring.reduce((sum, p, k) => {
     let q = ring[(k + 1) % ring.length]
     return (p[1] > y) !== (q[1] > y) && x < p[0] + (y - p[1]) * (q[0] - p[0]) / (q[1] - p[1]) ? sum + (q[1] > p[1] ? 1 : -1) : sum
 }, 0)
-const box_holds = (b, x, y) => box_winds(b) ? box_rings(b).reduce((sum, ring) => sum + winding(ring, x, y), 0) !== 0
-    : box_rings(b).some(ring => winding(ring, x, y) % 2 !== 0)
+// loop by loop, the last one around the spot decides
+function box_holds(b, x, y) {
+    let rings = box_rings(b), cuts = box_cuts(b)
+    return box_winds(b) ? rings.reduce((sum, ring) => sum + winding(ring, x, y), 0) !== 0
+        : rings.reduce((held, ring, k) => winding(ring, x, y) % 2 !== 0 ? !cuts[k] : held, false)
+}
 const signed_area = (ring) => ring.reduce((sum, p, k) => sum + p[0] * ring[(k + 1) % ring.length][1] - ring[(k + 1) % ring.length][0] * p[1], 0) / 2
 
 // the box (dx, dy) over: a shaped one moves every point by whole hundredths, so it keeps its shape, and its bounds follow
@@ -133,7 +147,7 @@ function move_box(b, dx, dy) {
     if(!read)
         return {box: [b.box[0] + dx, b.box[1] + dy, b.box[2] + dx, b.box[3] + dy]}
     let [mx, my] = [hundredths(dx), hundredths(dy)]
-    let shape = write_shape({kind: read.kind, loops: read.loops.map(l => l.map(p => [p[0] + mx, p[1] + my]))})
+    let shape = write_shape({...read, loops: read.loops.map(l => l.map(p => [p[0] + mx, p[1] + my]))})
     return {box: shape_bounds(parse_shape(shape)), shape: shape}
 }
 
@@ -183,16 +197,22 @@ function insert_point(b, loop, k, x, y) {
     return shape_patch(read)
 }
 
-// a loop keeps three points: at three, removing one removes the loop, and a box's only loop stays (null)
+// A loop keeps three points: at three, removing one removes the loop, and any cuts that leaves first, with
+// nothing to cut. A box's only ground stays (null).
 function remove_point(b, loop, k) {
-    let read = parse_shape(b.shape)
-    if(read.loops[loop].length > 3)
-        read.loops[loop].splice(k, 1)
-    else if(read.loops.length > 1)
-        read.loops.splice(loop, 1)
-    else
-        return null
-    return shape_patch(read)
+    let {kind, loops, cuts} = parse_shape(b.shape)
+    if(loops[loop].length > 3)
+        loops[loop].splice(k, 1)
+    else {
+        loops.splice(loop, 1)
+        cuts.splice(loop, 1)
+        let first = cuts.indexOf(false)
+        if(first < 0)
+            return null
+        loops.splice(0, first)
+        cuts.splice(0, first)
+    }
+    return shape_patch({kind: kind, loops: loops, cuts: cuts})
 }
 
 // a convex box's points on its hull's outline, to a hundredth: one inside moves nothing when dragged
@@ -205,7 +225,7 @@ function tidy_shape(b) {
     return kept.length < 3 || kept.length === read.loops[0].length ? {} : shape_patch({kind: "convex", loops: [kept]})
 }
 
-// The same ground as another kind: "" is the rectangle around it, a convex is the hull of every point,
+// The same ground as another kind: "" is the rectangle around it, a convex is the hull of every loop but the cuts,
 // a loop is the outline it had. A box too flat to have a hull stays as it is.
 function reshape_box(b, kind) {
     if(kind === box_shape_kind(b))
@@ -213,9 +233,9 @@ function reshape_box(b, kind) {
     if(!kind)
         return {box: [...b.box], shape: ""}
     let [x1, y1, x2, y2] = [Math.min(b.box[0], b.box[2]), Math.min(b.box[1], b.box[3]), Math.max(b.box[0], b.box[2]), Math.max(b.box[1], b.box[3])]
-    let rings = b.shape ? box_rings(b) : [[[x1, y1], [x2, y1], [x2, y2], [x1, y2]]]
+    let rings = b.shape ? box_rings(b) : [[[x1, y1], [x2, y1], [x2, y2], [x1, y2]]], cuts = box_cuts(b)
     if(kind === "convex")
-        rings = [convex_hull(rings.flat())]
+        rings = [convex_hull(rings.filter((ring, k) => !cuts[k]).flat())]
     return rings.some(ring => ring.length < 3) ? {} : shape_patch({kind: kind, loops: rings})
 }
 
@@ -226,6 +246,7 @@ function add_loop(b) {
         return {}
     let [, y1, x2] = shape_bounds(read), triangle = [[x2 + 1, y1], [x2 + 3, y1], [x2 + 2, y1 + 2]]
     read.loops.push(read.loops.reduce((sum, l) => sum + signed_area(l), 0) < 0 ? triangle.reverse() : triangle)
+    read.cuts.push(false)
     return shape_patch(read)
 }
 
@@ -313,11 +334,13 @@ function box_search(text, give_name) {
     }
 }
 
-// the game lets each preset flag set the color in turn, so the last one shows
+// the game lets each preset flag set the color in turn, so the last one shows; with none, a box that gives looks like item or ritem
 function box_color(b) {
     let m = HEX_COLOR.exec(b.color || "")
     let preset = box_flags(b).map(f => f.toLowerCase()).filter(f => BOX_COLORS[f]).pop()
-    return m ? "#" + m[1].toLowerCase() : (BOX_COLORS[preset] || BOX_COLORS.item)
+    if(!preset && b.give)
+        preset = box_has_flag(b, "once") ? "item" : "ritem"
+    return m ? "#" + m[1].toLowerCase() : BOX_COLORS[preset] || PLAIN_BOX_COLOR
 }
 
 // a comma or pipe would split the line
@@ -630,6 +653,6 @@ export {
     BOX_PRESETS, BOX_COLORS, BOX_TOMBSTONE, is_box_gone, box_hidden, new_box, box_flags, box_has_flag, box_flags_from_chips,
     parse_box_line, box_line, box_color, box_flag_ok, box_flag_warning, describe_flag, flag_completions, flag_menu, box_flag_choices, BOXES_TXT,
     compact_boxes, parse_box_paste, paste_boxes, box_search,
-    parse_shape, box_shape_kind, box_winds, convex_hull, box_rings, box_holds, move_box,
+    parse_shape, box_shape_kind, box_winds, convex_hull, box_rings, box_cuts, box_holds, move_box,
     box_points, set_point, nearest_side, insert_point, remove_point, tidy_shape, reshape_box, add_loop
 };
