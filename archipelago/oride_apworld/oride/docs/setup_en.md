@@ -45,8 +45,7 @@ generator will tell you which side to update — see [Troubleshooting](#troubles
 ## 2. Roll the Ori seed(s) on bf.orirando.com
 
 1. Go to [bf.orirando.com](https://bf.orirando.com/).
-2. Pick your logic paths, key mode, goal and so on as you would for any Ori seed — anything except the Bingo
-   goal, which Archipelago can't use.
+2. Pick your logic paths, key mode, goal and so on as you would for any Ori seed.
 3. On the **Multiplayer Options** tab, set **Players** to the number of Ori players. 1 is fine — one Ori world
    inside somebody else's Archipelago session. With 2 or more, also set **Multiplayer Game Type** to
    **Multiworld**.
@@ -129,7 +128,8 @@ re-download `oride.apworld` from the seed page's **Get apworld** button, or re-d
 **"empty orirando data"** — the yaml did not come from bf.orirando.com's Archipelago mode, or the `orirando`
 block was emptied. Download it again from the seed page.
 
-**"exported item count X != reserved location count Y"** — Corrupted Yaml. Redownload and try again.
+**"FillError: No more spots to place …"** — Archipelago ran out of places it could reach. Generate again; if it keeps
+failing, roll a new Ori seed.
 
 **The room panel is stuck on "reconnecting"** — bf.orirando.com cannot reach the room. The error line under the
 status usually says exactly why. Use an archipelago.gg room if you are not sure.
