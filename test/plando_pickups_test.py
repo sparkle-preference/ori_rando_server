@@ -1,4 +1,4 @@
-"""EV 6/7, RB 260-267 and RB 5 build, name and roll like any unshared bonus item,
+"""EV 6/7, RB 260-267, 5 and 1111 build, name and roll like any unshared bonus item,
 and never share, fan out across worlds or reach the item tracker.
 
 Run from the repo root:  python3 -m unittest test.plando_pickups_test -v
@@ -27,7 +27,7 @@ NEW_PICKUPS = [
     ("RB", "262", "Remove Gumon Seal"), ("RB", "263", "Remove Wind Restored"),
     ("RB", "264", "Remove Sunstone"), ("RB", "265", "Remove Warmth Returned"),
     ("RB", "266", "Remove Darkness Lifted"), ("RB", "267", "Remove Forlorn Energy Restored"),
-    ("RB", "5", "Save Game"),
+    ("RB", "5", "Save Game"), ("RB", "1111", "Spawn Pokeball Enemy"),
 ]
 NEW_KEYS = {(code, pid) for code, pid, _ in NEW_PICKUPS}
 EVERY_SHARE = [s for s in ShareType if s != ShareType.NOT_SHARED]

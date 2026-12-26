@@ -259,6 +259,7 @@ const stuff_by_type = {
         { label: "Stompnade Hint", value: "RB|81", desc: "Displays a hint showing which Zones contain the Stomp and Grenade skills"},
         { label: "Enable Frag Sense", value: "RB|1100", desc: "Allows sense to be triggered by mapstone fragments once it's been triggered by a MS turnin."},
         { label: "Ally Soul Link Saves", value: "RB|1110", desc: "Flag: the soul flame button at an ally's soul link saves you there without moving your own; their links show on your map."},
+        { label: "Spawn Pokeball Enemy", value: "RB|1111", desc: "Spawns the enemy whose number is in slot 88 at the position in slots 91 and 92, in hundredths. Numbers are in the variant list; fronkeys, frogs, banelings, birds and fish work."},
         { label: "Polarity Shift", value: "RB|101", desc: "On use: swap your current health and energy. Maximum values for both are ignored. Can't be used with 0 Energy."},
         { label: "Gravity Swap", value: "RB|102", desc: "Toggle: inverts gravity, and drains energy at a rate of 4 per minute."},
         { label: "Extreme Speed", value: "RB|103", desc: "Toggle: massively increases Ori's horizontal speed, and drains energy at a rate of 4 per minute."},
