@@ -1273,6 +1273,18 @@ class SeedModeProblemTests(unittest.TestCase):
         finally:
             util.ARCHIPELAGO = orig
 
+    def test_archipelago_takes_a_world_with_shuffled_doors(self):
+        import util
+        orig = util.ARCHIPELAGO
+        util.ARCHIPELAGO = True
+        try:
+            for doors in (1, 2):
+                p = self._ap_params()
+                p.world_settings = [{"variations": ["Entrance"]} if w == doors else {} for w in (1, 2)]
+                self.assertIsNone(self._check(p), "world %d" % doors)
+        finally:
+            util.ARCHIPELAGO = orig
+
     def test_the_switch_being_on_buys_no_broken_combination(self):
         import util
         orig = util.ARCHIPELAGO

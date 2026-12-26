@@ -14,6 +14,7 @@ import sys
 import types
 
 from archipelago.export_data import EX_EXACT_CAP
+from seedbuilder.entrances import known_edges, parse_entrances
 from seedbuilder.generator import SPAWN_SPOTS
 from archipelago.yaml_emit import (LOC_NAMES, ITEM_NAMES, local_item_name,
                                    make_config, SPAWN_COORD)
@@ -467,12 +468,12 @@ def build_ap_config(placements, players, world, logic_paths, key_mode,
             name = local_item_name(code, pid)
             if name is not None:
                 local[loc_name] = name
-        # anything else (EX, unexported bonus RBs and warps, relics,
-        # entrances) is invisible to AP
+        # anything else (EX, unexported bonus RBs and warps, relics) is invisible to AP
+    entrances = {door: other for door, others in known_edges(parse_entrances(placements)).items() for other in others}
     # per-world counts differ by design; ap_convert checks the game-wide totals
     return make_config(exported, reserved, local, logic_paths,
                        key_mode=key_mode,
                        spawn=ap_spawn_region(resolve_spawn_zone(placements, spawn_zone)),
                        variations=variations, params_id=params_id, world=world,
                        death_link=death_link, key_tiers=key_tiers, enemy_rolls=enemy_rolls,
-                       enemy_floors=enemy_floors, kit=kit)
+                       enemy_floors=enemy_floors, kit=kit, entrances=entrances)

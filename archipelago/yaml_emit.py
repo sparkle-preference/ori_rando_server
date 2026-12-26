@@ -20,7 +20,7 @@ DATA_DIR = os.path.join(os.path.dirname(__file__), "oride_apworld", "oride", "da
 
 # newest contract version a yaml can need, checked by the apworld; bump with oride/version.py (its docstring has the rule)
 DATA_VERSION = 9
-# what a yaml without graph_overrides needs
+# what a yaml without graph_overrides or entrances needs
 BASE_DATA_VERSION = 8
 
 EXPORT_CODES = {"SK", "TP", "EV"}
@@ -58,6 +58,8 @@ def parse_seed(seed_lines):
         if not line or line.startswith("//"):
             continue
         coord, code, pid, zone = line.split("|", 3)
+        if code == "EN":  # x|y, the way a stored placement holds it
+            pid, zone = "%s|%s" % (pid, zone), ""
         if "|" in zone:
             raise ValueError(
                 "seed line has more than 4 fields, so this is download-time "
@@ -94,10 +96,11 @@ def enemy_overrides(enemy_rolls, floors=False, tags=()):
 
 def make_config(exported, reserved, local, logic_paths, key_mode="events",
                 spawn="SunkenGladesRunaway", variations=None,
-                params_id=0, world=1, death_link=False, key_tiers=None, enemy_rolls=None, enemy_floors=False, kit=()):
+                params_id=0, world=1, death_link=False, key_tiers=None, enemy_rolls=None, enemy_floors=False, kit=(),
+                entrances=None):
     """Classified placements -> orirando yaml blob. exported: {item: count};
     reserved: [location]; local: {location: item}; enemy_floors: the world plays the enemy minimums;
-    kit: [item] in hand at the start."""
+    kit: [item] in hand at the start; entrances: {door: the door it leads to}, for shuffled doors."""
     variations = dict(variations or {})
     pathsets = get_path_tags_from_pathsets(list(logic_paths))
     overrides = enemy_overrides(enemy_rolls, enemy_floors, pathsets) if variations.get("enemy_rando") and enemy_rolls else None
@@ -107,7 +110,7 @@ def make_config(exported, reserved, local, logic_paths, key_mode="events",
     # the room only knows items at locations, so each one of the kit is locked at a free spot in the spawn region
     start = {"Start %s" % n: item for n, item in enumerate(sorted(kit), 1)}
     return {
-        "data_version": DATA_VERSION if overrides else BASE_DATA_VERSION,
+        "data_version": DATA_VERSION if overrides or entrances else BASE_DATA_VERSION,
         "params_id": params_id,
         "world": world,
         "spawn": spawn,
@@ -125,6 +128,7 @@ def make_config(exported, reserved, local, logic_paths, key_mode="events",
         **({"key_tiers": list(key_tiers)} if key_tiers else {}),
         **({"arena_killers": arena_killers(enemy_rolls)} if variations.get("enemy_rando") and enemy_rolls else {}),
         **({"graph_overrides": overrides} if overrides else {}),
+        **({"entrances": dict(sorted(entrances.items()))} if entrances else {}),
         "extra_locations": {**EXTRA_LOCATIONS, **{spot: {"region": spawn, "paths": []} for spot in start}},
         "goal": {"region": GOAL_REGION},
     }

@@ -1,4 +1,5 @@
 """Entrance shuffle logic: the shared door rules, the walk through known doors, and the tick's door bits."""
+import json
 import os
 import re
 import shutil
@@ -8,6 +9,8 @@ import unittest
 from unittest import mock
 
 import netcode
+from archipelago.convert import oride_module
+from archipelago.yaml_emit import BASE_DATA_VERSION, DATA_VERSION, ITEM_NAMES, parse_seed
 from cache import Cache
 from cli_gen import CLISeedParams
 from models import Game, Player
@@ -297,6 +300,34 @@ class TickDoorBits(NdbTestCase):
         writes, clears = self._rig(9204, None)
         netcode.tick(9204, 1, self._payload(0))
         self.assertEqual((writes, clears), ([0], [(9204, 1)]))
+
+
+class ArchipelagoDoors(unittest.TestCase):
+    def test_the_apworld_has_the_same_key_rule(self):
+        paths_of = oride_module("shared").entrance_paths
+        for home, info in get_areas()["homes"].items():
+            for target, conn in info["conns"].items():
+                graph = [{"tags": path[0], "reqs": list(path[1:])} for path in conn["paths"]]
+                self.assertEqual([p["reqs"] for p in paths_of(home, target, graph, False)],
+                                 [list(keys_only_for_doors(home, target, path)[1:]) for path in conn["paths"]], (home, target))
+
+    def test_the_apworld_wants_the_same_shards_at_the_same_teleporters(self):
+        shared = oride_module("shared")
+        self.assertEqual({t: shared.SIMPLE_ITEM_TOKENS[shard] for t, shard in shared.SHARD_TELEPORTERS.items()},
+                         {t: ITEM_NAMES[("RB", shard[2:])] for t, (_, shard) in SHARD_TELEPORTERS.items()})
+        for t, shard in shared.SHARD_TELEPORTERS.items():
+            grown = shared.entrance_paths("TeleporterNetwork", t, [{"tags": [], "reqs": ["Free"]}], True)
+            self.assertEqual(grown, [{"tags": [], "reqs": ["Free", shard, shard]}])
+
+    def test_a_world_with_shuffled_doors_names_them_in_its_yaml(self):
+        files = cli_lines(["--players", "2", "--share-mode", "multiworld", "--ap-export", "skills,teleporters,events",
+                           "--world-settings", json.dumps([{}, {"variations": ["Entrance"]}])])
+        texts = ["\n".join(files["ap_world_%s.yaml" % p]) for p in (1, 2)]
+        named = [dict(re.findall(r"^      (\w+Door): (\w+Door)$", text, re.M)) for text in texts]
+        _, rows = parse_seed(files["randomizer_2.bfr"])
+        self.assertEqual(named, [{}, {door: other for door, others in known_edges(parse_entrances(rows)).items() for other in others}])
+        self.assertEqual(set(named[1]), DOOR_NAMES)
+        self.assertEqual([re.search(r"data_version: (\d+)", text).group(1) for text in texts], [str(BASE_DATA_VERSION), str(DATA_VERSION)])
 
 
 class TrackerDoors(NdbTestCase):

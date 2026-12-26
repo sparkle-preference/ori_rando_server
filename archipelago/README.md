@@ -123,7 +123,7 @@ refuses what it cannot read with a sentence naming the fix.
 The constant lives on both sides of the zip boundary and is maintained **by hand**:
 
 * `archipelago/yaml_emit.py` → `DATA_VERSION` (newest version a yaml can need) and `BASE_DATA_VERSION`
-  (what the server stamps into a yaml without `graph_overrides`)
+  (what the server stamps into a yaml without `graph_overrides` or `entrances`)
 * `archipelago/oride_apworld/oride/version.py` → `DATA_VERSION` (newest yaml this build reads) and
   `COMPATIBLE_DATA_VERSION` (oldest yaml this build reads)
 

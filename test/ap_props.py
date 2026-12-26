@@ -15,11 +15,12 @@ from archipelago.convert import (ApConversionError, MAX_SLOTS, ap_convert, ap_va
                                  build_ap_config, match_key)
 from archipelago.yaml_emit import ITEM_NAMES, LOC_NAMES, _emit, emit_yaml, make_config
 from test.strategies.ap import (DOORS, FOREIGN, GID, ApLogic, Clock, FakeParams, HintRoom, HintRows,
-                                ReachConfig, Reroute, Seat, SlotHolder, Sock, ap_have, data_package,
+                                PEDESTALS, SHARDS, ReachConfig, Reroute, Seat, SlotHolder, Sock, ap_have, data_package, door_layouts,
                                 elemental_arena_rolls, emitter_values, fill_room, hello, hint_maps,
                                 hint_markets, inventories, item_census, manifest, mw_games, ndb_context,
                                 normal, parse, quiet, reach_configs, result_text, room_yaml, server_reach,
                                 session_for, slot_name_lists, yaml_configs)
+from enums import presets
 from util import is_mw_manifest_loc
 
 
@@ -830,6 +831,26 @@ class LogicParity(unittest.TestCase):
             inventory = data.draw(inventories(config))
             ap_only = logic.reach(ap_have(inventory)) - server_reach(config, inventory)
             self.assertEqual(ap_only, set(), "%r holding %s" % (config, dict(inventory)))
+
+    @settings(max_examples=examples(60))
+    @given(reach_configs(st.sampled_from([sorted(lp.value for lp in paths if lp.value != "casual-core") for paths in presets.values()]), door_layouts()), st.data())
+    def test_shuffled_doors_lead_both_walks_to_the_same_places(self, config, data):
+        logic = ApLogic(config.cfg)
+        # the tracker takes a dungeon's key or its five shards in any key mode; a seed only ever places one of the two
+        unplaced = [("EV", "0"), ("EV", "2"), ("EV", "4")] if config.cfg["key_mode"] == "shards" else SHARDS
+        for _ in range(3):
+            inventory = data.draw(inventories(config)) - Counter(dict.fromkeys(unplaced, 5))
+            # the map page's own name for the energy cell beside the fronkey fight
+            site = server_reach(config, inventory) - {"SunkenGladesFirstEC"} - PEDESTALS
+            self.assertEqual(site ^ logic.reach(ap_have(inventory)), set(), "%r holding %s" % (config, dict(inventory)))
+
+    def test_a_dungeon_teleporter_opens_with_its_second_shard(self):
+        config = ReachConfig("Glades", ["casual-core"], [], "Shards", DOORS, doors={"R1OuterDoor": "R1InnerDoor", "R1InnerDoor": "R1OuterDoor"})
+        teleporters = {"GinsoTeleporter", "ForlornTeleporter", "HoruTeleporter"}
+        for n in range(5):
+            hand = +Counter({**dict.fromkeys(SHARDS, n), ("TP", "Ginso"): 1, ("TP", "Forlorn"): 1, ("TP", "Horu"): 1})
+            for reached in (ApLogic(config.cfg).reach(ap_have(hand)), server_reach(config, hand)):
+                self.assertEqual(reached & teleporters, teleporters if n > 1 else set(), n)
 
     def test_a_grotto_run_starts_on_the_teleporter(self):
         config = ReachConfig("Grotto", ["casual-core"], [], "Clues", DOORS)

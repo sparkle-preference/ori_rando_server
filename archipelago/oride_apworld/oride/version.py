@@ -9,7 +9,7 @@ No imports: the server suite loads this file.
 
 # 4: "stones" export + keystone tiers; 5: Mini Health/Energy; 6: tiers on every non-keysanity seed;
 # 7: enemy rando's arena_killers and lure-free pathsets; 8: the Forlorn escape plant is a graph location;
-# 9: graph_overrides replace an edge's paths (enemy tags the roll leaves unmet)
+# 9: graph_overrides replace an edge's paths (enemy tags the roll leaves unmet); entrances names the shuffled doors
 DATA_VERSION = 9
 COMPATIBLE_DATA_VERSION = 1
 

@@ -63,6 +63,21 @@ KEYSTONE_DOORS = [
 ]
 
 
+# with shuffled doors a dungeon's key opens only its own outer door, from outside; mirrors seedbuilder.entrances
+KEY_DOORS = {"GinsoKey": "GinsoOuterDoor", "ForlornKey": "ForlornOuterDoor", "HoruKey": "HoruOuterDoor"}
+# and in shards mode a dungeon's teleporter wants two of its shards
+SHARD_TELEPORTERS = {"GinsoTeleporter": "WaterVeinShard", "ForlornTeleporter": "GumonSealShard", "HoruTeleporter": "SunstoneShard"}
+
+
+def entrance_paths(home, target, paths, shards):
+    """An edge's paths in a world whose doors are shuffled."""
+    def stays(tok):
+        # the frog on this ledge only spawns with the Sunstone
+        return tok not in KEY_DOORS or home == "WilhelmLedge" or (KEY_DOORS[tok] == target and "InnerDoor" not in home)
+    extra = [SHARD_TELEPORTERS[target]] * 2 if shards and home == "TeleporterNetwork" and target in SHARD_TELEPORTERS else []
+    return [{"tags": p["tags"], "reqs": [tok for tok in p["reqs"] if stays(tok)] + extra} for p in paths]
+
+
 def keystone_door_tiers(variations):
     """(home, target) -> cumulative threshold for doors live under these
     variations; OpenWorld's open Glades door drops out of the sum."""

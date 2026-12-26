@@ -1,9 +1,13 @@
 """Harness for test/ap_props.py: the room's yaml loader, synthetic seeds, scripted rooms and both reach walks."""
 import contextlib
+import importlib.util
 import json
 import logging
 import os
+import sys
+import types
 from collections import Counter, defaultdict
+from unittest import mock
 
 import google.auth.credentials
 import yaml
@@ -19,12 +23,11 @@ from archipelago.yaml_emit import ITEM_NAMES, LOC_NAMES, make_config
 from enums import KeyMode, LogicPath
 from models import Player
 from reachable import Map, PlayerState
-from seedbuilder import enemyroll
+from seedbuilder import enemyroll, entrances
 from seedbuilder.generator import warp_targets2
 from util import is_mw_manifest_loc
 
 shared = oride_module("shared")
-rules = oride_module("rules")
 
 with open(os.path.join(DATA_DIR, "items.json")) as _f:
     _ITEMS = json.load(_f)
@@ -80,6 +83,14 @@ def enemy_rolls(draw):
 
 
 @st.composite
+def door_layouts(draw):
+    """{door: the door it leads to}: R1's own two, and the other 22 paired any way at all."""
+    names = draw(st.permutations([name for name, _, _ in entrances.DOORS if not name.startswith("R1")]))
+    pairs = [("R1OuterDoor", "R1InnerDoor"), *zip(names[::2], names[1::2])]
+    return {a: b for pair in pairs for a, b in (pair, pair[::-1])}
+
+
+@st.composite
 def yaml_configs(draw):
     """make_config over real item and location names, every logic path, key mode and variation."""
     exported = draw(st.dictionaries(st.sampled_from(ITEM_LIST), st.integers(1, 5), max_size=20))
@@ -95,7 +106,8 @@ def yaml_configs(draw):
                        spawn=draw(st.sampled_from(sorted(SPAWN_REGIONS.values()))),
                        variations=variations, params_id=draw(st.integers(0, 2**62)),
                        world=draw(st.integers(1, 8)), death_link=draw(st.booleans()),
-                       key_tiers=tiers, enemy_rolls=rolls, kit=draw(st.lists(st.sampled_from(ITEM_LIST), max_size=12)))
+                       key_tiers=tiers, enemy_rolls=rolls, kit=draw(st.lists(st.sampled_from(ITEM_LIST), max_size=12)),
+                       entrances=draw(st.none() | door_layouts()))
 
 
 def elemental_arena_rolls():
@@ -642,28 +654,27 @@ TELEPORTERS = [("TP", t) for t in ("Grove", "Swamp", "Grotto", "Valley", "Forlor
                                    "Ginso", "Horu", "Blackroot", "Glades")]
 COUNTED = {"HC": 12, "EC": 15, "AC": 33, "KS": 40, "MS": 11}
 SHARDS = [("RB", "17"), ("RB", "19"), ("RB", "21")]
-MS_BUMPS = {8: 9, 9: 11}
 
 
 class ReachConfig(object):
     """One world's logic as both sides see it: the apworld's yaml blob and the tracker's modes."""
 
-    def __init__(self, zone, paths, variations, key_mode, door_order, rolls=None):
-        self.zone, self.paths, self.key_mode, self.rolls = zone, list(paths), key_mode, rolls
+    def __init__(self, zone, paths, variations, key_mode, door_order, rolls=None, doors=None):
+        self.zone, self.paths, self.key_mode, self.rolls, self.doors = zone, list(paths), key_mode, rolls, doors
         self.variations = list(variations)
         vals = set(self.variations)
         self.tiers = keystone_tier_list(type("P", (), {
             "variations": self.variations, "ks_door_order": {"1": list(door_order)}})(), 1)
         self.cfg = make_config({}, [], {}, self.paths, key_mode=key_mode, spawn=SPAWN_REGIONS[zone],
                                variations=ap_variations(vals), key_tiers=self.tiers, enemy_rolls=rolls, enemy_floors=bool(rolls),
-                               kit=[*BASE_KIT, *(ITEM_NAMES[key] for key in self.spawn_line().elements())])
+                               kit=[*BASE_KIT, *(ITEM_NAMES[key] for key in self.spawn_line().elements())], entrances=doors)
         self.modes = self.paths + (["CLOSED_DUNGEON"] if "ClosedDungeons" in vals else []) + (
-            ["OPEN_WORLD"] if "OpenWorld" in vals else [])
+            ["OPEN_WORLD"] if "OpenWorld" in vals else []) + (["SHARDS"] if doors and key_mode == KeyMode.SHARDS.value else [])
 
     def __repr__(self):
-        return "ReachConfig(%r, %r, %r, %r, tiers=%r, rolls=%r)" % (
+        return "ReachConfig(%r, %r, %r, %r, tiers=%r, rolls=%r, doors=%r)" % (
             self.zone, self.paths, self.variations, self.key_mode, self.tiers,
-            self.rolls and {i: r for i, r in enumerate(self.rolls) if r is not None})
+            self.rolls and {i: r for i, r in enumerate(self.rolls) if r is not None}, self.doors)
 
     def spawn_line(self):
         """What the spawn line hands over: the start's teleporter, and free key mode's dungeon keys."""
@@ -676,17 +687,18 @@ class ReachConfig(object):
 
 
 @st.composite
-def reach_configs(draw):
+def reach_configs(draw, paths=st.lists(st.sampled_from(PATHSETS[1:]), unique=True, max_size=6), doors=st.none() | door_layouts()):
     """Non-keysanity worlds with tiers, casual-core always on: the seeds the tracker models."""
     variations = draw(st.lists(st.sampled_from(["ClosedDungeons", "OpenWorld"]), unique=True))
     zones = [z for z in sorted(SPAWN_REGIONS)
              if not ("ClosedDungeons" in variations and z in ("Ginso", "Horu"))]
     zone = draw(st.sampled_from(zones))
-    paths = ["casual-core"] + draw(st.lists(st.sampled_from(PATHSETS[1:]), unique=True, max_size=6))
+    paths = ["casual-core"] + draw(paths)
     key_mode = draw(st.sampled_from(KEY_MODES))
     order = draw(st.permutations(DOORS))
     rolls = draw(st.none() | enemy_rolls() | st.builds(elemental_arena_rolls))
-    return ReachConfig(zone, paths, variations + (["EnemyRando"] if rolls else []), key_mode, order, rolls)
+    doors = draw(doors)
+    return ReachConfig(zone, paths, variations + (["EnemyRando"] if rolls else []), key_mode, order, rolls, doors)
 
 
 @st.composite
@@ -713,68 +725,76 @@ def ap_have(inventory):
     return out
 
 
-def apworld_tiers(cfg):
-    """The keystone tiers generate_early hands the rule compiler, or None under keysanity."""
-    if cfg.get("variations", {}).get("keysanity"):
-        return None
-    kt = cfg.get("key_tiers")
-    if kt:
-        return {(h, t): v for (h, t, _), v in zip(shared.KEYSTONE_DOORS, kt) if v}
-    return shared.keystone_door_tiers(cfg.get("variations", {}))
+class Region(object):
+    def __init__(self, name, player, multiworld):
+        self.name, self.exits, self.locations = name, [], []
+
+    def connect(self, to, name=None, rule=None):
+        self.exits.append((to.name, rule))
+
+
+class Spot(object):
+    """A Location or an Item: all the apworld asks of one here is a name, a rule and what it holds."""
+    access_rule = None
+
+    def __init__(self, *args):
+        self.name = next(a for a in args if isinstance(a, str))
+
+    def place_locked_item(self, item):
+        self.item = item
+
+
+class Stand(types.ModuleType):
+    """An Archipelago module: every name but these three is an empty class."""
+    Region, Location, Item = Region, Spot, Spot
+
+    def __getattr__(self, name):
+        if name.startswith("__"):
+            raise AttributeError(name)
+        return type(name, (), {"__init__": lambda self, *a: None, "progression": 1, "filler": 0})
+
+
+def shipped_apworld():
+    home = os.path.dirname(DATA_DIR)
+    spec = importlib.util.spec_from_file_location("_oride_shipped", os.path.join(home, "__init__.py"), submodule_search_locations=[home])
+    module = importlib.util.module_from_spec(spec)
+    stands = {name: Stand(name) for name in ("BaseClasses", "Options", "worlds", "worlds.AutoWorld")}
+    with mock.patch.dict(sys.modules, {**stands, spec.name: module}):
+        spec.loader.exec_module(module)
+    return module
+
+
+ORIDE = shipped_apworld()
+PEDESTALS = {t for conns in GRAPH.values() for t, c in conns.items() if c.get("item") == "MapStone"}
 
 
 class ApLogic(object):
-    """The apworld's compiled rules for one yaml blob, walked without Archipelago."""
+    """One yaml blob's world as the shipped apworld builds it, walked without Archipelago."""
 
     def __init__(self, cfg):
-        compiler = rules.RuleCompiler(cfg, lambda msg: None, ks_tiers=apworld_tiers(cfg))
-        killers = {(k["home"], k["target"]): k["kills"] for k in cfg.get("arena_killers", [])}
-        overrides = {(o["home"], o["target"]): o for o in cfg.get("graph_overrides", [])}
-        self.spawn = cfg.get("spawn", "SunkenGladesRunaway")
-        self.start = Counter(cfg["local_progression"][n] for n, spot in cfg["extra_locations"].items() if spot["region"] == self.spawn)
-        self.edges = defaultdict(list)
-        self.pickups = defaultdict(list)
-        self.pedestals = defaultdict(list)
-        for home, conns in GRAPH.items():
-            for target, conn in conns.items():
-                paths = conn["paths"]
-                override = overrides.get((home, target))
-                if override:
-                    if override.get("remove"):
-                        continue
-                    paths = override.get("paths", paths) + override.get("add_paths", [])
-                if (home, target) in killers:
-                    paths = shared.kill_paths(paths, killers[(home, target)])
-                needs = [dict(n) for n in compiler.compile_paths(paths, edge=(home, target))]
-                if conn["type"] == "conn":
-                    if needs:
-                        self.edges[home].append((target, needs))
-                elif conn.get("item") == "MapStone":
-                    self.pedestals[target].append((home, needs))
-                else:
-                    self.pickups[target].append((home, needs))
-
-    @staticmethod
-    def passes(needs, have):
-        return any(all(have[item] >= n for item, n in need.items()) for need in needs)
+        gone = {(o["home"], o["target"]) for o in cfg.get("graph_overrides", []) if o.get("remove")}
+        checks = {t for h, conns in GRAPH.items() for t, c in conns.items() if c["type"] != "conn" and (h, t) not in gone} - PEDESTALS
+        world = ORIDE.OriDEWorld()
+        world.player, world.player_name = 1, "Ori1"
+        world.options = mock.Mock(**{"orirando.value": dict(cfg, reserved_locations=sorted(checks | set(ORIDE.MAPSTONE_TURNIN_NAMES)))})
+        world.multiworld = mock.Mock(regions=[], completion_condition={})
+        world.generate_early()
+        world.create_regions()
+        self.regions = {r.name: r for r in world.multiworld.regions}
+        self.start = Counter(cfg["local_progression"].values())
 
     def reach(self, have):
-        """Every region, pickup, usable pedestal and mapstone turn-in a CollectionState holding `have` reaches."""
-        have = have + self.start
-        regions, todo = {self.spawn}, [self.spawn]
+        """Every region, pickup and mapstone turn-in a CollectionState holding `have` reaches."""
+        have, seen, todo = have + self.start, {"Menu"}, ["Menu"]
+        state = types.SimpleNamespace(has=lambda item, p, n=1: have[item] >= n, can_reach_region=lambda name, p: name in seen,
+                                      has_all_counts=lambda needs, p: all(have[i] >= n for i, n in needs.items()))
         while todo:
-            for target, needs in self.edges[todo.pop()]:
-                if target not in regions and self.passes(needs, have):
-                    regions.add(target)
-                    todo.append(target)
-
-        def got(accesses):
-            return any(home in regions and self.passes(needs, have) for home, needs in accesses)
-        locations = {t for t, acc in self.pickups.items() if got(acc)}
-        pedestals = {t for t, acc in self.pedestals.items() if got(acc)}
-        turnins = {"MS%s" % n for n in range(1, 10)
-                   if have["Mapstone"] >= MS_BUMPS.get(n, n) and len(pedestals) >= n}
-        return regions | locations | pedestals | turnins
+            for name, rule in self.regions[todo.pop()].exits:
+                if name not in seen and (rule is None or rule(state)):
+                    seen.add(name)
+                    todo.append(name)
+        spots = {l.name for name in seen for l in self.regions[name].locations if l.access_rule is None or l.access_rule(state)}
+        return {name for name in seen | spots if name not in ("Menu", "Victory") and not name.startswith("Start ")}
 
 
 def server_reach(config, inventory):
@@ -783,5 +803,6 @@ def server_reach(config, inventory):
     state = PlayerState([(code, pid, n, False) for (code, pid), n in sorted(held.items())])
     return set(Map.get_reachable_areas(state, list(config.modes), config.zone, need_reached_with=False,
                                        ks_tiers=tier_map_from_list(config.tiers),
+                                       door_edges={door: {other} for door, other in config.doors.items()} if config.doors else None,
                                        enemy_rolls=config.rolls, enemy_floors=bool(config.rolls)))
 

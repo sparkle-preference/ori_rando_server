@@ -4,7 +4,7 @@ This world does NOT roll its own seed: orirando.com generates the Ori seed,
 reserves K locations for AP fill, exports K items to the AP pool, and emits
 a paired yaml whose `orirando` blob carries the seed's config (logic
 pathsets, variations, reserved locations, local progression placements,
-graph overrides, goal). Local progression is pre-placed here as locked
+graph overrides, shuffled doors, goal). Local progression is pre-placed here as locked
 items so AP's reachability state simulates the Ori seed exactly.
 """
 import json
@@ -17,7 +17,7 @@ from worlds.AutoWorld import WebWorld, World
 
 from .options import OriDEOptions
 from .rules import RuleCompiler, make_rule
-from .shared import kill_paths
+from .shared import entrance_paths, kill_paths
 from .shared import KEYSTONE_DOORS, keystone_door_tiers
 from .version import data_version_problem
 
@@ -144,9 +144,12 @@ class OriDEWorld(World):
         # enemy rando: a miniboss room past this edge holds something a path must be able to kill
         killers = {(k["home"], k["target"]): k["kills"]
                    for k in self.cfg.get("arena_killers", [])}
+        doors = self.cfg.get("entrances", {})  # Entrance Shuffle: each door and the one it leads to
 
         for home, conns in GRAPH["homes"].items():
             for target, conn in conns.items():
+                if home in doors and target in doors:
+                    continue  # rewired below
                 paths = conn["paths"]
                 override = overrides.get((home, target))
                 if override:
@@ -155,6 +158,8 @@ class OriDEWorld(World):
                     paths = override.get("paths", paths) + override.get("add_paths", [])
                 if (home, target) in killers:
                     paths = kill_paths(paths, killers[(home, target)])
+                if doors:
+                    paths = entrance_paths(home, target, paths, self.cfg.get("key_mode") == "shards")
                 needs = self.compiler.compile_paths(paths, edge=(home, target))
                 if conn["type"] == "conn":
                     if not needs:
@@ -169,6 +174,11 @@ class OriDEWorld(World):
                         (regions[home], make_rule(needs, player)))
                     continue
                 pickup_accesses.setdefault(target, []).append((home, needs))
+
+        for door, other in doors.items():
+            regions[door].connect(regions[other], "%s -> %s" % (door, other))
+            if door < other:
+                self.multiworld.spoiler.set_entrance(door, other, "both", player)
 
         for target, accesses in pickup_accesses.items():
             if len(accesses) == 1:

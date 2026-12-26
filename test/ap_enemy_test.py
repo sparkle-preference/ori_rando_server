@@ -77,7 +77,7 @@ class YamlTests(unittest.TestCase):
         self.assertTrue(config["arena_killers"] and config["graph_overrides"])
         self.assertEqual(yaml.safe_load(emit_yaml(config, "Ori1"))["Ori DE Rando"]["orirando"], config)
 
-    def test_only_graph_overrides_need_the_newest_apworld(self):
+    def test_an_enemy_roll_needs_the_newest_apworld_only_for_its_overrides(self):
         rolls = enemytags.roll_world("yaml", 1, None, enemytags.path_tags(["casual-core"]), floors=True)
         stamped = lambda **kw: make_config({}, [], {}, ["casual-core"], **kw)["data_version"]
         enemy = ap_variations([Variation.ENEMY_RANDO])
