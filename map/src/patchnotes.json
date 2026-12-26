@@ -13,6 +13,247 @@
   "pending": [],
   "releases": [
       {
+        "version": "5.0.9",
+        "date": "2026-12-26",
+        "announce": "all",
+        "changes": [
+          {
+            "text": "Major overhaul of Enemy Rando logic support:",
+            "category": "Seed Generator",
+            "importance": "major",
+            "sub": [
+              "Enemies near logic paths can roll into more kinds now. A path that needs an enemy only counts if the one that rolled there works.",
+              "Lure paths can be used in enemy rando seedgen if the enemy they need is there.",
+              "The tracker map, the plando map and the in-game map's In Logic filter use the same logic.",
+              "Some rolled enemies see, shoot, chase or jump farther.",
+              "Areas.ori now attempts to track which enemies are used by which paths, with notes on what replacements would be valid.",
+              "Removed the Remove Logic Checks option."
+            ]
+          },
+          {
+            "text": "Added a Respawn option to enemy rando, which randomly speeds up enemy respawns. The Chaos preset uses it.",
+            "category": "Seed Generator",
+            "type": "feature",
+            "importance": "minor"
+          },
+          {
+            "text": "Enemy rando fixes:",
+            "category": "Game",
+            "type": "fix",
+            "importance": "major",
+            "sub": [
+              "Purple door rooms no longer get banelings or drop slimes.",
+              "Slimes no longer spawn behind walls or crawl into spikes or lava.",
+              "Fixed a bug where the Lost Grove fight room could have a slime spawn out of bounds.",
+              "Swarms are ground enemies, not flying ones.",
+              "Enemies no longer land on the wrong wall or walk into Forlorn's deadly slopes.",
+              "Banelings can roll off ledges again.",
+              "Small laser elementals draw their whole beam.",
+              "Rhinos removed from the fronkey fight pool.",
+              "Enemies no longer go missing if you quit to the menu right after loading a save."
+            ]
+          },
+          {
+            "text": "Slimes no longer float away or flip back and forth in place while Timewarp is on.",
+            "category": "Game",
+            "type": "fix",
+            "importance": "minor"
+          },
+          {
+            "text": "**Accessibility/QOL=>Cursor Lock** now only locks the mouse while Ori is the active window.",
+            "category": "Game",
+            "type": "fix",
+            "importance": "major"
+          },
+          {
+            "text": "Fixed lag on the seed generator page, especially with lots of preplacements (thanks :AsmPrgmC3!).",
+            "category": "Website",
+            "type": "fix",
+            "importance": "minor"
+          },
+          {
+            "text": "Added Die to Stomp Rhino and Die to R1 Door Baneling to the list of goals that are excluded for enemy rando seeds.",
+            "category": "Bingo",
+            "importance": "minor"
+          },
+          {
+            "text": "Fixed seeds failing to generate when a world without Warmth Frags gets Warmth Fragments.",
+            "category": "Seed Generator",
+            "type": "fix",
+            "importance": "minor"
+          },
+          {
+            "text": "Fixed Entrance Shuffle sometimes putting the key you need for the final escape on the escape itself.",
+            "category": "Seed Generator",
+            "type": "fix",
+            "importance": "minor"
+          },
+          {
+            "text": "Fixed Entrance Shuffle logic expecting the Wilhelm frog before you have the Sunstone. Most Standard seeds that started in Valley were impossible.",
+            "category": "Logic",
+            "type": "fix",
+            "importance": "minor"
+          },
+          {
+            "text": "Traversing from Lower to Left Sorrow with Bash, Charge Jump, Stomp and Wall Jump is now Expert instead of Standard.",
+            "category": "Logic",
+            "importance": "minor"
+          },
+          {
+            "text": "Five Expert and Master Bash paths in Grove, Swamp and Sorrow are now Lure paths.",
+            "category": "Logic",
+            "importance": "minor"
+          },
+          {
+            "text": "You can get desktop notifications when items from other players put new checks in logic in your AP game.",
+            "category": "Multiplayer",
+            "type": "feature",
+            "importance": "minor",
+            "sub": [
+              "Connect with your archipelago.gg room's link, turn on Alerts for your world on the seed tab, and keep the page open."
+            ],
+            "tags": [
+              "Archipelago"
+            ]
+          },
+          {
+            "text": "Fixed Enemy Rando not being allowed with Archipelago.",
+            "category": "Multiplayer",
+            "type": "fix",
+            "importance": "minor",
+            "sub": [
+              "Hosts need the new apworld for these seeds."
+            ],
+            "tags": [
+              "Archipelago"
+            ]
+          },
+          {
+            "text": "Fixed Archipelago rooms with Entrance Shuffle sometimes being impossible to finish.",
+            "category": "Multiplayer",
+            "type": "fix",
+            "importance": "minor",
+            "sub": [
+              "Hosts need the new apworld for these seeds, and a fresh YAML for any already rolled."
+            ],
+            "tags": [
+              "Archipelago"
+            ]
+          },
+          {
+            "text": "Archipelago seed fixes:",
+            "category": "Multiplayer",
+            "type": "fix",
+            "importance": "minor",
+            "sub": [
+              "Rooms no longer fail to generate for starts outside the Glades, or with items preplaced at the spawn.",
+              "Keystone door logic is right when only some worlds use Open World or Keysanity.",
+              "New seeds never put an item someone needs on the final escape.",
+              "Rooms no longer fail to generate for new seeds with In-Logic Warps.",
+              "Once the room is connected, the spoiler covers every world and lists Entrance Shuffle's doors.",
+              "We recommend re-downloading YAMLs for already-rolled seeds that haven't been gen'd by AP yet."
+            ],
+            "tags": [
+              "Archipelago"
+            ]
+          },
+          {
+            "text": "In multiworlds that share World Events, every world now starts with the dungeon keys if any world plays Free keys.",
+            "category": "Multiplayer",
+            "type": "fix",
+            "importance": "minor"
+          },
+          {
+            "text": "Fixed the tracker map's logic when Multiworld players start in different places.",
+            "category": "Multiplayer",
+            "type": "fix",
+            "importance": "minor"
+          },
+          {
+            "text": "The Enemies panel can set enemies' health and damage.",
+            "category": "Plando",
+            "type": "feature",
+            "importance": "minor",
+            "sub": [
+              "Health and Damage at the top cover every rolled enemy, like the seed page's options.",
+              "`hp×` and `dmg×` are for a single enemy, rolled or not. The seed box editor's browser page has them too.",
+              "Both treat swarms as ground enemies now, not flying ones."
+            ]
+          },
+          {
+            "text": "Added Spawn Pokeball Enemy (`RB|1111`), which spawns the enemy in slot 88 at the position in slots 91 and 92.",
+            "category": "Plando",
+            "type": "feature",
+            "importance": "minor",
+            "sub": [
+              "Slot 88 takes a number from the [variant list](/enemies.txt). Fronkeys, frogs, banelings, birds and fish work.",
+              "The position is in hundredths. [RI Format.txt](https://github.com/sparkle-preference/OriDERandomizer/blob/master/RI%20Format.txt) has an example."
+            ]
+          },
+          {
+            "text": "Added range and pointer syntax to `BM` and `BR` pickups (e.g. `BM|12..61=0`, `BM|{8000}+12=1`).",
+            "category": "Plando",
+            "type": "feature",
+            "importance": "minor",
+            "sub": [
+              "Box reads take a pointer too: `{B{8000}.y}` is the y position of the box whose number is in slot 8000."
+            ]
+          },
+          {
+            "text": "In-game box editor updates (thanks :AsmPrgmC3!):",
+            "category": "Plando",
+            "type": "feature",
+            "importance": "minor",
+            "sub": [
+              "Edit Boxes (`E`) changes the shape of a convex or loop box you've already placed.",
+              "Subtract Loop (`Shift+L`) cuts a hole or a notch out of a loop box.",
+              "`F` and `Shift+F` flip the convex or loop box under your cursor in Adjust mode.",
+              "Added redo support (`Shift+Z`) and support for repeated Undos (`Z`).",
+              "Added a box type with no flags which works for repeatable items. (Number keys for other box types have moved up by one)."
+            ]
+          },
+          {
+            "text": "Boxes that give an item are blue by default, even without the `item` or `ritem` flag.",
+            "category": "Plando",
+            "importance": "minor"
+          },
+          {
+            "text": "Importing a seed now prints warnings if there are invalid multipickups in the seed.",
+            "category": "Plando",
+            "type": "feature",
+            "importance": "minor"
+          },
+          {
+            "text": "Plando editor fixes:",
+            "category": "Plando",
+            "type": "fix",
+            "importance": "minor",
+            "sub": [
+              "Removing, duplicating or adding players no longer mixes up enemies.",
+              "Changing one enemy no longer randomizes the other players' enemies.",
+              "Co-op plandos have one set of enemies for everyone, whichever player you're editing.",
+              "Importing with Overwrite on clears the old enemies if the new seed has none.",
+              "Remove Player takes out the right player in plandos with ten or more, and items for the other players still reach them.",
+              "The map now updates when you turn Hide Unreachable back on.",
+              "The map no longer shows the dungeons as open with Closed Dungeons.",
+              "The map no longer shows places you can't reach after you turn off a logic path."
+            ]
+          },
+          {
+            "text": "Darkness Lifted (`EV|6`) now opens the floor by the Dash tree.",
+            "category": "Plando",
+            "type": "fix",
+            "importance": "minor"
+          },
+          {
+            "text": "Boxes you're still inside no longer trigger again when you go through Ginso's portals or after some cutscenes (thanks :AsmPrgmC3!).",
+            "category": "Plando",
+            "type": "fix",
+            "importance": "minor"
+          }
+        ]
+      },
+      {
         "version": "5.0.8",
         "date": "2026-12-12",
         "announce": "dev",
