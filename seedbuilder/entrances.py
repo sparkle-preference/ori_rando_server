@@ -30,6 +30,8 @@ def door_key(x, y):
 def keys_only_for_doors(home, target, path):
     """A dungeon key gates only the walk into its own outer door from outside."""
     path = list(path)
+    if home == "WilhelmLedge":  # the frog here only spawns with the Sunstone
+        return path
     for key, door in _KEY_DOORS.items():
         if key in path and (target != door or "InnerDoor" in home):
             path.remove(key)

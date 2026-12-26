@@ -78,12 +78,13 @@ class KeyRule(unittest.TestCase):
         self.assertEqual(keys_only_for_doors("ForlornInnerDoor", "ForlornOuterDoor", [("casual",), "ForlornKey"]),
                          [("casual",)])
 
-    def test_the_entrance_map_keeps_keys_only_at_the_outer_doors(self):
+    def test_the_entrance_map_keeps_keys_only_at_the_outer_doors_and_the_sunstone_frog(self):
         Map.build(entrance=True)
         gated = {(a.name, c.target) for a in Map.entrance_areas.values() for c in a.conns
                  for reqs in c.reqs.values() for r in reqs if any(k in r.cnt for k in KEYS)}
         self.assertEqual(gated, {("OuterSwampUpperArea", "GinsoOuterDoor"), ("OutsideForlorn", "ForlornOuterDoor"),
-                                 ("HorufieldsHoruDoor", "HoruOuterDoor")})
+                                 ("HorufieldsHoruDoor", "HoruOuterDoor"),
+                                 ("WilhelmLedge", "ValleyMain"), ("WilhelmLedge", "KuroPerchExp")})
 
     def test_the_entrance_map_has_no_door_wiring(self):
         Map.build(entrance=True)

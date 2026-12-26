@@ -164,7 +164,7 @@ def connection(name, target, paths, entrance):
 
 class Map(object):
     areas = {}
-    # an Entrance world's map: keys only at their own outer doors, no door-to-door wiring
+    # an Entrance world's map: keys as keys_only_for_doors leaves them, no door-to-door wiring
     entrance_areas = {}
     meta = None
     # (entrance, rolls, floors) -> Map.enemy's answer; cleared whole when full
