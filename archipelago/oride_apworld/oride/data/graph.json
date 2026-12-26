@@ -25239,17 +25239,6 @@
      {
       "reqs": [
        "Climb",
-       "DoubleJump",
-       "Bash",
-       "Glide"
-      ],
-      "tags": [
-       "casualCore"
-      ]
-     },
-     {
-      "reqs": [
-       "Climb",
        "ChargeJump",
        "Bash",
        "Glide"

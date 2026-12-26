@@ -5872,7 +5872,6 @@ home: MistyKeystone4Ledge -762 -158
 	pickup: MistyKeystone4
 	conn: MistyBeforeDocks
 		casual WallJump DoubleJump Bash Glide --@? MistyBeforeDocksClimb
-		casual Climb DoubleJump Bash Glide --@? MistyBeforeDocksClimb
 		casual Climb ChargeJump Bash Glide
 		standard WallJump Bash DoubleJump --@? MistyBeforeDocksClimb
 		standard Climb Bash DoubleJump --@? MistyBeforeDocksClimb
