@@ -11,6 +11,8 @@ from enums import (MultiplayerGameType, ShareType, Variation, LogicPath, KeyMode
 from collections import OrderedDict
 from threading import Lock
 from cachetools import TTLCache
+from functools import lru_cache
+from seedbuilder.entrances import known_edges, parse_entrances
 from seedbuilder.generator import SeedGenerator, MultiworldSlotOverflow
 
 # Process-local inflated params, shared and READ-ONLY (mutate-and-put paths use key.get()).
@@ -998,9 +1000,11 @@ class SeedGenParams(ndb.Model):
         if self.sync.mode in [MultiplayerGameType.SIMUSOLO, MultiplayerGameType.SPLITSHARDS]:
             player = 1
         if getattr(self, "ap_mode", False):
-            ap = self.ap_spoiler(player, game_id)
-            if ap is not None:
-                return ap
+            # every world in one document, the way the roll's spoiler is
+            seed_data = lru_cache(None)(self.get_seed_data)
+            worlds = [self.ap_spoiler(w, game_id, seed_data) for w in range(1, int(self.players) + 1)]
+            if None not in worlds:
+                return "\n".join(worlds)
         if self.is_plando:
             if self.plando_spoiler_key:
                 plando = self.plando_spoiler_key.get()
@@ -1016,11 +1020,12 @@ class SeedGenParams(ndb.Model):
                        + spoiler)
         return spoiler
 
-    def ap_spoiler(self, player, game_id):
-        """What each location holds after the AP fill, plus this world's incoming manifest,
+    def ap_spoiler(self, player, game_id, seed_data=None):
+        """What each location holds after the AP fill, plus this world's doors and incoming manifest,
         from the room's scouts. None until some world has scouted."""
         if not game_id:
             return None
+        seed_data = seed_data or self.get_seed_data
         rows = self.ap_rows(game_id)
         if not any(entries for entries, _ in rows.values()):
             return None
@@ -1029,10 +1034,8 @@ class SeedGenParams(ndb.Model):
             from archipelago.convert import match_key
             from models import Pickup
             from util import is_mw_manifest_loc
-            lines = annotate(self.get_seed_data(player), int(self.players), int(player),
-                             rows, lambda v: self.get_seed_data(v))
-            hits = _holder_hits(int(self.players), int(player), rows,
-                                lambda v: self.get_seed_data(v))
+            lines = annotate(seed_data(player), int(self.players), int(player), rows, seed_data)
+            hits = _holder_hits(int(self.players), int(player), rows, seed_data)
         except Exception:
             log.exception("couldn't build AP spoiler for game %s world %s", game_id, player)
             return None
@@ -1101,6 +1104,9 @@ class SeedGenParams(ndb.Model):
             width = max(len(n) for n, _ in zones[zname])
             for locname, content in sorted(zones[zname]):
                 out.append("    %s  %s" % (locname.ljust(width), content))
+        doors = {tuple(sorted((a, b))) for a, others in known_edges(parse_entrances(lines)).items() for b in others}
+        if doors:
+            out += ["", "Entrances:"] + ["    %s <-> %s" % pair for pair in sorted(doors)]
         if incoming:
             out += ["", "Incoming (this world's slot manifest):"]
             width = max(len(n) for n, _ in incoming)

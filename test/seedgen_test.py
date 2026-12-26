@@ -3171,6 +3171,27 @@ class ApSeedAnnotationTests(unittest.TestCase):
         self.assertIn("1 locations not scouted yet", text)
         self.assertIn("AP Item #2", text)
 
+    def test_ap_spoiler_covers_every_world_whoever_asks(self):
+        self._store(self.WORLD, {0: self._scout("Progressive Sword", "TestQuest", "TestQuest")})
+        params = self._params()
+        texts = {params.get_spoiler(w, game_id=self.GID) for w in range(1, self.K + 1)}
+        self.assertEqual(len(texts), 1)
+        self.assertEqual(re.findall(r"placement spoiler for Player (\d)", texts.pop()), ["1", "2"])
+
+    def test_ap_spoiler_lists_each_shuffled_door_pair_once(self):
+        from seedbuilder.entrances import DOORS, door_key
+        from seedbuilder.seedparams import Placement, Stuff
+        self._store(self.WORLD, {0: self._scout("Progressive Sword", "TestQuest", "TestQuest")})
+        params = self._params()
+        self.assertNotIn("Entrances:", params.get_spoiler(self.WORLD, game_id=self.GID))
+        spots = {name: (x, y) for name, x, y in DOORS}
+        for a, b in (("L1OuterDoor", "GinsoInnerDoor"), ("GinsoInnerDoor", "L1OuterDoor")):
+            params.placements.append(Placement(location=str(door_key(*spots[a])), zone="",
+                                               stuff=[Stuff(code="EN", id="%s|%s" % spots[b], player="1")]))
+        text = params.get_spoiler(self.WORLD, game_id=self.GID)
+        self.assertIn("\nEntrances:\n    GinsoInnerDoor <-> L1OuterDoor\n\nIncoming", text)
+        self.assertEqual(text.count("<->"), 1)
+
     def test_ap_spoiler_incoming_section_names_holders(self):
         # our exported Bash scouted in world 2 -> the join names the holder;
         # the native -3 manifest line (finder 2) is a plain MW delivery
