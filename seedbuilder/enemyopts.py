@@ -100,6 +100,12 @@ def parse_meta(line):
     return normalize(opts) or {}
 
 
+def scaling_of(line):
+    """The health and damage modes on an //Enemies= line, or None when it sets neither."""
+    opts = (parse_meta(line) if isinstance(line, str) else None) or {}
+    return {key: opts[key] for key in ("hp", "dmg") if key in opts} or None
+
+
 def parse_kv(text):
     """CLI form: 'pool=Frogs+Slimes;hp=0.5-2'."""
     return parse_meta(META_PREFIX + (text or ""))

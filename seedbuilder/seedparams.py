@@ -416,6 +416,8 @@ class SeedGenParams(ndb.Model):
     enemy_floors = ndb.BooleanProperty(indexed=False)
     # {world: [None or [hp, dmg] per placement]}: a plando's multipliers (seedbuilder.enemymults)
     enemy_mults = ndb.JsonProperty()
+    # {world: {"hp": mode, "dmg": mode}} from a plando; a world without one plays its enemy_opts
+    plando_enemy_opts = ndb.JsonProperty()
     item_pool = ndb.JsonProperty()
     pool_preset = ndb.StringProperty()
     bingo_lines = ndb.IntegerProperty(default=3)
@@ -514,6 +516,7 @@ class SeedGenParams(ndb.Model):
             # the rolls its fill made; a plando without them rolls from its name
             enemy_rolls = getattr(plando, "enemy_rolls", None) or None,
             enemy_mults = getattr(plando, "enemy_mults", None) or None,
+            plando_enemy_opts = getattr(plando, "enemy_opts", None) or None,
             )
         params.sync = MultiplayerOptions()
         params.sync.enabled = plando.players > 1
@@ -889,14 +892,14 @@ class SeedGenParams(ndb.Model):
         if Variation.ENEMY_RANDO in view.variations:
             from seedbuilder.enemyopts import meta_line as enemies_line
             from seedbuilder.enemyroll import meta_line as rolls_line
-            enemies = enemies_line(getattr(view, "enemy_opts", None), floors=self.enemy_floors)
+            # clones and races all play world 1's enemies
+            world = str(player) if self.sync.mode == MultiplayerGameType.MULTIWORLD else "1"
+            enemies = enemies_line((self.plando_enemy_opts or {}).get(world) or getattr(view, "enemy_opts", None), floors=self.enemy_floors)
             if enemies:
                 outlines.append(enemies)
             rolls = self.enemy_rolls_for(player)
             outlines.append(rolls_line(rolls))
-            # clones and races all play world 1's rolls
-            world = int(player) if self.sync.mode == MultiplayerGameType.MULTIWORLD else 1
-            mults = (self.enemy_mults or {}).get(str(world))
+            mults = (self.enemy_mults or {}).get(world)
             if mults:
                 from seedbuilder.enemymults import meta_line as mults_line
                 outlines.append(mults_line(mults))

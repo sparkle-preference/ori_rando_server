@@ -1910,6 +1910,8 @@ class Seed(ndb.Model):
     enemy_rolls = ndb.JsonProperty()
     # {world: [None or [hp, dmg] per placement]}: per-placement multipliers (seedbuilder.enemymults)
     enemy_mults = ndb.JsonProperty()
+    # {world: {"hp": mode, "dmg": mode}}: what scales a rolled enemy with no multiplier (seedbuilder.enemyopts)
+    enemy_opts = ndb.JsonProperty()
 
     @staticmethod
     def get(author_name, seed_name):
@@ -1952,29 +1954,31 @@ class Seed(ndb.Model):
                 hidden = data.get('hidden', False),
                 enemy_rolls = Seed.get_enemy_rolls(data.get('enemyRolls')),
                 enemy_mults = Seed.get_enemy_mults(data.get('enemyMults')),
+                enemy_opts = Seed.get_enemy_opts(data.get('enemyOpts')),
             )
         return s.put()
 
-    # the editor's rolls lines by world; only lines made against the current table are kept
+    # the editor's enemy lines, {world: line}, as parse reads them; a line it can't read is left out
+    @staticmethod
+    def by_world(raw_data, parse):
+        parsed = {str(world): parse(line) for world, line in (raw_data or {}).items() if str(world).isdigit()}
+        return {world: p for world, p in parsed.items() if p is not None} or None
+
+    # only lines made against the current table are kept
     @staticmethod
     def get_enemy_rolls(raw_data):
         from seedbuilder.enemyroll import rolls_of
-        rolls = {}
-        for world, line in (raw_data or {}).items():
-            parsed = rolls_of(line)
-            if parsed is not None and str(world).isdigit():
-                rolls[str(world)] = parsed
-        return rolls or None
+        return Seed.by_world(raw_data, rolls_of)
 
     @staticmethod
     def get_enemy_mults(raw_data):
         from seedbuilder.enemymults import mults_of
-        mults = {}
-        for world, line in (raw_data or {}).items():
-            parsed = mults_of(line)
-            if parsed is not None and str(world).isdigit():
-                mults[str(world)] = parsed
-        return mults or None
+        return Seed.by_world(raw_data, mults_of)
+
+    @staticmethod
+    def get_enemy_opts(raw_data):
+        from seedbuilder.enemyopts import scaling_of
+        return Seed.by_world(raw_data, scaling_of)
 
     # a box line is kept as written; the client is what reads it
     @staticmethod
@@ -2032,6 +2036,7 @@ class Seed(ndb.Model):
                 hidden = data.get('hidden', self.hidden),
                 enemy_rolls = Seed.get_enemy_rolls(data['enemyRolls']) if 'enemyRolls' in data else self.enemy_rolls,
                 enemy_mults = Seed.get_enemy_mults(data['enemyMults']) if 'enemyMults' in data else self.enemy_mults,
+                enemy_opts = Seed.get_enemy_opts(data['enemyOpts']) if 'enemyOpts' in data else self.enemy_opts,
             )
             
             return self.put()
@@ -2052,9 +2057,11 @@ class Seed(ndb.Model):
         boxes = [{'player': b.player, 'line': b.line, 'locked': b.locked} for b in self.boxes]
         from seedbuilder.enemyroll import meta_line
         from seedbuilder.enemymults import meta_line as mults_line
+        from seedbuilder.enemyopts import meta_line as opts_line
         rolls = {world: meta_line(r) for world, r in (self.enemy_rolls or {}).items()}
         mults = {world: mults_line(m) for world, m in (self.enemy_mults or {}).items()}
-        return jsonify({'placements': placements, 'boxes': boxes, 'flagline': self.flag_line(), 'enemyRolls': rolls, 'enemyMults': mults})
+        opts = {world: opts_line(o) for world, o in (self.enemy_opts or {}).items()}
+        return jsonify({'placements': placements, 'boxes': boxes, 'flagline': self.flag_line(), 'enemyRolls': rolls, 'enemyMults': mults, 'enemyOpts': opts})
 
 
 # A saved setting describes one world, so the lobby half is denied and tracking is

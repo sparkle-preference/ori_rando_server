@@ -223,6 +223,20 @@ class UploadTestCase(_PlandoRoutes):
         self.assertEqual(self._post(enemyMults={"1": "junk"}).status_code, 200)
         self.assertIsNone(self.named(user, "alpha").enemy_mults)
 
+    def test_each_worlds_health_and_damage_survive_upload_and_reach_its_download(self):
+        user = self.author()
+        lines = {"1": "//Enemies=hp=vanilla", "2": "//Enemies=hp=0.5-2;dmg=2-2"}
+        placements = [{"loc": "919772", "zone": "Glades", "stuff": [{"code": "EX", "id": "15", "player": w} for w in "12"]}]
+        self.assertEqual(self._post(flags=["EnemyRando", "mode=Multiworld"], enemyOpts=lines, placements=placements).status_code, 200)
+        self.assertEqual(json.loads(self.named(user, "alpha").get_plando_json())["enemyOpts"], lines)
+        params = SeedGenParams.from_plando(self.named(user, "alpha"), False)
+        for world, line in lines.items():
+            self.assertEqual([l for l in params.get_seed(int(world)).split("\n") if l.startswith("//Enemies=")], [line])
+        self.assertEqual(self._post(desc="again").status_code, 200)
+        self.assertIsNotNone(self.named(user, "alpha").enemy_opts)
+        self.assertEqual(self._post(enemyOpts={}).status_code, 200)
+        self.assertIsNone(self.named(user, "alpha").enemy_opts)
+
 
 class DownloadTestCase(_PlandoRoutes):
     def test_a_hidden_seed_is_not_served_to_a_stranger(self):

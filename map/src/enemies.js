@@ -75,6 +75,45 @@ const zone_factors = (p, r) => {
     return strength && home ? [0, 1].map(k => Math.min(4, Math.max(0.25, strength[k] / home[k]))) : null
 };
 
+// the seed's //Enemies= line (seedbuilder/enemyopts.py), of which the editor keeps what scales a rolled enemy with no
+// multiplier: per side "vanilla" or "lo-hi", absent for the zone's
+const OPTS_PREFIX = "//Enemies=";
+const range_of = (mode) => {
+    let m = /^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)$/.exec(mode || "")
+    let [lo, hi] = m ? [Number(m[1]), Number(m[2])] : []
+    return m && lo >= 0.25 && lo <= hi && hi <= 4 ? [lo, hi] : null
+};
+const parse_opts = (line) => {
+    if(typeof line !== "string" || !line.startsWith(OPTS_PREFIX))
+        return null
+    let opts = {}
+    for(let part of line.slice(OPTS_PREFIX.length).split(";")) {
+        let [key, ...rest] = part.split("=")
+        opts[key.trim()] = rest.join("=").trim()
+    }
+    return Object.fromEntries(["hp", "dmg"].filter(k => opts[k] === "vanilla" || range_of(opts[k])).map(k => [k, opts[k]]))
+};
+// null when both sides are the zone's, so the line drops
+const opts_line = (opts) => ["hp", "dmg"].some(k => opts[k]) ? OPTS_PREFIX + ["hp", "dmg"].filter(k => opts[k]).map(k => `${k}=${opts[k]}`).join(";") : null;
+// a random mode with one end typed anew, or null if the game wouldn't take it; an end typed past the other takes it along
+const with_end = (mode, end, text) => {
+    let [lo, hi] = range_of(mode), v = Number(text)
+    let next = (end ? [Math.min(lo, v), v] : [v, Math.max(v, hi)]).join("-")
+    return range_of(next) ? next : null
+};
+// a row's empty box: what scales that side of the spot, as the box and its tooltip say it
+const unset_mult = (p, r, label, mode, factor) => {
+    if(r === null)
+        return ["1.00", "Blank leaves it alone"]
+    if(p.arena && label === "hp")
+        return ["auto", "Blank gives it the health of the enemy it replaces"]
+    if(mode === "vanilla")
+        return ["1.00", "Blank uses its own"]
+    if(range_of(mode))
+        return ["rand", `Blank uses the zone's${factor ? ` (×${factor.toFixed(2)})` : ""} times a random ${range_of(mode).join(" to ")}`]
+    return [factor ? factor.toFixed(2) : "zone", `Blank uses the zone's${factor ? ` (×${factor.toFixed(2)})` : ""}`]
+};
+
 const marker_icon = (kind, selected) => Leaflet.divIcon({
     className: "enemy-marker" + (selected ? " enemy-marker-selected" : ""), iconSize: [14, 14],
     html: `<span style="background:${KIND_COLORS[kind] || "#fff"}"></span>`,
@@ -120,12 +159,13 @@ class EnemyRow extends React.PureComponent {
         ev.target.value = pair[side] === null ? "" : String(pair[side])
     }
     mult_input = (side, label, zone) => {
-        let set = this.props.m ? this.props.m[side] : null
+        let {p, r, m} = this.props
+        let set = m ? m[side] : null
+        let [shown, says] = unset_mult(p, r, label, this.props[label], zone && zone[side])
         return (
-            <label className="enemy-mult" title={`${label} multiplier for this spot. Blank uses the zone's${zone ? ` (×${zone[side].toFixed(2)})` : ""}; a number replaces it.`}
-                   onClick={e => e.stopPropagation()}>
+            <label className="enemy-mult" title={`${label} multiplier for this spot. ${says}; a number replaces it.`} onClick={e => e.stopPropagation()}>
                 {label}×<Input key={set === null ? "zone" : set} type="text" inputMode="decimal" bsSize="sm" defaultValue={set === null ? "" : set}
-                               placeholder={zone ? zone[side].toFixed(2) : "zone"} className={set === null ? "" : "enemy-mult-set"}
+                               placeholder={shown} className={set === null ? "" : "enemy-mult-set"}
                                onBlur={e => this.setMult(side, e)} onKeyDown={e => { if(e.key === "Enter") e.target.blur() }}/>
             </label>
         )
@@ -162,6 +202,36 @@ class EnemyRow extends React.PureComponent {
     }
 }
 
+// Health or Damage, as the seed page sets it for every rolled enemy at once
+class EnemyScale extends React.PureComponent {
+    state = {typing: null}
+    // read on blur or Enter
+    setEnd = () => {
+        let {mode, onChange} = this.props, {typing} = this.state
+        let next = typing && with_end(mode, ...typing)
+        this.setState({typing: null})
+        if(next)
+            onChange(next)
+    }
+    render() {
+        let {label, mode, onChange} = this.props, {typing} = this.state, range = range_of(mode)
+        return (
+            <label className="enemy-scale" title={`Zone: scaled to the zone it's in. Vanilla: its own. Random: Zone times a random number between these (0.25 to 4). A number on an enemy's own row wins.`}>
+                {label}
+                <Input type="select" bsSize="sm" value={range ? "random" : mode || "zone"}
+                       onChange={e => onChange(e.target.value === "random" ? "0.5-2" : e.target.value === "zone" ? null : e.target.value)}>
+                    <option value="zone">Zone</option><option value="vanilla">Vanilla</option><option value="random">Random</option>
+                </Input>
+                {range ? range.map((v, i) => (
+                    <React.Fragment key={i}>{i ? "to" : "×"}<Input type="text" inputMode="decimal" bsSize="sm" value={typing && typing[0] === i ? typing[1] : v}
+                                                                   onChange={e => this.setState({typing: [i, e.target.value]})} onBlur={this.setEnd}
+                                                                   onKeyDown={e => { if(e.key === "Enter") e.target.blur() }}/></React.Fragment>
+                )) : null}
+            </label>
+        )
+    }
+}
+
 class EnemyPanel extends React.Component {
     state = {filter: "", open: {}}
     setRoll = (i, r) => {
@@ -181,7 +251,7 @@ class EnemyPanel extends React.Component {
     }
     toggleScene = (scene) => this.setState(prev => ({open: {...prev.open, [scene]: !prev.open[scene]}}))
     render() {
-        let {rolls, mults, selected, onSelect, onDone, styles, player_select} = this.props
+        let {rolls, mults, opts, onOpts, selected, onSelect, onDone, styles, player_select} = this.props
         let {filter} = this.state
         let match = filter.trim().toLowerCase()
         let shown = placements.filter(p => !match || row_label(p).toLowerCase().includes(match) || roll_kind(p, (rolls || [])[p.i] === undefined ? null : rolls[p.i]).toLowerCase().includes(match))
@@ -204,6 +274,12 @@ class EnemyPanel extends React.Component {
                            onChange={e => this.setState({filter: e.target.value})}/>
                     <a className="enemy-list-link" href="/enemies.txt" target="_blank" rel="noopener noreferrer" title="Lists each enemy variant and their base stats">variant list</a>
                 </div>
+                <div className="enemy-scales">
+                    <span>Rolled enemies:</span>
+                    {[["hp", "Health"], ["dmg", "Damage"]].map(([key, label]) => (
+                        <EnemyScale key={key} label={label} mode={opts[key]} onChange={mode => onOpts({...opts, [key]: mode})}/>
+                    ))}
+                </div>
                 <div className="enemy-list">
                     {scenes.map(({scene, rows}) => {
                         let open = match || this.state.open[scene] || scene === selected_scene
@@ -215,7 +291,7 @@ class EnemyPanel extends React.Component {
                                     <span className="enemy-scene-count">{changed ? `${changed} changed of ` : ""}{rows.length}</span>
                                 </div>
                                 {open ? rows.map(p => (
-                                    <EnemyRow key={p.i} p={p} r={rolls ? rolls[p.i] : null} m={mults ? mults[p.i] : null} selected={p.i === selected}
+                                    <EnemyRow key={p.i} p={p} r={rolls ? rolls[p.i] : null} m={mults ? mults[p.i] : null} hp={opts.hp} dmg={opts.dmg} selected={p.i === selected}
                                               onSelect={onSelect} onChange={this.setRoll} onMult={this.setMult} styles={styles}/>
                                 )) : null}
                             </div>
@@ -228,4 +304,4 @@ class EnemyPanel extends React.Component {
     }
 }
 
-export {EnemyPanel, enemy_markers, parse_rolls, rolls_line, vanilla_rolls, changed_count, parse_mults, mults_line, MULTS_PREFIX};
+export {EnemyPanel, enemy_markers, parse_rolls, rolls_line, vanilla_rolls, changed_count, parse_mults, mults_line, MULTS_PREFIX, parse_opts, opts_line, OPTS_PREFIX};

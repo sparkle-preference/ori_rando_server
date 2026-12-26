@@ -14,7 +14,7 @@ import {BOX_TOMBSTONE, is_box_gone, box_hidden, new_box, parse_box_line, box_lin
         nearest_side, insert_point, remove_point, tidy_shape} from './boxes.js';
 import {BoxRow, SHAPE_TIP} from './boxrow.js';
 import {seed_multipickup_problems} from './multipickup.js';
-import {EnemyPanel, enemy_markers, parse_rolls, rolls_line, vanilla_rolls, parse_mults, mults_line, MULTS_PREFIX} from './enemies.js';
+import {EnemyPanel, enemy_markers, parse_rolls, rolls_line, vanilla_rolls, parse_mults, mults_line, MULTS_PREFIX, parse_opts, opts_line, OPTS_PREFIX} from './enemies.js';
 import {draft_key, read_draft, write_draft, remove_draft, draft_hash, draft_offer, draft_saved, time_ago} from './plando_draft.js';
 import {download, picks_by_type, picks_by_loc, picks_by_zone, picks_by_area, zones, PickupMarkersList, get_icon, 
         getMapCrs, TILE_MAX_ZOOM, hide_opacity, select_wrap, is_match, str_ids, select_styles} from './shared_map.js';
@@ -374,7 +374,7 @@ class PlandoBuiler extends React.Component {
     super(props)
     let {seed_name, seed_desc, user, hidden} = get_seed();
 
-    this.state = {seed_in: "", reachable: {...DEFAULT_REACHABLE}, new_areas: {...DEFAULT_REACHABLE}, placements: {1: {...DEFAULT_DATA}}, player: 1, enemy_rolls: {}, enemy_mults: {},
+    this.state = {seed_in: "", reachable: {...DEFAULT_REACHABLE}, new_areas: {...DEFAULT_REACHABLE}, placements: {1: {...DEFAULT_DATA}}, player: 1, enemy_rolls: {}, enemy_mults: {}, enemy_opts: {},
                   fill_opts: {HC: 13, EC: 15, AC: 34, KS: 40, MS: 9, EX: 300, ex_pool: 10000, dynamic: false, dumb: false}, fill_pool: null, pool_menu: POOL_PRESETS, viewport: {center: [0, 0], zoom: 5}, searchStr: "", clueOrder: CLUE_ORDERS[0],
                   flags: ['hide_unreachable'], seedFlags: [], hidden: hidden, share_types: select_wrap(["Skills", "WorldEvents", "Teleporters", "Saves"]), coop_mode: {label: "Solo", value: "None"},
                   pickups: ["EX", "Ma", "HC", "SK", "Pl", "KS", "MS", "EC", "AC", "EV", "CS"], display_fill: false, display_import: false, display_logic: false, display_coop: false, display_meta: false,
@@ -484,9 +484,13 @@ class PlandoBuiler extends React.Component {
     draftTab = Math.random().toString(36).slice(2);
     // what a save keeps; the coop mode and share types reach the server only as flags
     snapshot = () => {
-        let {oldName, sharedMode, shareTypes, enemyMults, ...data} = this.getUploadData()
+        let {oldName, sharedMode, shareTypes, enemyMults, enemyOpts, ...data} = this.getUploadData()
         // left out while none is set, or a draft written before the field existed wouldn't match its own plando
-        return Object.keys(enemyMults).length ? {...data, enemyMults: enemyMults} : data
+        if(Object.keys(enemyMults).length)
+            data.enemyMults = enemyMults
+        if(Object.keys(enemyOpts).length)
+            data.enemyOpts = enemyOpts
+        return data
     };
     draftKey = () => draft_key(this.state.user, this.state.last_seed_name);
     startDrafts = () => {
@@ -548,7 +552,7 @@ class PlandoBuiler extends React.Component {
             return
         }
         let d = stored.data
-        this.loadSeed({placements: d.placements || [], boxes: d.boxes || [], flagline: d.flagLine || "", enemyRolls: d.enemyRolls, enemyMults: d.enemyMults}, true, () => {
+        this.loadSeed({placements: d.placements || [], boxes: d.boxes || [], flagline: d.flagLine || "", enemyRolls: d.enemyRolls, enemyMults: d.enemyMults, enemyOpts: d.enemyOpts}, true, () => {
             this.setState({seed_name: typeof d.name === "string" ? d.name : this.state.seed_name, seed_desc: d.desc || "", hidden: !!d.hidden,
                            draft_offer: null}, () => {
                 this.selectPickup(this.state.pickup, false)
@@ -726,6 +730,7 @@ class PlandoBuiler extends React.Component {
         let newBoxes = []
         let rolls = null
         let mults = null
+        let opts = null
         for (let i = 1, len = lines.length; i < len; i++) {
             // the enemies a fill rolled: saved with the plando, so its download spawns the same
             if(lines[i].startsWith("//EnemyRolls=")) {
@@ -734,6 +739,10 @@ class PlandoBuiler extends React.Component {
             }
             if(lines[i].startsWith(MULTS_PREFIX)) {
                 mults = lines[i]
+                continue;
+            }
+            if(lines[i].startsWith(OPTS_PREFIX)) {
+                opts = opts_line(parse_opts(lines[i]))
                 continue;
             }
             // a box has no location; it is kept as a line of its own
@@ -813,6 +822,8 @@ class PlandoBuiler extends React.Component {
                     retVal.enemy_rolls = {...prevState.enemy_rolls, [world]: rolls || VANILLA_ROLLS}
                 if(mults || overwrite)
                     retVal.enemy_mults = {...prevState.enemy_mults, [world]: mults}
+                if(opts || overwrite)
+                    retVal.enemy_opts = {...prevState.enemy_opts, [world]: opts}
                 // reachable only ever grows, so an imported seed's walk starts over
                 retVal.reachable = {...DEFAULT_REACHABLE}
                 return retVal
@@ -884,6 +895,7 @@ class PlandoBuiler extends React.Component {
         retVal.boxes = boxes
         retVal.enemy_rolls = seedData['enemyRolls'] || {}
         retVal.enemy_mults = seedData['enemyMults'] || {}
+        retVal.enemy_opts = seedData['enemyOpts'] || {}
         // A loaded seed lists its locked boxes last. Display only: the client assigns an
         // item box's save bit from its position, so the saved order stays as written.
         retVal.box_rank = {}
@@ -1001,10 +1013,9 @@ class PlandoBuiler extends React.Component {
         let playerPlacements = this.state.placements[this.state.player] || {}
         let outLines = [this.buildFlagLine()]
         let world = this.enemyWorld(this.state)
-        if(this.state.enemy_rolls[world] && this.state.seedFlags.some(f => f.value.toLowerCase() === "enemyrando"))
-            outLines.push(this.state.enemy_rolls[world])
-        if(this.state.enemy_mults[world] && this.state.seedFlags.some(f => f.value.toLowerCase() === "enemyrando"))
-            outLines.push(this.state.enemy_mults[world])
+        // in the order the server writes them
+        if(this.state.seedFlags.some(f => f.value.toLowerCase() === "enemyrando"))
+            outLines.push(...[this.state.enemy_opts, this.state.enemy_rolls, this.state.enemy_mults].map(lines => lines[world]).filter(line => line))
         let locs = Object.keys(picks_by_loc).filter(loc => playerPlacements.hasOwnProperty(loc))
         let evLines = {};
         locs.forEach((loc) => {
@@ -1039,6 +1050,7 @@ class PlandoBuiler extends React.Component {
         data.enemyRolls = set_lines(this.state.enemy_rolls);
         // sent even with none set: the server keeps the ones it has when a save doesn't say
         data.enemyMults = set_lines(this.state.enemy_mults);
+        data.enemyOpts = set_lines(this.state.enemy_opts);
         data.placements = [];
         let locs = Object.keys(picks_by_loc);
         let players = Object.keys(this.state.placements);
@@ -1358,6 +1370,9 @@ class PlandoBuiler extends React.Component {
             this.onFlags(this.state.seedFlags.concat(select_wrap(["EnemyRando"])));
         }
     }
+    enemyOpts = () => parse_opts(this.state.enemy_opts[this.enemyWorld(this.state)]) || {};
+    // no flag of its own: it scales rolled enemies only, and the first roll set adds EnemyRando
+    setEnemyOpts = (opts) => this.setState(prev => ({enemy_opts: {...prev.enemy_opts, [this.enemyWorld(prev)]: opts_line(opts)}}));
     // Opens or closes the box drawer. Everything else in `now` lands at once, the rows included,
     // so they render while the old side fades; `then` waits for the swap.
     setDrawer = (open, now = {}, then) => {
@@ -1700,7 +1715,8 @@ class PlandoBuiler extends React.Component {
             newRolls[players+1] = Object.values(newRolls).some(line => line) ? VANILLA_ROLLS : null
             let newMults = {...prevState.enemy_mults}
             newMults[players+1] = null
-            return {placements: newPlc, player: players+1, reachable: {...DEFAULT_REACHABLE}, entrances: newEnt, boxes: newBoxes, enemy_rolls: newRolls, enemy_mults: newMults}
+            return {placements: newPlc, player: players+1, reachable: {...DEFAULT_REACHABLE}, entrances: newEnt, boxes: newBoxes, enemy_rolls: newRolls, enemy_mults: newMults,
+                    enemy_opts: {...prevState.enemy_opts, [players+1]: null}}
         }, () => this.updateReachable())
     }
     dupePlayer = () => {
@@ -1716,7 +1732,8 @@ class PlandoBuiler extends React.Component {
             newRolls[players+1] = prevState.enemy_rolls[prevState.player]
             let newMults = {...prevState.enemy_mults}
             newMults[players+1] = prevState.enemy_mults[prevState.player]
-            return {placements: newPlc, player: players+1, reachable: {...DEFAULT_REACHABLE}, entrances: newEnt, boxes: newBoxes, enemy_rolls: newRolls, enemy_mults: newMults}
+            return {placements: newPlc, player: players+1, reachable: {...DEFAULT_REACHABLE}, entrances: newEnt, boxes: newBoxes, enemy_rolls: newRolls, enemy_mults: newMults,
+                    enemy_opts: {...prevState.enemy_opts, [players+1]: prevState.enemy_opts[prevState.player]}}
         }, () => this.updateReachable())
     }
     removePlayer = () => {
@@ -1727,6 +1744,7 @@ class PlandoBuiler extends React.Component {
                 let newBoxes = {};
                 let newRolls = {};
                 let newMults = {};
+                let newOpts = {};
                 // picked from the list it is text, and "10" sorts before "2"
                 let to_delete = Number(prevState.player);
                 // items for later players follow them down a number; the removed player's stay with the world holding them
@@ -1739,6 +1757,7 @@ class PlandoBuiler extends React.Component {
                         newBoxes[pid] = prevState.boxes[pid] || []
                         newRolls[pid] = prevState.enemy_rolls[pid]
                         newMults[pid] = prevState.enemy_mults[pid]
+                        newOpts[pid] = prevState.enemy_opts[pid]
                     }
                     if(pid > to_delete) {
                         newPlc[pid-1] = reowned(prevState.placements[pid])
@@ -1746,14 +1765,16 @@ class PlandoBuiler extends React.Component {
                         newBoxes[pid-1] = prevState.boxes[pid] || []
                         newRolls[pid-1] = prevState.enemy_rolls[pid]
                         newMults[pid-1] = prevState.enemy_mults[pid]
+                        newOpts[pid-1] = prevState.enemy_opts[pid]
                     }
                 });
                 // outside Multiworld every player plays world 1's enemies, whoever leaves
                 if(prevState.coop_mode.value !== "Multiworld") {
                     newRolls[1] = prevState.enemy_rolls[1]
                     newMults[1] = prevState.enemy_mults[1]
+                    newOpts[1] = prevState.enemy_opts[1]
                 }
-                return {placements: newPlc, player: 1, reachable: {...DEFAULT_REACHABLE}, entrances: newEnt, boxes: newBoxes, enemy_rolls: newRolls, enemy_mults: newMults}
+                return {placements: newPlc, player: 1, reachable: {...DEFAULT_REACHABLE}, entrances: newEnt, boxes: newBoxes, enemy_rolls: newRolls, enemy_mults: newMults, enemy_opts: newOpts}
             }, () => this.updateReachable())
     }
     
@@ -2123,7 +2144,8 @@ class PlandoBuiler extends React.Component {
                     {/* The rows outweigh everything else on the page, so a panel that
                         has never been opened has none. They stay once it has been. */}
                     {boxes_mounted ? (this.state.drawer_tab === "enemies" ? (
-                    <EnemyPanel rolls={this.enemyRolls()} onChange={this.setEnemyRolls} mults={this.enemyMults()} onMults={this.setEnemyMults} selected={this.state.enemy_selected} onSelect={this.selectEnemy}
+                    <EnemyPanel rolls={this.enemyRolls()} onChange={this.setEnemyRolls} mults={this.enemyMults()} onMults={this.setEnemyMults} opts={this.enemyOpts()} onOpts={this.setEnemyOpts}
+                                selected={this.state.enemy_selected} onSelect={this.selectEnemy}
                                 onDone={this.toggleEnemies} styles={select_styles} player_select={this.state.coop_mode.value === "Multiworld" ? player_select : null}/>
                     ) : (
                     <div id="box-controls">

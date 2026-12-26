@@ -82,6 +82,14 @@ class MultsDownloadTestCase(unittest.TestCase):
         lines = self._seed(enemy_mults=Seed.get_enemy_mults({"1": line}))
         self.assertEqual(lines[lines.index(line) - 1].split(":")[0], "//EnemyRolls=" + enemymults.table()["version"])
 
+    def test_health_and_damage_go_above_the_rolls_and_nothing_else_of_the_options_does(self):
+        from models import Seed
+        lines = self._seed(enemy_opts=Seed.get_enemy_opts({"1": "//Enemies=pool=Frogs;hp=0.5-2;dmg=vanilla;floors=on"}))
+        at = lines.index("//Enemies=hp=0.5-2;dmg=vanilla")
+        self.assertTrue(lines[at + 1].startswith("//EnemyRolls="))
+        self.assertIsNone(Seed.get_enemy_opts({"1": "//Enemies=hp=9-1;respawn=0.25-1", "2": "junk", "x": "//Enemies=hp=vanilla", "3": None}))
+        self.assertFalse(any(l.startswith("//Enemies=") for l in self._seed()))
+
     def test_a_plando_without_mults_has_no_line(self):
         from seedbuilder import enemymults
         self.assertFalse(any(l.startswith(enemymults.META_PREFIX) for l in self._seed()))

@@ -35,7 +35,7 @@ globalThis.__xhr["/pickupandlocinfo"] = JSON.stringify({str_ids: ["TP", "SH"], p
     KS: [{loc: KEYSTONE, name: "KS", zone: "Glades", area: "GladesKeystone1", x: -28, y: -256}]}})
 const {default: PlandoBuilder, __private__: {COOP_MODES}} = await import("../map/src/PlandoBuilder.js")
 const {EnemyPanel, rolls_line, parse_rolls, vanilla_rolls, mults_line, parse_mults,
-       __private__: {EnemyRow, placements}} = await import("../map/src/enemies.js")
+       __private__: {EnemyRow, placements, with_end, unset_mult}} = await import("../map/src/enemies.js")
 
 // every reach request, answered by the test or not at all
 const asked = []
@@ -413,4 +413,74 @@ test("a multiplier set and cleared again is no unsaved change", () => {
 
 test("a save says that no multiplier is set, or the server keeps the ones it has", () => {
     assert.deepEqual(open("Standard").getUploadData().enemyMults, {})
+})
+
+// Health and Damage set in the panel; what each world's saved line says
+const scale = (page, opts) => event(() => panel(page).props.onOpts(opts))
+const opts = (page) => page.getUploadData().enemyOpts
+
+test("Health and Damage go out above the rolls once the flag writes those, and wait for it", () => {
+    let page = open("Standard")
+    scale(page, {hp: "vanilla", dmg: "0.5-2"})
+    assert.deepEqual(flags(page), ["Standard"])
+    assert.ok(!page.getLines().some(line => line.startsWith("//Enemies=")))
+    spawn(page, 7, 5)
+    assert.deepEqual(page.getLines().slice(1, 3), ["//Enemies=hp=vanilla;dmg=0.5-2", rolls({7: 5})])
+    assert.deepEqual(opts(page), {1: "//Enemies=hp=vanilla;dmg=0.5-2"})
+    scale(page, {dmg: "0.5-2"})
+    assert.deepEqual(panel(page).props.opts, {dmg: "0.5-2"})
+    scale(page, {})
+    assert.deepEqual(opts(page), {})
+})
+
+test("an import takes Health and Damage from the seed's options and leaves the rest of them", () => {
+    let line = "//Enemies=pool=Frogs+Slimes;hp=vanilla;hp=0.5-2;dmg=vanilla;dmg=9-1;respawn=0.25-1;floors=on"
+    for(let overwrite of [true, false]) {
+        let page = open("Standard,EnemyRando", {enemyOpts: {1: "//Enemies=dmg=vanilla"}})
+        paste(page, overwrite, seed("Standard|other", rolls({8: 2})))
+        assert.deepEqual(opts(page), overwrite ? {} : {1: "//Enemies=dmg=vanilla"})
+        paste(page, overwrite, seed("Standard|other", line, rolls({8: 2})))
+        assert.deepEqual(opts(page), {1: "//Enemies=hp=0.5-2"})
+    }
+})
+
+test("Health and Damage follow their player when one is removed, duplicated or added, and co-op has player 1's", () => {
+    let own = {1: "//Enemies=hp=1-1", 2: "//Enemies=hp=2-2", 3: "//Enemies=hp=3-3"}
+    let page = open("EnemyRando,mode=Multiworld", {...THREE, enemyOpts: own})
+    show(page, "2")
+    click(page, "Duplicate")
+    click(page, "Add Player")
+    assert.deepEqual(opts(page), {...own, 4: own[2]})
+    show(page, "1")
+    click(page, "Remove Player")
+    assert.deepEqual(opts(page), {1: own[2], 2: own[3], 3: own[2]})
+    page = open("EnemyRando,mode=Shared", {...THREE, enemyOpts: own})
+    show(page, "2")
+    assert.deepEqual(panel(page).props.opts, {hp: "1-1"})
+    assert.equal(page.getLines()[1], own[1])
+})
+
+test("a plando without Health and Damage set is saved as before they existed, so its drafts still match", () => {
+    let page = open("Standard,EnemyRando", SET)
+    assert.ok(!("enemyOpts" in page.snapshot()))
+    scale(page, {hp: "vanilla"})
+    assert.deepEqual(page.snapshot().enemyOpts, {1: "//Enemies=hp=vanilla"})
+})
+
+test("a random range takes only what the game does", () => {
+    for(let [end, typed, mode] of [[0, "0.25", "0.25-2"], [1, "4", "0.5-4"], [0, "1.", "1-2"], [0, "3", "3-3"], [1, "0.3", "0.3-0.3"],
+                                   [1, "5", null], [0, "0.1", null], [1, "", null], [0, "0,75", null]])
+        assert.equal(with_end("0.5-2", end, typed), mode)
+})
+
+test("an empty multiplier box shows what scales the spot", () => {
+    let shown = (r, mode, at = 7) => find(new EnemyRow({p: placements[at], r, m: null, hp: mode}).render(), n => n.props && n.props.placeholder).props.placeholder
+    assert.equal(shown(null, "0.5-2"), "1.00")
+    assert.equal(shown(5, "vanilla"), "1.00")
+    assert.equal(shown(5, "0.5-2"), "rand")
+    assert.match(shown(5, undefined), /^\d\.\d\d$/)
+    // the game gives a purple door's enemy the health of the one it replaces
+    let arena = placements.findIndex(p => p.arena)
+    assert.deepEqual([shown(5, "vanilla", arena), shown(null, "vanilla", arena)], ["auto", "1.00"])
+    assert.equal(unset_mult(placements[arena], 5, "dmg", "vanilla", 1)[0], "1.00")
 })

@@ -965,6 +965,10 @@ img.layout-picture {
 .enemy-mult input.form-control { width: 3.2rem; padding: 0 0.25rem; }
 .enemy-mult input.enemy-mult-set { font-weight: 600; border-color: #e0a800; }
 .enemy-list-link { align-self: center; white-space: nowrap; }
+.enemy-scales { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 1rem; padding: 0.3rem 0.4rem; }
+.enemy-scale { display: inline-flex; align-items: center; gap: 0.3rem; margin: 0; white-space: nowrap; }
+.enemy-scale select.form-control { width: auto; }
+.enemy-scale input.form-control { width: 3.2rem; padding: 0 0.25rem; }
 
 
 /* the plando builder's box row in a seedgen dialog, on the page's own colors, one line until the item picker
