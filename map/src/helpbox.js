@@ -443,7 +443,7 @@ const getHelpHelper = (category, option, whose = "your seed") => {
                     lines = [
                         "The Enemy Rando variation swaps most enemies in the game with other enemies, with some minor accommodations made for logic and sanity",
                         "Click the arrow next to the Enemy Rando variation button to select the Standard, Mild, or Chaos presets, or use the Advanced tab to customize further.",
-                        "Logic follows the enemies each seed rolls, and lure paths only count when the enemy they need is there. An uncompletable seed can still slip through.",
+                        "Logic follows the enemies each seed rolls, and lure paths only count when the enemy they need is there. (Enemy Rando logic support is in beta. Please report any suspected logic bugs in one of our discords.)",
                         "Recommended for players who want a much weirder Ori rando experience."
                     ]
                     break;
@@ -946,7 +946,7 @@ const getHelpHelper = (category, option, whose = "your seed") => {
                 case "enemyHp":
                     title = "Health"
                     lines = ["Zone: an enemy's health scales with the zone it is placed in.",
-                             "Vanilla: the health the vanilla enemy had. (Not recommended).",
+                             "Vanilla: enemies have their vanilla health. (Not recommended).",
                              "Random: Zone, but with a random multiplier within the set range."]
                     break;
                 case "enemyDmg":
@@ -958,7 +958,7 @@ const getHelpHelper = (category, option, whose = "your seed") => {
                 case "enemyRespawn":
                     title = "Respawn"
                     lines = ["Vanilla: enemies respawn on their vanilla timers.",
-                             "Random: vanilla timers with a random multiplier within the set range. It never takes one below 10 seconds."]
+                             "Random: vanilla timers with a random multiplier within the set range. (Minimum respawn time is 10s)."]
                     break;
                 case "enemyArena":
                     title = "Minibosses"

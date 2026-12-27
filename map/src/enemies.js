@@ -216,7 +216,7 @@ class EnemyScale extends React.PureComponent {
     render() {
         let {label, mode, onChange} = this.props, {typing} = this.state, range = range_of(mode)
         return (
-            <label className="enemy-scale" title={`Zone: scaled to the zone it's in. Vanilla: its own. Random: Zone times a random number between these (0.25 to 4). A number on an enemy's own row wins.`}>
+            <label className="enemy-scale" title={`Zone: scaled to the current zone. Vanilla: the enemy's own vanilla health and damage. Random: Zone times a random number in the range you set (0.25 to 4). (Manually set values override this setting.)`}>
                 {label}
                 <Input type="select" bsSize="sm" value={range ? "random" : mode || "zone"}
                        onChange={e => onChange(e.target.value === "random" ? "0.5-2" : e.target.value === "zone" ? null : e.target.value)}>

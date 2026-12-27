@@ -1328,7 +1328,6 @@ class PlandoBuiler extends React.Component {
         NotificationManager.warning(<div>
             {shown.map(b => <div key={b.line}>Line {b.line}: <span style={{fontFamily: "monospace", wordBreak: "break-all"}}>…{b.near}…</span></div>)}
             {bad.length > shown.length && <div>and {bad.length - shown.length} more</div>}
-            <div>A // stands for one /, so look for a slash too many or too few.</div>
         </div>, "Broken multipickups", 30000)
     };
     toggleImport = () => {
