@@ -4,6 +4,8 @@ google-cloud-ndb==2.3.4
 cachetools==5.5.2
 pymemcache==4.0.0
 Flask-OIDC==2.4.0
+# Flask-OIDC 2.4.0's token check fails on Authlib 1.10
+Authlib==1.9.12
 gunicorn>=23.0.0
 requests==2.32.4
 flask-sock==0.7.0
