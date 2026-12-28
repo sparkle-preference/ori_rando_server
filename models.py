@@ -7,7 +7,7 @@ import random
 from json import dumps as jsonify
 from datetime import datetime, timedelta
 from calendar import timegm
-from collections import defaultdict, OrderedDict
+from collections import Counter, defaultdict, OrderedDict
 from typing import List, Dict, Optional
 from flask import g
 
@@ -483,6 +483,17 @@ AP_SHADOW_NICK = "Archipelago"
 # slotless AP items one world holds; the whole list rides every tick
 EXTRA_ITEMS_CAP = 256
 
+def extras_short(held, owed):
+    """The owed [stream index, code, id] entries with no copy in held, counted per item: two fills can leave different copies without a slot."""
+    spare = Counter((code, id) for _index, code, id in held or [])
+    short = []
+    for index, code, id in sorted({e[0]: list(e) for e in owed}.values()):
+        if spare[code, id]:
+            spare[code, id] -= 1
+        else:
+            short.append([index, code, id])
+    return short
+
 class Player(ndb.Model):
     # id = gid.pid
     skills      = ndb.IntegerProperty()
@@ -707,34 +718,29 @@ class Player(ndb.Model):
             p.put()
         return changed
 
-    def add_extra_items(self, entries, cap=EXTRA_ITEMS_CAP):
-        """Append [stream index, code, id] entries whose index isn't held yet, up to cap.
+    def add_extra_items(self, owed, cap=EXTRA_ITEMS_CAP):
+        """Append the copies this row lacks, up to cap. owed is every slotless item the connection has seen, not just new ones.
         Returns (appended count, entries refused for the cap); the caller puts."""
         held = list(self.extra_items or [])
-        seen = {e[0] for e in held}
-        fresh, refused = [], []
-        for entry in entries:
-            if entry[0] in seen:
-                continue
-            seen.add(entry[0])
-            (fresh if len(held) + len(fresh) < cap else refused).append(list(entry))
+        short = extras_short(held, owed)
+        room = max(0, cap - len(held))
+        fresh, refused = short[:room], short[room:]
         if fresh:
             self.extra_items = held + fresh
         return len(fresh), refused
 
     @staticmethod
     @ndb.transactional(retries=5)
-    def add_extra_items_txn(pkey, entries):
+    def add_extra_items_txn(pkey, owed):
         p = pkey.get()
-        added, refused = p.add_extra_items(entries)
+        added, refused = p.add_extra_items(owed)
         if added:
             p.put()
         return added, refused
 
-    def missing_grants(self, slots, entries):
-        """(slots not marked, extra-item entries whose stream index isn't held)."""
-        held = {e[0] for e in self.extra_items or []}
-        return [s for s in slots if not self.slot_check(s)], [e for e in entries if e[0] not in held]
+    def missing_grants(self, slots, owed):
+        """(slots not marked, owed extra items this row lacks)."""
+        return [s for s in slots if not self.slot_check(s)], extras_short(self.extra_items, owed)
 
     def clear_progress(self):
         """Everything a reset forgets, minus the put. Seed, identity, ap_hints, extra_items stay."""

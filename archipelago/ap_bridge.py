@@ -246,14 +246,14 @@ def _apply_grants(gid, world, slots, senders=None):
     return newly
 
 
-def _apply_extras(gid, world, entries):
-    """Append slotless items to REAL player w's tick field 10; returns those refused for the cap."""
+def _apply_extras(gid, world, owed):
+    """Top up REAL player w's tick field 10 to owed, every slotless item so far; returns those refused for the cap."""
     from models import Game, Player
     game = Game.with_id(gid)
     if not game:
         return []
     player = game.player(world)
-    added, refused = Player.add_extra_items_txn(player.key, entries)
+    added, refused = Player.add_extra_items_txn(player.key, owed)
     if added:
         player.clear_delivery_caches()
     return refused
@@ -1724,27 +1724,27 @@ class ApSession(object):
             if slots:
                 _apply_grants(self.gid, self.world, slots, senders)
             if extras:
-                refused = _apply_extras(self.gid, self.world, [e[:3] for e in extras])
+                refused = _apply_extras(self.gid, self.world, [*self.granted_extra.values(), *(e[:3] for e in extras)])
             _persist_recv(self.gid, self.world, self.recv_count)
         self.granted.update((s, senders.get(s, "")) for s in slots)
         full = {entry[0] for entry in refused}
         self.granted_extra.update((e[0], list(e[:3])) for e in extras if e[0] not in full)
         items = {e[0]: e[3] for e in extras}
-        for entry in refused:
+        for stream_i in sorted(full & items.keys()):
             log.error("APBRIDGE extra items full gid=%s world=%s", self.gid, self.world)
-            self._note_drop(entry[0], items[entry[0]])
+            self._note_drop(stream_i, items[stream_i])
 
     def _audit_inbox(self):
         """Grant again what the player's row lost: the room resends only on a connect."""
         if not self.granted and not self.granted_extra:
             return
+        owed = list(self.granted_extra.values())
         with self.ctx():
-            slots, extras = _inbox_gaps(self.gid, self.world, sorted(self.granted),
-                                        [self.granted_extra[i] for i in sorted(self.granted_extra)])
+            slots, extras = _inbox_gaps(self.gid, self.world, sorted(self.granted), owed)
             if slots:
                 _apply_grants(self.gid, self.world, slots, {s: self.granted[s] for s in slots})
             if extras:
-                _apply_extras(self.gid, self.world, extras)
+                _apply_extras(self.gid, self.world, owed)
         if slots or extras:
             log.warning("APBRIDGE regrant gid=%s world=%s slots=%s extras=%s",
                         self.gid, self.world, len(slots), len(extras))

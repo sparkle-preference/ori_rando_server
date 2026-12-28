@@ -391,12 +391,16 @@ class TestArchipelagoExtraItemsField(NdbTestCase):
         p = make_player(954, 1, extra_items=[[0, "EX", "37"]])
         self.assertEqual(p.output(), "0,0,0,,")
 
-    def test_append_skips_held_stream_indexes(self):
+    def test_append_adds_only_the_copies_it_lacks(self):
         p = make_player(955, 1)
         self.assertEqual(p.add_extra_items([[2, "EX", "50"], [5, "SK", "0"]]), (2, []))
         self.assertEqual(p.add_extra_items([[2, "EX", "50"], [5, "SK", "0"], [7, "KS", "1"],
                                             [7, "KS", "1"]]), (1, []))
         self.assertEqual([e[0] for e in p.extra_items], [2, 5, 7])
+        # the same item at another stream index is the same copy, until there are more of them
+        self.assertEqual(p.add_extra_items([[1, "EX", "50"], [8, "KS", "1"]]), (0, []))
+        self.assertEqual(p.add_extra_items([[1, "EX", "50"], [9, "EX", "50"]]), (1, []))
+        self.assertEqual([e[0] for e in p.extra_items], [2, 5, 7, 9])
 
     def test_append_refuses_past_the_cap(self):
         p = make_player(956, 1, extra_items=[[0, "EX", "50"]])

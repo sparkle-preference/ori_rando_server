@@ -15,7 +15,7 @@ from archipelago.convert import (ApConversionError, MAX_SLOTS, ap_convert, ap_va
                                  build_ap_config, match_key)
 from archipelago.yaml_emit import ITEM_NAMES, LOC_NAMES, _emit, emit_yaml, make_config
 from test.strategies.ap import (DOORS, FOREIGN, GID, ApLogic, Clock, FakeParams, HintRoom, HintRows,
-                                PEDESTALS, SHARDS, ReachConfig, Reroute, Seat, SlotHolder, Sock, ap_have, data_package, door_layouts,
+                                MANY, PEDESTALS, SHARDS, ReachConfig, Reroute, Seat, SlotHolder, Sock, ap_have, data_package, door_layouts,
                                 elemental_arena_rolls, emitter_values, fill_room, hello, hint_maps,
                                 hint_markets, inventories, item_census, manifest, mw_games, ndb_context,
                                 normal, parse, quiet, reach_configs, result_text, room_yaml, server_reach,
@@ -433,6 +433,22 @@ class DeliveryMachine(unittest.TestCase):
 
     def test_a_degraded_fill_loses_nothing_and_grants_nothing_unowed(self):
         run_machine(DegradedDelivery, 100)
+
+    @settings(max_examples=examples(300))
+    @given(mw_games(max_worlds=3, max_locs=14, items=st.sampled_from(MANY)), st.data())
+    def test_fills_with_and_without_scouts_grant_the_same_counts(self, game, data):
+        machine = DegradedDelivery()
+        try:
+            with quiet():
+                machine.setup(game, data)
+                machine.room.checked = list(machine.room.order)
+                for w in range(1, machine.room.k + 1):
+                    for mode in data.draw(st.permutations(["degraded", "now"])):
+                        machine.open_session(w, mode)
+                        machine.close_session(w)
+                    machine.check_holdings(w, settled=True)
+        finally:
+            machine.teardown()
 
     @deep_only
     def test_a_degraded_fill_loses_nothing_over_long_histories(self):

@@ -1283,7 +1283,7 @@ class TestExtraItems(ExtraItemsTestCase):
             [0, "TW", "Warp to Spidersack Energy Door,70,-110,SpiderSacEnergyDoorWarp"]])
 
     def test_an_index_zero_resend_offers_the_same_stream_index(self):
-        # the append skips a held index, so a replay has to name the same one
+        # a connection counts its extras by stream index, so a replay has to name the same one
         items = [{"item": self.EX50, "location": 90, "player": 2},
                  {"item": self.EX50, "location": 91, "player": 2}]
         self.run_session(self.make_session(), self._frames(
@@ -1993,6 +1993,21 @@ class TestGoldenRealTouchpoints(unittest.TestCase):
         self.assertEqual(Cache.get_seen_checksum((self.GID, self.WORLD)), 222)
         self.assertEqual(self.signals, named)
 
+    def test_every_copy_of_a_slotless_item_is_held(self):
+        # a third and a fourth Bash, each in its own flush; then the row loses one of them
+        saved = ap_bridge.COALESCE_SECS
+        self.addCleanup(lambda: setattr(ap_bridge, "COALESCE_SECS", saved))
+        ap_bridge.COALESCE_SECS = 0.0
+        bash = {"item": 524288, "location": 94, "player": 2, "flags": 1}
+        session = self.make_session()
+        self.run_session(session, [ROOMINFO, [connected(), dict(self.BATCH)],
+                                   [{"cmd": "ReceivedItems", "index": 3, "items": [bash]}],
+                                   [{"cmd": "ReceivedItems", "index": 4, "items": [bash]}]])
+        self.assertEqual(self.real.extra_items, [[3, "SK", "0"], [4, "SK", "0"]])
+        self.real.extra_items = [[3, "SK", "0"]]
+        session._audit_inbox()
+        self.assertEqual(self.real.extra_items, [[3, "SK", "0"], [4, "SK", "0"]])
+
     def test_the_audit_makes_no_row_for_a_player_who_is_gone(self):
         session = self.make_session()
         self.run_session(session, [ROOMINFO, [connected(), dict(self.BATCH)]])
@@ -2137,6 +2152,24 @@ class TestGoldenRealTouchpoints(unittest.TestCase):
         self.run_session(self.make_session(), frames())
         self.assertEqual(self.real.slot_bflds, [0b1001] + [0] * 7)
         self.assertEqual(self.recvs[-1], (self.GID, self.WORLD, 2))
+
+    def test_fills_with_and_without_scouts_count_the_same_extras(self):
+        # three Bash for two slots: our own is the slotless one without scouts, a foreign one with them
+        items = [{"item": 524288, "location": loc, "player": player, "flags": 1}
+                 for loc, player in ((91, 2), (92, 2), (524541, 1))]
+        timeout = ap_bridge.PROMISES_TIMEOUT
+        self.addCleanup(lambda: setattr(ap_bridge, "PROMISES_TIMEOUT", timeout))
+        for scouted_first, index in ((False, 2), (True, 1)):
+            self.real.slot_bflds, self.real.extra_items = [], None
+            for scouted in (scouted_first, not scouted_first):
+                self.rows.clear()   # no stored scouts to fall back on
+                Cache.clear_ap_row(self.GID, self.WORLD)
+                ap_bridge.PROMISES_TIMEOUT = timeout if scouted else -1
+                self.run_session(self.make_session(), [
+                    ROOMINFO, [connected(missing=[524541, 524542])], self._self_scouts() if scouted else None,
+                    [{"cmd": "ReceivedItems", "index": 0, "items": items}]])
+            self.assertEqual(self.real.slot_bflds, [0b1001] + [0] * 7)
+            self.assertEqual(self.real.extra_items, [[index, "SK", "0"]])
 
     # --- hint purchases against the real APHints record ---
     # world 1's manifest slot 4 is a Water Vein (ap id 524299), so this is the

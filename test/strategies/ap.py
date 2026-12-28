@@ -162,7 +162,7 @@ def pickups():
 
 
 @st.composite
-def mw_games(draw, max_worlds=4, max_locs=24):
+def mw_games(draw, max_worlds=4, max_locs=24, items=None):
     """-> (texts, categories, placements); a placement is (host world, loc, owner world, code, id, zone)."""
     k = draw(st.integers(1, max_worlds))
     categories = draw(st.lists(st.sampled_from(EXPORTABLE_CATEGORIES), unique=True, min_size=1))
@@ -170,7 +170,7 @@ def mw_games(draw, max_worlds=4, max_locs=24):
     placements = []
     for v in range(1, k + 1):
         for loc in draw(st.lists(st.sampled_from(COORDS), unique=True, max_size=max_locs)):
-            code, pid = draw(pickups())
+            code, pid = draw(items or pickups())
             owner = draw(st.integers(1, k)) if k > 1 and draw(st.booleans()) else v
             if owner != v and code == "KS" and not stones:
                 owner = v
