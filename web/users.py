@@ -212,6 +212,16 @@ def _same_site_path(target):
     return target
 
 
+@bp.before_app_request
+def _drop_offsite_next():
+    if request.endpoint not in ("oidc_auth.login", "oidc_auth.logout"):
+        return
+    # flask-oidc takes //host and https:///host for paths on this site
+    target = request.args.get("next")
+    if target and not target.startswith(request.url_root) and _same_site_path(target) != target:
+        return redirect(request.path)
+
+
 @bp.route('/theme/toggle')
 def user_toggle_darkmode():
     target_url = _same_site_path(unquote(param_val("redir") or ""))

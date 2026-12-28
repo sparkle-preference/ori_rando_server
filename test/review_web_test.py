@@ -122,6 +122,15 @@ class PageRoutesTestCase(_Routes):
         loc = self.redirects_home("/theme/toggle?redir=" + quote("/plando/pat?x=1", safe=""))
         self.assertEqual((loc.path, loc.query), ("/plando/pat", "x=1"))
 
+    def test_login_and_logout_only_follow_same_site_pages(self):
+        for path in ("/logout", "/login"):
+            for evil in ("https:///evil.example/", "//evil.example/", "/\\evil.example/", "https://evil.example/"):
+                r = self.client.get(path + "?next=" + quote(evil, safe=""))
+                self.assertEqual((r.status_code, r.headers["Location"]), (302, path), evil)
+        for page in ("/plando/pat?x=1", "http://localhost/plando/pat?x=1"):
+            loc = self.redirects_home("/logout?next=" + quote(page, safe=""))
+            self.assertEqual((loc.path, loc.query), ("/plando/pat", "x=1"), page)
+
     def test_bingo_new_with_too_many_skills_is_not_a_500(self):
         self.assertEqual(self.client.get("/bingo/new?skills=11&cells=0&seed=x").status_code, 200)
 
