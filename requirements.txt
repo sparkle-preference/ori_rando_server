@@ -5,8 +5,8 @@ cachetools==5.5.2
 pymemcache==4.0.0
 Flask-OIDC==2.4.0
 # Flask-OIDC 2.4.0's token check fails on Authlib 1.10
-Authlib==1.9.12
+Authlib>=1.9.12,<1.10
 gunicorn>=23.0.0
-requests==2.32.4
+requests>=2.33.0
 flask-sock==0.7.0
 simple-websocket==1.1.0
