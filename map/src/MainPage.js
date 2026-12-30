@@ -1933,6 +1933,12 @@ export default class MainPage extends React.Component {
                 let showApNotReady = inputApMode && ap_enabled() && gameId > 0 && !isBingo && !this.apNamesReady();
                 // the bingo row's button opens a board, not a seed
                 let noteSeedLink = (kind) => isBingo ? undefined : () => remember_seed_link(kind)
+                let playClicked = () => {
+                    if (isBingo)
+                        return
+                    remember_seed_link("play")
+                    fetch("/generator/claim/" + paramId + "?" + seedParams.join("&"))
+                }
                 let showPlay = !this.state.hidePlayButton && !showApNotReady && !isBingo;
                 return (
                     <div key="download" onMouseLeave={this.helpLeave} onMouseEnter={this.helpEnter("seedTab", mainButtonHelp)}>
@@ -1947,7 +1953,7 @@ export default class MainPage extends React.Component {
                             showPlay ? (
                                 <ButtonGroup>
                                     <Button color="primary" target="_blank" href={seedUrl} onClick={noteSeedLink("download")}>{mainButtonText}</Button>
-                                    <Button color="success" href={playUrl} onClick={noteSeedLink("play")} onMouseLeave={this.helpEnter("seedTab", mainButtonHelp)} onMouseEnter={this.helpEnter("seedTab", "playButton"+this.multi())}>Play</Button>
+                                    <Button color="success" href={playUrl} onClick={playClicked} onMouseLeave={this.helpEnter("seedTab", mainButtonHelp)} onMouseEnter={this.helpEnter("seedTab", "playButton"+this.multi())}>Play</Button>
                                 </ButtonGroup>
                             ) : (
                                 <Button color="primary" target="_blank" href={seedUrl} onClick={noteSeedLink("download")}>{mainButtonText}</Button>

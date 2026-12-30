@@ -139,6 +139,34 @@ def ap_seed_not_ready(params, game_id):
     return None
 
 
+def claim_game(game_id: int, pid: int):
+    game = Game.with_id(game_id)
+    user = User.get()
+    if game and user:
+        Player.claim_user_txn(game.player(pid).key, user.key)
+        if game.mode == MultiplayerGameType.MULTIWORLD:
+            # names ride the tick output: rebuild it for everyone
+            Cache.clear_names(game_id)
+            for p in game.player_nums():
+                Cache.clear_seen_checksum((game_id, p))
+        if game.key not in user.games:
+            user.games.append(game.key)
+            # bingo has its own key behind the userboard, and it only moves when
+            # something says so: a downloaded board would otherwise never take over
+            Cache.set_latest_game(user.name, game.key.id(), bool(game.bingo_data))
+            user.put()
+
+
+@bp.route('/generator/claim/<params_id>')
+def claim_seed_from_params(params_id):
+    params = SeedGenParams.with_id(params_id)
+    if params:
+        pid = param_int("player_id", 1)
+        game_id = param_val("game_id")
+        if params.tracking and game_id and game_id.isdigit():
+            claim_game(int(game_id), pid)
+
+
 @bp.route('/generator/seed/<params_id>')
 def load_seed_from_params(params_id):
     verbose_paths = param_flag("verbose_paths")
@@ -156,21 +184,7 @@ def load_seed_from_params(params_id):
                 return json_resp({"error": not_ready, "retryable": True}, 409)
         if params.tracking and game_id:
             seed = params.get_seed(pid, game_id, verbose_paths)
-            game = Game.with_id(game_id)
-            user = User.get()
-            if game and user:
-                Player.claim_user_txn(game.player(pid).key, user.key)
-                if game.mode == MultiplayerGameType.MULTIWORLD:
-                    # names ride the tick output: rebuild it for everyone
-                    Cache.clear_names(int(game_id))
-                    for p in game.player_nums():
-                        Cache.clear_seen_checksum((int(game_id), p))
-                if game.key not in user.games:
-                    user.games.append(game.key)
-                    # bingo has its own key behind the userboard, and it only moves when
-                    # something says so: a downloaded board would otherwise never take over
-                    Cache.set_latest_game(user.name, game.key.id(), bool(game.bingo_data))
-                    user.put()
+            claim_game(int(game_id), pid)
         else:
             seed = params.get_seed(pid, verbose_paths=verbose_paths)
         # a dev box is still a real site; ?text is the way to read a seed in the browser
