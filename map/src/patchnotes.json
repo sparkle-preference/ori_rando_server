@@ -13,6 +13,37 @@
   "pending": [],
   "releases": [
       {
+        "version": "5.0.10",
+        "date": "2026-12-30",
+        "announce": "all",
+        "changes": [
+          {
+            "text": "Enemies released from Pokeballs no longer have absurd big large huge health bars.",
+            "category": "Plando",
+            "type": "fix",
+            "importance": "minor"
+          },
+          {
+            "text": "The Forlorn escape plant now shows up properly on the in-game map.",
+            "category": "Game",
+            "type": "fix",
+            "importance": "major"
+          },
+          {
+            "text": "Added `{mpos.x}` and `{mpos.y}` for no real good reason.",
+            "category": "Plando",
+            "type": "feature",
+            "importance": "minor"
+          },
+          {
+            "text": "The instructions in PickupNames.txt now update themselves when the dev team adds more stupid features.",
+            "category": "Game",
+            "type": "feature",
+            "importance": "minor"
+          }
+        ]
+      },
+      {
         "version": "5.0.9",
         "date": "2026-12-26",
         "announce": "all",
