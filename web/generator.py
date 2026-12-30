@@ -19,7 +19,7 @@ import util
 from util import param_flag, param_int, param_val
 from bingo import bingo_board_url
 from web.extensions import oidc
-from web.responses import json_resp, text_download, text_resp, zip_download
+from web.responses import code_resp, json_resp, text_download, text_resp, zip_download
 
 bp = Blueprint("generator", __name__)
 
@@ -165,6 +165,8 @@ def claim_seed_from_params(params_id):
         game_id = param_val("game_id")
         if params.tracking and game_id and game_id.isdigit():
             claim_game(int(game_id), pid)
+            return code_resp(200)
+    return code_resp(400)
 
 
 @bp.route('/generator/seed/<params_id>')

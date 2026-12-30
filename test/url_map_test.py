@@ -61,6 +61,7 @@ EXPECTED = [
     "GET /generator/apyaml/<params_id>/<int:world_id>",
     "GET /generator/apyamls/<params_id>",
     "GET /generator/aux_spoiler/<params_id>",
+    "GET /generator/claim/<params_id>",
     "GET /generator/json",
     "GET /generator/metadata/<param_id>",
     "GET /generator/metadata/<param_id>/<int:game_id>",
